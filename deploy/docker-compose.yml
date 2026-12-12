@@ -8,7 +8,7 @@ name: constructopx
 
 services:
   sql:
-    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb  # 2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff  # 2022-latest
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
@@ -33,7 +33,7 @@ services:
   # One-shot: creates the database and the constructopx_app login (read and write, no schema changes). Safe to run again; running it again with
   # a new CONSTRUCTOPX_APP_DB_PASSWORD rotates the password.
   db-init:
-    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb  # 2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff  # 2022-latest
     restart: "no"
     depends_on:
       sql:

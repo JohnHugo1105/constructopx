@@ -30,7 +30,7 @@ jobs:
           PASSWORD="Ci-$(openssl rand -hex 12)-Aa1!"
           echo "::add-mask::$PASSWORD"
           docker run -d --name constructopx-sql -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e "MSSQL_SA_PASSWORD=$PASSWORD" \
-            -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb
+            -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest@sha256:aa8b3d8c1fcfbc2613c30c9f47df4cdb83cca7d1af3793809be23d9268dc8aff
           echo "CONSTRUCTOPX_TEST_SQLSERVER=Server=localhost,1433;User Id=sa;Password=$PASSWORD;TrustServerCertificate=True" >> "$GITHUB_ENV"
           for attempt in $(seq 1 40); do
             if docker exec -e SQLCMDPASSWORD="$PASSWORD" constructopx-sql /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q "SELECT 1" -b >/dev/null 2>&1; then exit 0; fi
