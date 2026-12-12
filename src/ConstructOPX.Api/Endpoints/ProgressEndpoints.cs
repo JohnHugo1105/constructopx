@@ -14,8 +14,8 @@ public sealed class ProgressEndpoints : IEndpointModule
     {
         var inProject = api.MapFeature("/projects/{projectId:guid}/progress", "Progress");
 
-        inProject.MapGet("", async (Guid projectId, [FromQuery] DateOnly? asOf, ProgressService progress, CancellationToken ct) =>
-            Results.Ok(await progress.GetAsync(projectId, asOf, ct)))
+        inProject.MapGet("", async (Guid projectId, [FromQuery] DateOnly? asOf, [FromQuery] int? inlineLineLimit,
+                ProgressService progress, CancellationToken ct) => Results.Ok(await progress.GetAsync(projectId, asOf, ct, inlineLineLimit)))
             .RequirePermission(Permissions.ProgressRead);
 
         inProject.MapGet("/lines", async (Guid projectId, [FromQuery] string? division, [FromQuery] DateOnly? asOf, [AsParameters] PageQuery page,

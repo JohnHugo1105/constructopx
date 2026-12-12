@@ -27,6 +27,7 @@ export class NavigationFailure {
   async retry(): Promise<void> {
     const url = this.failedUrl();
     this.failedUrl.set(null);
-    if (url) await this.router.navigateByUrl(url);
+    // A failed retry goes through the same router handler and shows this notice again.
+    if (url) await this.router.navigateByUrl(url).catch(() => false);
   }
 }

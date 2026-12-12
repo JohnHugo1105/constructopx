@@ -107,8 +107,39 @@ public sealed class CostingProgressForecastTests
             [new ProjectAmounts(over.Id, 40_000, 40_000), new ProjectAmounts(under.Id, 40_000, 40_000)], null,
             [Inputs(over.Id, 10_000, 10_000, 40_000, 40_000), Inputs(under.Id, 50_000, 50_000, 40_000, 40_000)]);
 
-        Assert.Equal([true, true, false], dashboard.Projects.Select(row => row.ProgressForecast is not null));
+        Assert.Equal([over.Id, none.Id, under.Id], dashboard.Projects.Select(row => row.Id));
+        var rows = dashboard.Projects.ToDictionary(row => row.Id);
+        Assert.Equal(new ProgressForecastDto(400_000, 300_000, 1_000), rows[over.Id].ProgressForecast);
+        Assert.Equal(new ProgressForecastDto(80_000, -20_000, 5_000), rows[under.Id].ProgressForecast);
+        Assert.Null(rows[none.Id].ProgressForecast);
         Assert.Equal(1, dashboard.Totals.ForecastOverBudgetCount);
+    }
+
+    [Fact]
+    public void Dashboard_order_and_counts_rank_actual_and_both_forecast_sources_without_counting_any_project_twice()
+    {
+        var spent = new ProjectHeader(Guid.NewGuid(), "Zulu spent", "Active", null);
+        var both = new ProjectHeader(Guid.NewGuid(), "Zebra forecast", "Active", null);
+        var committed = new ProjectHeader(Guid.NewGuid(), "Alpha forecast", "Active", null);
+        var near = new ProjectHeader(Guid.NewGuid(), "Alpha near", "Active", null);
+        var unbudgeted = new ProjectHeader(Guid.NewGuid(), "Zulu unbudgeted", "Active", null);
+        var track = new ProjectHeader(Guid.NewGuid(), "Alpha on track", "Active", null);
+        var projects = new[] { track, near, unbudgeted, committed, both, spent };
+        static ProjectAmounts Amount(ProjectHeader project, long minor) => new(project.Id, minor, minor);
+
+        var dashboard = CostReportBuilder.BuildDashboard(VarianceBasis.IncludingVat, projects,
+            projects.Where(project => project != unbudgeted).Select(project => Amount(project, 100_000)).ToArray(),
+            [Amount(spent, 105_000), Amount(both, 40_000), Amount(committed, 40_000), Amount(near, 40_000)],
+            [Amount(both, 70_000), Amount(committed, 90_000), Amount(near, 55_000), Amount(unbudgeted, 5_000)],
+            [Inputs(both.Id, 10_000, 10_000, 40_000, 40_000), Inputs(spent.Id, 50_000, 50_000, 105_000, 105_000)]);
+
+        Assert.Equal([spent.Id, both.Id, committed.Id, unbudgeted.Id, near.Id, track.Id], dashboard.Projects.Select(row => row.Id));
+        Assert.Equal(new DashboardHealthCountsDto(1, 1, 1, 1, 2), dashboard.Totals.HealthCounts);
+        Assert.Equal(2, dashboard.Totals.ForecastOverBudgetCount);
+        Assert.Equal(new HealthSignalDto("OverBudget", "Spent", 5_000), dashboard.Projects[0].HealthSignal);
+        Assert.Equal(new HealthSignalDto("OverBudget", "Forecast", 300_000), dashboard.Projects[1].HealthSignal);
+        Assert.Equal(new HealthSignalDto("OverBudget", "Committed", 30_000), dashboard.Projects[2].HealthSignal);
+        Assert.Equal(("OnTrack", 60_000L), (dashboard.Projects[2].Health, dashboard.Projects[2].RemainingMinor));
     }
 
     [Fact]

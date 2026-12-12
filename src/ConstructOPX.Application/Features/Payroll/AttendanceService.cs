@@ -42,7 +42,8 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
 
         try
         {
-            return await RecordNewAsync(request, requestId, cancellationToken);
+            var id = await unitOfWork.ExecuteSerializableAsync(ct => RecordNewAsync(request, requestId, ct), cancellationToken);
+            return await ReadAsync(id, cancellationToken);
         }
         catch (Exception ex) when (requestId is not null && ex is DomainRuleException or ValidationFailedException)
         {
@@ -61,7 +62,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
             ? original
             : throw new DomainRuleException("That request id was already used for a different entry. Reload the page and try again.");
 
-    private async Task<AttendanceEntryDto> RecordNewAsync(RecordAttendanceRequest request, string? requestId, CancellationToken cancellationToken)
+    private async Task<Guid> RecordNewAsync(RecordAttendanceRequest request, string? requestId, CancellationToken cancellationToken)
     {
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var today = organization.TodayLocal(clock.UtcNow);
@@ -78,7 +79,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         audit.Record("Attendance.Recorded", nameof(AttendanceEntry), entry.Id, RecordedSummary(worker, project, entry));
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await punches.SetSettledAsync(project.Id, entry.WorkDate, [worker.Id], settled: true, cancellationToken);
-        return await ReadAsync(entry.Id, cancellationToken);
+        return entry.Id;
     }
 
     /// <summary>A crew's day on one project, recorded all together or not at all.</summary>
@@ -102,6 +103,23 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
             if (recorded.Count > 0) return await reader.GetManyAsync(recorded, cancellationToken);
         }
 
+        IReadOnlyList<Guid> entryIds;
+        try
+        {
+            entryIds = await unitOfWork.ExecuteSerializableAsync(ct => RecordNewBatchAsync(request, lines, requestId, ct), cancellationToken);
+        }
+        catch (Exception ex) when (requestId is not null && ex is DomainRuleException or ValidationFailedException)
+        {
+            var recorded = await attendance.ListIdsByBatchAsync(requestId, cancellationToken);
+            if (recorded.Count == 0) throw;
+            entryIds = recorded;
+        }
+        return await reader.GetManyAsync(entryIds, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<Guid>> RecordNewBatchAsync(RecordAttendanceBatchRequest request, IReadOnlyList<AttendanceBatchLine> lines,
+        string? requestId, CancellationToken cancellationToken)
+    {
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var today = organization.TodayLocal(clock.UtcNow);
         var project = await LoadProjectAsync(request.ProjectId, cancellationToken);
@@ -114,6 +132,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         var day = await LoadDayAsync(project.Id, request.WorkDate, ids, excludeEntryId: null, cancellationToken);
 
         var now = clock.UtcNow;
+        var errors = new ValidationErrors();
         var entries = new List<(AttendanceEntry Entry, Worker Worker)>(lines.Count);
         for (var index = 0; index < lines.Count; index++)
         {
@@ -143,7 +162,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await punches.SetSettledAsync(project.Id, request.WorkDate, entries.Select(item => item.Worker.Id).ToArray(), settled: true, cancellationToken);
-        return await reader.GetManyAsync(entries.Select(item => item.Entry.Id).ToArray(), cancellationToken);
+        return entries.Select(item => item.Entry.Id).ToArray();
     }
 
     /// <summary>
@@ -152,12 +171,15 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
     /// attendance on the project that day, on any sub-project, is never overwritten. Each worker is decided on their own: those that pass are saved
     /// together, the rest come back with the reason. Each entry carries the first in, the last out and the break taken, for explanation.
     /// </summary>
-    public async Task<TimeClockAttendanceOutcome> RecordFromTimeClockAsync(Guid projectId, DateOnly workDate, IReadOnlyList<TimeClockAttendanceLine> lines,
+    public Task<TimeClockAttendanceOutcome> RecordFromTimeClockAsync(Guid projectId, DateOnly workDate, IReadOnlyList<TimeClockAttendanceLine> lines,
+        CancellationToken cancellationToken) => lines.Count == 0
+        ? Task.FromResult(new TimeClockAttendanceOutcome([], new Dictionary<Guid, string>()))
+        : unitOfWork.ExecuteSerializableAsync(ct => RecordClockDaysAsync(projectId, workDate, lines, ct), cancellationToken);
+
+    private async Task<TimeClockAttendanceOutcome> RecordClockDaysAsync(Guid projectId, DateOnly workDate, IReadOnlyList<TimeClockAttendanceLine> lines,
         CancellationToken cancellationToken)
     {
         var refused = new Dictionary<Guid, string>();
-        if (lines.Count == 0) return new TimeClockAttendanceOutcome([], refused);
-
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var today = organization.TodayLocal(clock.UtcNow);
         var project = await LoadProjectAsync(projectId, cancellationToken);
@@ -221,6 +243,12 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
 
     public async Task<AttendanceEntryDto> ReviseAsync(Guid id, ReviseAttendanceRequest request, CancellationToken cancellationToken)
     {
+        await unitOfWork.ExecuteSerializableAsync(ct => ReviseEntryAsync(id, request, ct), cancellationToken);
+        return await ReadAsync(id, cancellationToken);
+    }
+
+    private async Task<Guid> ReviseEntryAsync(Guid id, ReviseAttendanceRequest request, CancellationToken cancellationToken)
+    {
         var entry = await LoadAsync(id, cancellationToken);
         ConcurrencyGuard.Ensure(entry.Version, request.Version);
         var organization = await organizations.GetCurrentAsync(cancellationToken);
@@ -235,10 +263,16 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         audit.Record("Attendance.Revised", nameof(AttendanceEntry), entry.Id, $"Changed attendance for {worker.FullName} on {project.Name} for {Format(entry.WorkDate)}: " +
             $"{Hours(entry.RegularHours)} h regular, {Hours(entry.OvertimeHours)} h overtime.");
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await ReadAsync(entry.Id, cancellationToken);
+        return entry.Id;
     }
 
     public async Task<AttendanceEntryDto> VoidAsync(Guid id, VoidAttendanceRequest request, CancellationToken cancellationToken)
+    {
+        await unitOfWork.ExecuteSerializableAsync(ct => VoidEntryAsync(id, request, ct), cancellationToken);
+        return await ReadAsync(id, cancellationToken);
+    }
+
+    private async Task<Guid> VoidEntryAsync(Guid id, VoidAttendanceRequest request, CancellationToken cancellationToken)
     {
         var entry = await LoadAsync(id, cancellationToken);
         ConcurrencyGuard.Ensure(entry.Version, request.Version);
@@ -246,13 +280,11 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         (await LoadProjectAsync(entry.ProjectId, cancellationToken)).EnsureNotArchived();
 
         entry.Void(request.Reason, clock.UtcNow);
-        // The scans of that day wait for review again. Cleared before the save: if the save fails the entry stays, and the reads (which check the
-        // attendance itself) still hide them.
-        await punches.SetSettledAsync(entry.ProjectId, entry.WorkDate, [entry.WorkerId], settled: false, cancellationToken);
         audit.Record("Attendance.Voided", nameof(AttendanceEntry), entry.Id,
             $"Removed an attendance entry for {Format(entry.WorkDate)}: {entry.VoidReason}");
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await ReadAsync(entry.Id, cancellationToken);
+        await punches.SetSettledAsync(entry.ProjectId, entry.WorkDate, [entry.WorkerId], settled: false, cancellationToken);
+        return entry.Id;
     }
 
     private sealed record DayFacts(IReadOnlyList<ExistingAttendance> Existing, IReadOnlyDictionary<Guid, DayHours> OtherHours,

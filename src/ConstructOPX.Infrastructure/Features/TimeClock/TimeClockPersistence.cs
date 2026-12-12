@@ -99,11 +99,15 @@ internal sealed class TimePunchRepository(ConstructOpxDbContext db) : ITimePunch
     {
         var wanted = workerIds.ToArray();
         if (wanted.Length == 0) return;
-        // The company filter applies to the bulk update too. Only scans that need the change are written.
-        await db.Set<TimePunch>()
+        // A worker's scans stay settled until the last attendance entry on that project and day is removed.
+        var scans = db.Set<TimePunch>()
             .Where(punch => punch.ProjectId == projectId && punch.WorkDate == workDate && punch.Status == TimePunchStatus.Recorded &&
-                punch.Settled != settled && wanted.Contains(punch.WorkerId))
-            .ExecuteUpdateAsync(update => update.SetProperty(punch => punch.Settled, settled), cancellationToken);
+                punch.Settled != settled && wanted.Contains(punch.WorkerId));
+        if (!settled)
+            scans = scans.Where(punch => !db.Set<AttendanceEntry>().Any(entry => entry.WorkerId == punch.WorkerId &&
+                entry.ProjectId == punch.ProjectId && entry.WorkDate == punch.WorkDate && entry.Status == AttendanceStatus.Recorded));
+
+        await scans.ExecuteUpdateAsync(update => update.SetProperty(punch => punch.Settled, settled), cancellationToken);
     }
 
     public async Task<IReadOnlySet<string>> CodesInUseAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
@@ -222,8 +226,7 @@ internal sealed class TimeClockReader(ConstructOpxDbContext db) : ITimeClockRead
 
     /// <summary>Scans (not removed) before <paramref name="before"/> whose worker has no attendance on the project that day.</summary>
     private IQueryable<TimePunch> Waiting(DateOnly before) =>
-        // Settled scans (the worker has attendance there) are skipped by the filtered index; the not-exists check is kept so a stale mark only
-        // costs time and nothing waiting is ever hidden by it.
+        // The filtered index skips settled scans. The attendance check also covers device scans received after the day was settled.
         db.Set<TimePunch>().AsNoTracking().Where(punch => punch.Status == TimePunchStatus.Recorded && !punch.Settled && punch.WorkDate < before &&
             !db.Set<AttendanceEntry>().Any(entry => entry.WorkerId == punch.WorkerId && entry.ProjectId == punch.ProjectId && entry.WorkDate == punch.WorkDate &&
                 entry.Status == AttendanceStatus.Recorded));

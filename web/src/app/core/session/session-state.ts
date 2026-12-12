@@ -14,6 +14,9 @@ import { BootstrapRequest, ChangePasswordRequest, Session, SignInRequest } from 
 export class SessionState {
   private readonly api = inject(IdentityApi);
   private readonly current = signal<Session | null>(null);
+  private readonly draftRevision = signal(0);
+  /** Invalidates work queued by a page before deliberate sign-out. Expiry leaves it available for recovery. */
+  readonly draftGeneration = this.draftRevision.asReadonly();
 
   /** The full session, or null while nobody is signed in. */
   readonly session = this.current.asReadonly();
@@ -115,10 +118,11 @@ export class SessionState {
 
   /** Signs out on the server, then forgets the session here. If the server cannot be reached the person stays signed in. */
   async signOut(): Promise<void> {
+    const owner = this.owner();
     await firstValueFrom(this.api.signOut());
     // Signing out on purpose removes the drafts kept in this browser, so the next person on a shared phone finds none. A session
     // that merely expired keeps them: the person comes back to them after signing in again.
-    const owner = this.owner();
+    this.draftRevision.update((generation) => generation + 1);
     if (owner) clearDraftsOf(owner);
     this.clear();
   }

@@ -160,7 +160,8 @@ overtime to record it."); the review page always sends it, and sends only the cl
 `allClean: true`, every row with no exception and no unapproved overtime is confirmed (approvals in `rows` count). A row with a missing scan
 is never confirmed; a row already recorded is left as it is. Each confirmed row becomes an attendance entry (whole project, no sub-project)
 through the attendance rules, marked `source: "TimeClock"` with `clockFirstIn`, `clockLastOut` and `clockBreakMinutes`. The answer is
-`{ "confirmed": [workerIds], "skipped": [{ "workerId", "workerName", "reason" }] }`. Confirming again records nothing new.
+`{ "confirmed": [workerIds], "skipped": [{ "workerId", "workerName", "reason" }] }`. Confirming again records nothing new. A worker's
+scans on a project and date return to review when the last live attendance entry for that project and date is removed.
 
 `POST /api/timeclock/punches/manual` takes `{ "projectId", "workerId", "at": "2026-11-01T17:00", "direction": "Out", "reason", "clientRequestId" }`.
 `at` is the company's wall clock. Refused (`422`) without a direction or reason, in the future, within 60 seconds of another scan of the

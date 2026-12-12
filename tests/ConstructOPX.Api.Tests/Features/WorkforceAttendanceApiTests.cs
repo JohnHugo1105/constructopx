@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using ConstructOPX.Api.Tests.Infrastructure;
 using ConstructOPX.Application.Common;
@@ -6,6 +7,9 @@ using ConstructOPX.Application.Features.Projects;
 using ConstructOPX.Application.Features.Workforce;
 using ConstructOPX.Domain.Features.Identity;
 using ConstructOPX.TestSupport;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using static ConstructOPX.Api.Tests.Features.WorkforceTestKit;
 
 namespace ConstructOPX.Api.Tests.Features;
@@ -412,7 +416,7 @@ public sealed class WorkforceAttendanceApiTests : IClassFixture<ConstructOpxApiF
         var project = await NewProjectAsync(first);
         var worker = await HireAsync(first, "W-001");
 
-        // No request id: the posting's unique index decides. One entry is recorded; the other is refused.
+        // With no request id one entry is recorded and the other is refused.
         object Entry(string date, string? requestId) => new { workerId = worker.Id, projectId = project.Id, workDate = date, regularHours = 8m, overtimeHours = 0m, clientRequestId = requestId };
         var racing = await Task.WhenAll(first.PostAsync("/api/attendance", Entry("2026-10-05", null)), second.PostAsync("/api/attendance", Entry("2026-10-05", null)));
         Assert.Single(racing, response => response.StatusCode == HttpStatusCode.Created);
@@ -425,6 +429,57 @@ public sealed class WorkforceAttendanceApiTests : IClassFixture<ConstructOpxApiF
         Assert.All(same, response => Assert.Equal(HttpStatusCode.Created, response.StatusCode));
         Assert.Single((await Task.WhenAll(same.Select(async response => (await first.ReadAsync<AttendanceEntryDto>(response)).Id))).Distinct());
         Assert.Equal(2, (await first.GetAsync<PagedResult<AttendanceEntryDto>>("/api/attendance")).Total);
+    }
+
+    [SqlServerTheory]
+    [InlineData(6, 0, "regularHours")]
+    [InlineData(0, 13, "overtimeHours")]
+    public async Task Simultaneous_entries_on_different_projects_share_the_workers_daily_caps(int regular, int overtime, string field)
+    {
+        var gate = new ConcurrentDayReads();
+        using var host = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IInterceptor>(gate)));
+        var user = await TenantSeeder.CreateTenantAsync(_factory);
+        using var first = new ApiClient(host);
+        using var second = new ApiClient(host);
+        await first.SignInAsync(user.Username, user.Password);
+        await second.SignInAsync(user.Username, user.Password);
+        var a = await NewProjectAsync(first);
+        var b = await NewProjectAsync(first, "Warehouse B");
+        var worker = await HireAsync(first, "W-001");
+
+        object Entry(Guid projectId) => new
+        {
+            projectId, workerId = worker.Id, workDate = "2026-10-05", regularHours = regular, overtimeHours = overtime
+        };
+        var results = await Task.WhenAll(first.PostAsync("/api/attendance", Entry(a.Id)), second.PostAsync("/api/attendance", Entry(b.Id)));
+
+        Assert.Single(results, response => response.StatusCode == HttpStatusCode.Created);
+        var refused = Assert.Single(results, response => response.StatusCode == HttpStatusCode.UnprocessableEntity);
+        Assert.True((await ApiClient.ProblemAsync(refused)).GetProperty("errors").TryGetProperty(field, out _));
+        var report = await first.GetAsync<PagedResult<AttendanceEntryDto>>("/api/attendance");
+        Assert.Equal(1, report.Total);
+        var recorded = Assert.Single(report.Items);
+        Assert.Equal(((decimal)regular, (decimal)overtime), (recorded.RegularHours, recorded.OvertimeHours));
+    }
+
+    /// <summary>Holds both grouped reads before either request writes. A retry can proceed immediately after the initial collision.</summary>
+    private sealed class ConcurrentDayReads : DbCommandInterceptor
+    {
+        private readonly TaskCompletionSource _bothRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _reads;
+
+        public override async ValueTask<DbDataReader> ReaderExecutedAsync(DbCommand command, CommandExecutedEventData eventData,
+            DbDataReader result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("[AttendanceEntries]", StringComparison.Ordinal) &&
+                command.CommandText.Contains("SUM(", StringComparison.Ordinal))
+            {
+                if (Interlocked.Increment(ref _reads) == 2) _bothRead.TrySetResult();
+                await _bothRead.Task.WaitAsync(TimeSpan.FromSeconds(15), cancellationToken);
+            }
+            return result;
+        }
     }
 
     [SqlServerFact]

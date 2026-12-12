@@ -89,4 +89,3 @@ export function kioskDirection(direction: PunchDirection | null): {
 export function workers(count: number): string {
   return count === 1 ? '1 worker' : `${count} workers`;
 }
-

@@ -9,7 +9,7 @@ Money is `long` minor units in properties ending `Minor` (`125050` is 1,250.50).
 
 | Method and route | Permission |
 | --- | --- |
-| `GET /api/projects/{projectId}/progress?asOf=` | `progress.read` |
+| `GET /api/projects/{projectId}/progress?asOf=&inlineLineLimit=` | `progress.read` |
 | `POST /api/projects/{projectId}/progress` | `progress.write` |
 | `GET /api/projects/{projectId}/progress/lines?division=&asOf=&page=&pageSize=` | `progress.read` |
 | `GET /api/budget-lines/{id}/progress?page=&pageSize=` | `progress.read` |
@@ -20,7 +20,8 @@ Keeper have no access. A project or budget line of another company is `404`, nev
 ## Reading a project's progress
 
 `GET /api/projects/{projectId}/progress` answers with one object, built in a fixed number of SQL statements however many lines and
-entries the project has (project, company, lines with their current percent, actual cost, and the schedule's activities):
+entries the project has (project, company, lines with their current percent, actual cost, and the schedule's activities).
+This example uses `inlineLineLimit=0`:
 
 ```json
 {
@@ -43,8 +44,11 @@ entries the project has (project, company, lines with their current percent, act
   the budget as it stands now (budget lines keep no history).
 * **Comparison basis.** `basis` is the company setting (`IncludingVat` or `ExcludingVat`). Every figure in the report uses it, except
   `forecastMarginMinor`, which always uses amounts with VAT because the contract price includes VAT.
-* `divisions` list the active budget lines by division in work-breakdown order, unclassified last. Each carries its roll-up. Removed
-  lines are absent. A line that was never updated is at `percentBps: 0` with `lastUpdatedOn: null`.
+* `divisions` list the active budget lines by division in work-breakdown order, with "Not yet assigned to a division" last. Each carries
+  its roll-up and `lineCount`. A line that was never updated is at `percentBps: 0` with `lastUpdatedOn: null`.
+* Leave `inlineLineLimit` out to return every line. An explicit limit (clamped from 0 to 100) includes all lines only when the project
+  has at most that many active budget lines. Above the limit, the report carries the same totals and empty `lines` arrays. The web
+  app sets the limit to 25, then fetches just the lines needed as divisions are opened on larger reports.
 * `hasProgress` is false until any line has an entry on or before the date.
 * **Planned value.** `plannedFrom` says where `plannedMinor` comes from: `"Schedule"` when an activity of the project's
   [schedule](schedule.md) covers budget lines and `usesSchedule` there is true (the planned value is then the schedule's planned value on
@@ -94,9 +98,9 @@ The formulas are in [business rules](../business-rules.md) (progress and earned 
 
 ## A division's lines
 
-The report carries each division's totals and `lineCount`, and an empty `lines` array: a large project (tens of thousands of lines) would
-otherwise send megabytes on every load. `GET /api/projects/{projectId}/progress/lines?division=3&page=1&pageSize=40` returns `{ items, total,
-page, pageSize }` for one division, in work-breakdown order; `items` are the lines as the report used to list them
+When a project exceeds the requested inline limit, fetch just the lines needed from
+`GET /api/projects/{projectId}/progress/lines?division=3&page=1&pageSize=40`. It returns `{ items, total, page, pageSize }` for one
+division in work-breakdown order. `items` are the same lines as in the full report
 (`{ budgetLineId, description, wbsCode, budgetMinor, percentBps, lastUpdatedOn, earnedMinor }`) with the same current percent and the same
 `asOf`. `division` is the division number, or `none` for the lines with no classification; anything else is `422` on `division`. Page size
 is at most 100. Measured with 20,001 lines: the report went from 3,530,329 bytes to 1,395 bytes (the same 5 SQL statements), and one page of

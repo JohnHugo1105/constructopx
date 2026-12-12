@@ -1,4 +1,6 @@
-import { Injectable, computed, signal } from '@angular/core';
+import { Injectable, Signal, computed, signal } from '@angular/core';
+
+type LeaveReason = 'leave' | 'sign-out';
 
 /**
  * The one "Leave this page?" question. A screen with unsaved work calls `ask()` and waits; the host in the app root shows the
@@ -6,35 +8,33 @@ import { Injectable, computed, signal } from '@angular/core';
  */
 @Injectable({ providedIn: 'root' })
 export class LeavePrompt {
-  private readonly waiting = signal<{ readonly answer: Promise<boolean>; readonly settle: (leave: boolean) => void } | null>(null);
+  private readonly waiting = signal<{
+    readonly reason: LeaveReason;
+    readonly answer: Promise<boolean>;
+    readonly settle: (leave: boolean) => void;
+  } | null>(null);
+  private readonly screens = new Set<Signal<boolean>>();
 
-  private allowedUntil = 0;
-
-  /**
-   * The session ended while a screen had unsaved work: the typed work is already kept as a draft, so the move to sign-in must not
-   * stop to ask. Allows the next leave for a few seconds.
-   */
-  allowNextLeave(): void {
-    this.allowedUntil = Date.now() + 5000;
+  register(unsaved: Signal<boolean>): () => void {
+    this.screens.add(unsaved);
+    return () => this.screens.delete(unsaved);
   }
 
-  /** True once after `allowNextLeave`, then false. */
-  consumeAllowance(): boolean {
-    const allowed = Date.now() < this.allowedUntil;
-    this.allowedUntil = 0;
-    return allowed;
+  confirmSignOut(): boolean | Promise<boolean> {
+    return [...this.screens].some((unsaved) => unsaved()) ? this.ask('sign-out') : true;
   }
 
   /** True while the question is on screen. */
   readonly open = computed(() => this.waiting() !== null);
+  readonly reason = computed(() => this.waiting()?.reason);
 
   /** Resolves true when the person chose to leave without saving, false when they chose to stay. */
-  ask(): Promise<boolean> {
+  ask(reason: LeaveReason = 'leave'): Promise<boolean> {
     const current = this.waiting();
     if (current) return current.answer;
     let settle: (leave: boolean) => void = () => undefined;
     const answer = new Promise<boolean>((resolve) => (settle = resolve));
-    this.waiting.set({ answer, settle });
+    this.waiting.set({ reason, answer, settle });
     return answer;
   }
 

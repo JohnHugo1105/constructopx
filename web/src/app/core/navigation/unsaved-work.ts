@@ -1,4 +1,4 @@
-import { Signal, effect, inject } from '@angular/core';
+import { DestroyRef, Signal, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl } from '@angular/forms';
 import { distinctUntilChanged, map } from 'rxjs';
@@ -24,6 +24,7 @@ export function dirtyOf(form: AbstractControl): Signal<boolean> {
  */
 export function protectUnsavedWork(unsaved: Signal<boolean>): () => boolean | Promise<boolean> {
   const prompt = inject(LeavePrompt);
+  inject(DestroyRef).onDestroy(prompt.register(unsaved));
 
   effect((onCleanup) => {
     if (!unsaved()) return;
@@ -36,8 +37,5 @@ export function protectUnsavedWork(unsaved: Signal<boolean>): () => boolean | Pr
     onCleanup(() => window.removeEventListener('beforeunload', warn));
   });
 
-  return () => {
-    if (!unsaved()) return true;
-    return prompt.consumeAllowance() ? true : prompt.ask();
-  };
+  return () => (!unsaved() ? true : prompt.ask());
 }

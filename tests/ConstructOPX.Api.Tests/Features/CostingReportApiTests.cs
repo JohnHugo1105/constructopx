@@ -324,18 +324,22 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
         await AddLine(client, over.Id, "Budget", "Material", 1_000, "3300");
         await AddCost(client, over.Id, "Invoice", "Material", 5_000, "3300");
 
-        var first = await client.GetAsync("/api/reports/dashboard");
+        var first = await client.GetAsync("/api/reports/dashboard?page=1&pageSize=20");
         var firstBytes = (await first.Content.ReadAsByteArrayAsync()).Length;
         var page1 = await client.ReadAsync<DashboardDto>(first);
         var page2 = await client.GetAsync<DashboardDto>("/api/reports/dashboard?page=2");
-        var everything = await client.GetAsync("/api/reports/dashboard?pageSize=100");
+        var everything = await client.GetAsync("/api/reports/dashboard");
         var everythingBytes = (await everything.Content.ReadAsByteArrayAsync()).Length;
+        var full = await client.ReadAsync<DashboardDto>(everything);
 
         Assert.Equal(20, page1.Projects.Count);
         Assert.Equal(3, page2.Projects.Count);
         Assert.Equal(1, page1.Page);
         Assert.Equal(2, page2.Page);
         Assert.Equal(20, page1.PageSize);
+        Assert.Equal(23, full.PageSize);
+        Assert.Equal(full.Projects, page1.Projects.Concat(page2.Projects));
+        Assert.Equal(full.Totals, page1.Totals);
         // The over-budget project is first although its name sorts last; every other project follows by name.
         Assert.Equal("Zulu Over", page1.Projects[0].Name);
         Assert.Equal("Project 00", page1.Projects[1].Name);

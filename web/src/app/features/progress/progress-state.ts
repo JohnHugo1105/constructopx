@@ -1,4 +1,4 @@
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { firstValueFrom, forkJoin } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
@@ -32,6 +32,16 @@ export interface DivisionLines {
   readonly error: ApiError | null;
 }
 
+interface FetchedDivision extends DivisionLines {
+  readonly pages: number;
+  readonly failedRange?: { readonly fromPage: number; readonly throughPage: number };
+}
+
+interface DivisionRequest {
+  readonly throughPage: number;
+  refresh?: { readonly report: Progress; readonly division: ProgressDivision; readonly throughPage: number };
+}
+
 export function divisionKey(division: ProgressDivision): string {
   return division.division === null ? 'unclassified' : `division-${division.division}`;
 }
@@ -47,6 +57,7 @@ export class ProgressState {
   private readonly context = inject(ProjectContext);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** The report is read only while the progress view shows; coming back from the schedule reads it again (a plan change moves it). */
   private readonly view = injectProgressView();
@@ -56,7 +67,11 @@ export class ProgressState {
     stream: ({ params }) => this.api.get(params),
   });
 
-  readonly report = latestValue<Progress>(this.resource);
+  private readonly latestReport = latestValue<Progress>(this.resource);
+  readonly report = computed(() => {
+    const report = this.latestReport();
+    return report?.projectId === this.context.projectId() ? report : undefined;
+  });
   readonly loadingFirst = computed(() => this.resource.isLoading() && this.report() === undefined);
   readonly error = computed(() => {
     const failure = this.resource.error();
@@ -67,68 +82,125 @@ export class ProgressState {
    * The report carries each division's totals and line count; its lines are fetched one page at a time, when a division is opened,
    * so a project with thousands of budget lines never sends them all at once.
    */
-  private readonly fetched = signal<ReadonlyMap<string, DivisionLines>>(new Map());
-
-  /** Every line fetched so far, in the order shown, for building a request and counting changes. */
-  readonly lines = computed<readonly ProgressLine[]>(() => {
-    const fetched = this.fetched();
-    return (this.report()?.divisions ?? []).flatMap(
-      (division) => fetched.get(divisionKey(division))?.lines ?? [],
-    );
+  private readonly fetched = linkedSignal<string | null, ReadonlyMap<string, FetchedDivision>>({
+    source: this.context.projectId,
+    computation: () => new Map(),
+  });
+  private readonly requests = linkedSignal<string | null, Map<string, DivisionRequest>>({
+    source: this.context.projectId,
+    computation: () => new Map(),
   });
 
+  /** Every line fetched so far, in the order shown, for building a request and counting changes. */
+  readonly lines = computed<readonly ProgressLine[]>(() =>
+    (this.report()?.divisions ?? []).flatMap((division) => this.linesOf(division)?.lines ?? []),
+  );
+
   linesOf(division: ProgressDivision): DivisionLines | undefined {
+    if (division.lines.length === division.lineCount) {
+      return { lines: division.lines, loading: false, error: null };
+    }
     return this.fetched().get(divisionKey(division));
   }
 
   /** Fetches the first page of a division's lines (once), or the next page when `more` is set. */
   async load(division: ProgressDivision, more = false): Promise<void> {
-    const projectId = this.context.projectId();
+    const report = this.report();
+    if (!report?.divisions.includes(division) || division.lines.length === division.lineCount) return;
     const key = divisionKey(division);
     const current = this.fetched().get(key);
-    if (!projectId || current?.loading || (current && !more && !current.error)) return;
-    const have = current?.lines ?? [];
-    this.setFetched(key, { lines: have, loading: true, error: null });
-    try {
-      const page = await firstValueFrom(
-        this.api.lines(projectId, division.division, Math.floor(have.length / LINES_PER_PAGE) + 1, LINES_PER_PAGE),
-      );
-      this.setFetched(key, { lines: [...have, ...page.items], loading: false, error: null });
-    } catch (failure) {
-      this.setFetched(key, { lines: have, loading: false, error: asApiError(failure) });
+    if (this.requests().has(key) || (current && !more && !current.error)) return;
+    if (current?.failedRange) {
+      await this.readPages(report, division, current.failedRange.fromPage, current.failedRange.throughPage);
+      return;
     }
+    const page = (current?.pages ?? 0) + 1;
+    await this.readPages(report, division, page, page);
   }
 
-  /** After the report is read again (a save, a reload), the divisions that were open are read again to match, in one go. */
-  private refreshFetched(): void {
-    const projectId = this.context.projectId();
-    const fetched = untracked(() => this.fetched());
-    if (!projectId || fetched.size === 0) return;
-    for (const division of this.report()?.divisions ?? []) {
+  /** Read previously fetched pages against the new report after any in-flight load for that division. */
+  private refreshFetched(report: Progress): void {
+    const scope = this.requests();
+    for (const division of report.divisions) {
+      if (division.lines.length === division.lineCount) continue;
       const key = divisionKey(division);
-      const had = fetched.get(key)?.lines.length ?? 0;
-      if (had === 0) continue;
-      const pages = Math.ceil(had / LINES_PER_PAGE);
-      forkJoin(
-        Array.from({ length: pages }, (_, index) =>
-          this.api.lines(projectId, division.division, index + 1, LINES_PER_PAGE),
-        ),
-      ).subscribe({
-        next: (results) =>
-          this.setFetched(key, { lines: results.flatMap((page) => page.items), loading: false, error: null }),
-        error: (failure: unknown) =>
-          this.setFetched(key, { lines: fetched.get(key)?.lines ?? [], loading: false, error: asApiError(failure) }),
-      });
+      const previous = this.fetched().get(key);
+      if (!previous) continue;
+      const active = scope.get(key);
+      const throughPage = Math.min(
+        Math.max(1, active?.throughPage ?? previous.pages),
+        Math.ceil(division.lineCount / LINES_PER_PAGE),
+      );
+      if (active) active.refresh = { report, division, throughPage };
+      else void this.readPages(report, division, 1, throughPage);
     }
   }
 
-  private setFetched(key: string, value: DivisionLines): void {
+  private readPages(report: Progress, division: ProgressDivision, fromPage: number, throughPage: number): Promise<void> {
+    const key = divisionKey(division);
+    const scope = this.requests();
+    const previous = this.fetched().get(key) ?? { lines: [], pages: 0, loading: false, error: null };
+    const pending = { ...previous, loading: true, error: null };
+    this.setFetched(key, pending);
+
+    const request: DivisionRequest = { throughPage };
+    scope.set(key, request);
+    return firstValueFrom(forkJoin(
+      Array.from({ length: throughPage - fromPage + 1 }, (_, index) =>
+        this.api.lines(report.projectId, division.division, fromPage + index, LINES_PER_PAGE, report.asOfDate),
+      ),
+    ))
+      .then(
+        (pages) => {
+          if (!this.isCurrent(report, scope)) return;
+          const lines = new Map<string, ProgressLine>();
+          if (fromPage > 1) for (const line of previous.lines) lines.set(line.budgetLineId, line);
+          for (const page of pages) for (const line of page.items) lines.set(line.budgetLineId, line);
+          // An edited line can fall beyond the refreshed pages if someone added or moved a budget line meanwhile.
+          for (const line of previous.lines) {
+            if (!lines.has(line.budgetLineId) && this.drafts().has(line.budgetLineId)) {
+              lines.set(line.budgetLineId, line);
+            }
+          }
+          this.setFetched(key, { lines: [...lines.values()], pages: throughPage, loading: false, error: null });
+        },
+        (failure: unknown) => {
+          if (this.isCurrent(report, scope)) {
+            this.setFetched(key, {
+              ...previous,
+              loading: false,
+              error: asApiError(failure),
+              failedRange: { fromPage, throughPage },
+            });
+          }
+        },
+      )
+      .finally(() => {
+        scope.delete(key);
+        if (!this.destroyRef.destroyed && this.requests() === scope && this.fetched().get(key) === pending) {
+          this.setFetched(key, previous);
+        }
+        const refresh = request.refresh;
+        if (refresh && this.isCurrent(refresh.report, scope)) {
+          void this.readPages(refresh.report, refresh.division, 1, refresh.throughPage);
+        }
+      });
+  }
+
+  private isCurrent(report: Progress, scope: Map<string, DivisionRequest>): boolean {
+    return !this.destroyRef.destroyed && this.requests() === scope && this.report() === report;
+  }
+
+  private setFetched(key: string, value: FetchedDivision): void {
     this.fetched.update((map) => new Map(map).set(key, value));
   }
 
   // ---- Unsaved edits --------------------------------------------------------------------------------------------------------
 
-  readonly drafts = signal<ReadonlyMap<string, LineDraft>>(new Map());
+  readonly drafts = linkedSignal<string | null, ReadonlyMap<string, LineDraft>>({
+    source: this.context.projectId,
+    computation: () => new Map(),
+  });
 
   readonly changedLines = computed(() => {
     const drafts = this.drafts();
@@ -151,14 +223,9 @@ export class ProgressState {
   private readonly requestId = new ClientRequestId();
 
   constructor() {
-    let first = true;
     effect(() => {
-      this.report();
-      if (first) {
-        first = false;
-        return;
-      }
-      untracked(() => this.refreshFetched());
+      const report = this.report();
+      if (report) untracked(() => this.refreshFetched(report));
     });
   }
 

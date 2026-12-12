@@ -11,13 +11,8 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropColumn(
-                name: "FailedSignInCount",
-                table: "Users");
-
-            migrationBuilder.DropColumn(
-                name: "LockedUntilUtc",
-                table: "Users");
+            // Retain legacy sign-in columns for rollback to the previous application image.
+            migrationBuilder.Sql("ALTER TABLE [Users] ADD CONSTRAINT [DF_Users_FailedSignInCount_Compatibility] DEFAULT (0) FOR [FailedSignInCount];");
 
             migrationBuilder.AddColumn<string>(
                 name: "SourceAddress",
@@ -58,18 +53,7 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                 name: "SourceAddress",
                 table: "AuditEntries");
 
-            migrationBuilder.AddColumn<int>(
-                name: "FailedSignInCount",
-                table: "Users",
-                type: "int",
-                nullable: false,
-                defaultValue: 0);
-
-            migrationBuilder.AddColumn<DateTimeOffset>(
-                name: "LockedUntilUtc",
-                table: "Users",
-                type: "datetimeoffset",
-                nullable: true);
+            migrationBuilder.Sql("ALTER TABLE [Users] DROP CONSTRAINT [DF_Users_FailedSignInCount_Compatibility];");
         }
     }
 }

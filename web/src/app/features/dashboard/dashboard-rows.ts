@@ -12,30 +12,30 @@ export interface LeadFact {
 }
 
 /**
- * "2 projects need attention", worked out from the server's count of every project's health (not only the page shown): a project counts when it is over budget, unbudgeted or near its
- * limit. The API judges each project on its whole budget, so when none counts the headline says only what that proves ("no project is
- * over its total budget", never "everything is fine") and points to the project's own breakdown, where a single part can still be over.
- *
- * `forecastOver` is how many projects the work done says will finish over budget (the server's count). It never changes the
- * health above: it adds to the detail when something already needs attention, and on its own it replaces the calm "no project is
- * over" headline, so the headline never reads calmer than a project's Progress tab.
+ * The API counts all projects across pages. Its current counts are exclusive. Earlier responses
+ * include progress forecasts that may overlap spending alerts, so those only supplement the detail.
  */
-export function leadFact(health: DashboardHealthCounts, forecastOver = 0): LeadFact {
+export function leadFact(health: DashboardHealthCounts, progressForecastOver = 0): LeadFact {
   const counts = {
     overBudget: health.overBudget,
     unbudgeted: health.unbudgeted,
     nearLimit: health.nearLimit,
     total: health.overBudget + health.unbudgeted + health.nearLimit,
   };
+  const forecastOver = health.forecastOverBudget ?? progressForecastOver;
+  const forecastDetail = forecastOver > 0 ? `${forecastOver} forecast to finish over budget` : '';
+  const forecastCause = health.forecastOverBudget === undefined
+    ? "Spending is running ahead of the work done. Open the project's Progress tab to see why."
+    : 'Open the project to check its open commitments and spending against the work done.';
   if (counts.total > 0) {
-    const detail = describeAttention(counts);
+    const total = counts.total + (health.forecastOverBudget ?? 0);
+    const detail = [describeAttention(counts), forecastDetail].filter(Boolean).join(', ');
     return {
       headline:
-        counts.total === 1
+        total === 1
           ? '1 project needs attention'
-          : `${counts.total} projects need attention`,
-      detail:
-        forecastOver > 0 ? `${detail}, ${forecastOver} forecast to finish over budget` : detail,
+          : `${total} projects need attention`,
+      detail: health.forecastOverBudget && forecastOver > 0 ? `${detail}. ${forecastCause}` : detail,
       tone: 'warning',
       icon: 'warning',
     };
@@ -46,8 +46,7 @@ export function leadFact(health: DashboardHealthCounts, forecastOver = 0): LeadF
         forecastOver === 1
           ? '1 project forecast to finish over budget'
           : `${forecastOver} projects forecast to finish over budget`,
-      detail:
-        "Spending is running ahead of the work done. Open the project's Progress tab to see why.",
+      detail: forecastCause,
       tone: 'warning',
       icon: 'warning',
     };

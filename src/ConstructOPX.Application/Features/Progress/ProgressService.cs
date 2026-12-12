@@ -22,7 +22,7 @@ public sealed class ProgressService(IProgressRepository progress, IProgressReade
     IOrganizationRepository organizations, ICurrentUser currentUser, IClock clock, IUnitOfWork unitOfWork, IAuditTrail audit, IScheduleReader schedule)
 {
     /// <summary>The project's progress and earned value on a date (today when none is given; never a future date).</summary>
-    public async Task<ProgressDto> GetAsync(Guid projectId, DateOnly? asOf, CancellationToken cancellationToken)
+    public async Task<ProgressDto> GetAsync(Guid projectId, DateOnly? asOf, CancellationToken cancellationToken, int? inlineLineLimit = null)
     {
         var project = await LoadProject(projectId, cancellationToken);
         var organization = await organizations.GetCurrentAsync(cancellationToken);
@@ -33,7 +33,8 @@ public sealed class ProgressService(IProgressRepository progress, IProgressReade
         var rows = await reader.ListLinesAsync(projectId, date, cancellationToken);
         var actual = await reader.SumActualAsync(projectId, date, cancellationToken);
         var activities = await schedule.ListAsync(projectId, cancellationToken);
-        return ProgressReportBuilder.Build(project, organization.VarianceBasis, date, rows, actual, activities, includeLines: false);
+        var includeLines = inlineLineLimit is null || rows.Count <= Math.Clamp(inlineLineLimit.Value, 0, PageRequest.MaximumPageSize);
+        return ProgressReportBuilder.Build(project, organization.VarianceBasis, date, rows, actual, activities, includeLines);
     }
 
     /// <summary>

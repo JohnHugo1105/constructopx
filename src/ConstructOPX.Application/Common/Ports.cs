@@ -23,6 +23,12 @@ public interface ICurrentUser
 public interface IUnitOfWork
 {
     Task SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs a read, its dependent writes, and the audit entry they record as one serializable transaction. The operation may run again
+    /// after a transient database failure, so load its inputs and stage its changes inside the operation.
+    /// </summary>
+    Task<T> ExecuteSerializableAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken);
 }
 
 /// <summary>Adds a line to the audit trail. The line is saved together with the change it describes, or not at all.</summary>

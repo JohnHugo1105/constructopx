@@ -52,6 +52,22 @@ describe('leadFact', () => {
     expect(fact.tone).toBe('warning');
   });
 
+  it('warns about commitment overruns even without a progress forecast', () => {
+    const fact = leadFact(counts({ forecastOverBudget: 1, onTrack: 1 }), 0);
+
+    expect(fact.headline).toBe('1 project forecast to finish over budget');
+    expect(fact.detail).toContain('open commitments and spending against the work done');
+    expect(fact.tone).toBe('warning');
+  });
+
+  it('adds only forecast-only projects to the attention count when exclusive counts are available', () => {
+    const fact = leadFact(counts({ overBudget: 1, forecastOverBudget: 2, nearLimit: 1 }), 10);
+
+    expect(fact.headline).toBe('4 projects need attention');
+    expect(fact.detail).toContain('1 over budget, 1 near the limit, 2 forecast to finish over budget');
+    expect(leadFact(counts({ overBudget: 1, forecastOverBudget: 0 }), 1).detail).toBe('1 over budget');
+  });
+
   it('stays green when nothing is over and nothing is forecast over, with no forecast words at all', () => {
     for (const count of [0, undefined]) {
       const fact = leadFact(counts({ onTrack: 1 }), count);

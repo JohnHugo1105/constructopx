@@ -98,14 +98,18 @@ amounts when it is `ExcludingVat`. Removed budget lines and voided cost entries 
   `marginAfterActualMinor = contractPriceMinor - actual gross`, `budgetMarginMinor = contractPriceMinor - budget gross`. Both are
   `null` when the project has no contract price.
 
-**Dashboard** `{ basis, projects[], totals, page, pageSize }`. `projects[]` is one page (`page` from 1, `pageSize` default 20, at most 100), the
-worst first: over budget, forecast over budget, no budget, near the limit, on track, then by name. `totals` always add up **every** listed
-project, not the page, and carry `projectCount` and `healthCounts { overBudget, unbudgeted, nearLimit, onTrack }` so a headline such as "3 projects
-need attention" never depends on which page is shown. A row is `{ id, name, status, contractPriceMinor, budgetMinor, actualMinor,
-remainingMinor, usedBps, health, marginAfterActualMinor, budgetMarginMinor, commitments, progressForecast }`. `totals`
+**Dashboard** `{ basis, projects[], totals, page, pageSize }`. With neither paging parameter, `projects[]` returns all projects.
+Passing either parameter requests one page (`page` defaults to 1, `pageSize` to 20 with a maximum of 100). Projects over budget on actual cost
+come first, then projects forecast over budget from commitments or progress, largest overrun first. The remaining projects are ordered by
+combined health (unbudgeted, near the limit, on track, no activity). Name and ID break ties. `totals` always add up **every** listed project
+and carry `projectCount` and the exclusive `healthCounts { overBudget, forecastOverBudget, unbudgeted, nearLimit, onTrack }`.
+`overBudget` counts projects already over on actual cost. `forecastOverBudget` counts projects that are still within budget on actual cost
+and forecast over from either or both sources. Projects without activity are outside these counts. A row is `{ id, name, status,
+contractPriceMinor, budgetMinor, actualMinor, remainingMinor, usedBps, health, marginAfterActualMinor, budgetMarginMinor, commitments,
+progressForecast, healthSignal }`. `totals`
 adds budget, actual and remaining over every listed project; `contractPriceMinor` and the two margins add up only projects that have a
-contract price (`null` when none has). `totals.forecastOverBudgetCount` is how many listed projects are forecast over budget (see below;
-`0` when none). Archived projects are listed only with `includeArchived=true`.
+contract price (`null` when none has). `totals.forecastOverBudgetCount` remains the number of projects with an over-budget progress
+forecast, including projects already over on actual cost. Archived projects are listed only with `includeArchived=true`.
 
 **Cost summary** `{ projectId, projectName, projectStatus, basis, contractPriceMinor, position { budgetMinor, actualMinor,
 remainingMinor, usedBps, health }, marginAfterActualMinor, budgetMarginMinor, byDivision[], bySubProject[], byItemType[], commitments, progressForecast }`.
@@ -123,7 +127,11 @@ money, and it carries no contract price. A project is *forecast over budget* whe
 `health`, which is unchanged. The figure uses the progress as of today and the posted cost dated on or before today, exactly as the
 Progress tab does with no `asOf`. It needs the same `costs.read` as the rest of the report (everyone who has it also has `progress.read`).
 
-**Health signal** `healthSignal { health, source, overBudgetMinor }` is on every dashboard row, on `totals` and on the cost summary: the one verdict the health chip shows, worked out once on the server (`CostReportBuilder.Status`) so the dashboard card and the Budget tab always agree. It is the worst of three signals: money spent against the budget (`source: Spent`), the forecast with committed orders (`Committed`) and the forecast from the work done (`Forecast`). Severity runs OverBudget, Unbudgeted, NearLimit, OnTrack, then the rest; on a tie the earlier source wins, so the plain `Spent` words stay when money already spent is the worst. `overBudgetMinor` is how far over the budget the winning signal is (zero when it is not over). `health` itself is unchanged; a client that does not know `healthSignal` keeps working.
+**Health signal** `healthSignal { health, source, overBudgetMinor }` is on every dashboard row, on `totals` and on the cost summary. The
+server uses the worst of money spent against the budget (`Spent`), the forecast with committed orders (`Committed`) and the forecast from
+the work done (`Forecast`). Severity runs OverBudget, Unbudgeted, NearLimit, OnTrack, then the rest. For equal health, spent takes priority.
+Between two forecasts that are both over budget, the larger overrun wins. Commitments take priority on a remaining tie.
+`overBudgetMinor` is the winning overrun, or zero while within budget. The raw `health` field reflects actual cost against budget.
 
 **Line total** `GET /api/costing/line-total?quantity=&unitCostMinor=` answers `{ totalMinor }`: quantity times unit cost rounded to a whole minor unit,
 half away from zero, by the same rule a saved line uses (`LineAmounts`), or `null` while the quantity is not above zero, the cost is negative or

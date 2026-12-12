@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { CHANGE_PASSWORD_URL, SIGN_IN_URL } from '../session/auth-guards';
 import { SessionState } from '../session/session-state';
+import { navigateAfterSessionEnded } from '../navigation/leave-guard';
 import { LeavePrompt } from '../navigation/leave-prompt';
 import { ApiErrorCode, isApiError } from './api-error';
 
@@ -23,11 +24,11 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       if (isApiError(error)) {
         if (error.status === 401 && session.isSignedIn()) {
           // Typed work on the page is kept as a draft (see DraftKeeper); do not ask "Leave this page?" on the way to sign-in.
-          leave.allowNextLeave();
+          leave.answer(false);
           session.clear();
           const returnUrl = router.url;
           if (!returnUrl.startsWith(SIGN_IN_URL)) {
-            void router.navigate([SIGN_IN_URL], { queryParams: { returnUrl, reason: 'expired' } });
+            void navigateAfterSessionEnded(router, { returnUrl, reason: 'expired' });
           }
         } else if (error.status === 403 && error.code === ApiErrorCode.passwordChangeRequired) {
           session.requirePasswordChange();

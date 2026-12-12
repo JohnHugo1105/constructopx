@@ -46,7 +46,13 @@ fi
 
 # Through the proxy to the API and its database: an anonymous answer, and a protected route that refuses with JSON, never with the app's HTML page.
 setup="$(body "$BASE/api/identity/setup-status")"
-[[ "$setup" == *'"offered"'* ]] && pass "/api/identity/setup-status reaches the API through the proxy" || fail "/api/identity/setup-status did not answer: $setup"
+if [ "$(status "$BASE/api/identity/setup-status")" = "200" ] &&
+    [[ "$setup" =~ '"needsSetup"':[[:space:]]*(true|false) ]] &&
+    [[ "$setup" =~ '"setupCodeRequired"':[[:space:]]*(true|false) ]]; then
+    pass "/api/identity/setup-status reaches the API through the proxy"
+else
+    fail "/api/identity/setup-status did not answer: $setup"
+fi
 code="$(status "$BASE/api/projects")"
 type="$(content_type "$BASE/api/projects")"
 if [ "$code" = "401" ] && [[ "$type" == *json* ]]; then pass "/api/projects refuses an anonymous caller with 401 JSON"

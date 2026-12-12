@@ -1,13 +1,17 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.Json;
 using ConstructOPX.Api.Tests.Infrastructure;
 using ConstructOPX.Application.Features.NeedsAction;
 using ConstructOPX.Application.Features.Organizations;
 using ConstructOPX.Application.Features.Payroll;
+using ConstructOPX.Application.Features.Projects;
 using ConstructOPX.Application.Features.TimeClock;
 using ConstructOPX.Application.Features.Workforce;
 using ConstructOPX.Domain.Features.Identity;
 using ConstructOPX.TestSupport;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
@@ -264,6 +268,80 @@ public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITes
         var db = scope.ServiceProvider.GetRequiredService<ConstructOPX.Infrastructure.Persistence.ConstructOpxDbContext>();
         return db.Set<ConstructOPX.Domain.Features.TimeClock.TimePunch>().IgnoreQueryFilters().Where(punch => punch.ProjectId == projectId)
             .Select(punch => punch.Settled).ToList();
+    }
+
+    [SqlServerFact]
+    public async Task Removing_one_sub_project_entry_keeps_scans_settled_until_the_last_entry_is_removed()
+    {
+        var (admin, _) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 1);
+        var worker = crew[0];
+        var date = Today.AddDays(-1);
+        foreach (var name in new[] { "Building 1", "Building 2" })
+        {
+            project = await admin.PostAsync<ProjectDto>($"/api/projects/{project.Id}/sub-projects",
+                new { name, startDate = Iso(date), version = project.Version });
+        }
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        await PushAsync(_factory, key, Scan("split-1", worker.Code, At(1, 7, 0)), Scan("split-2", worker.Code, At(1, 16, 0)));
+        var entries = new List<AttendanceEntryDto>();
+        foreach (var sub in project.SubProjects)
+            entries.Add(await RecordAsync(admin, worker.Worker.Id, project.Id, Iso(date), 4m, subProjectId: sub.Id));
+
+        await admin.PostAsync<AttendanceEntryDto>($"/api/attendance/{entries[0].Id}/void", new { reason = "Wrong building", version = entries[0].Version });
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => settled));
+        Assert.Equal(0, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+
+        await admin.PostAsync<AttendanceEntryDto>($"/api/attendance/{entries[1].Id}/void", new { reason = "Check the hours again", version = entries[1].Version });
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => !settled));
+        Assert.Equal(1, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+    }
+
+    [SqlServerFact]
+    public async Task A_failed_scan_settlement_rolls_back_attendance_and_its_audit_entry()
+    {
+        var (admin, user) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 1);
+        var date = Today.AddDays(-1);
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        await PushAsync(_factory, key, Scan("rollback-1", crew[0].Code, At(1, 7, 0)), Scan("rollback-2", crew[0].Code, At(1, 16, 0)));
+
+        var reject = new RejectScanSettlement();
+        using var host = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IInterceptor>(reject)));
+        using var failing = new ApiClient(host);
+        await failing.SignInAsync(user.Username, user.Password);
+        var before = (await AuditSummariesAsync(_factory, user.TenantId)).Count;
+        using var refused = await failing.PostAsync("/api/attendance", new
+        {
+            workerId = crew[0].Worker.Id, projectId = project.Id, workDate = Iso(date), regularHours = 8m, overtimeHours = 0m
+        });
+
+        Assert.Equal(HttpStatusCode.InternalServerError, refused.StatusCode);
+        Assert.True(reject.Attempted);
+        Assert.Empty((await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries);
+        Assert.Equal(before, (await AuditSummariesAsync(_factory, user.TenantId)).Count);
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => !settled));
+    }
+
+    private sealed class RejectScanSettlement : DbCommandInterceptor
+    {
+        public bool Attempted { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("[TimePunches]", StringComparison.Ordinal) &&
+                command.CommandText.Contains("[Settled]", StringComparison.Ordinal))
+            {
+                Attempted = true;
+                throw new InvalidOperationException("Test failure during scan settlement.");
+            }
+            return ValueTask.FromResult(result);
+        }
     }
 
     [SqlServerFact]

@@ -17,6 +17,7 @@ import { describeBasis } from '../../costing/figures';
 import { SegmentOption, SegmentedControl } from '../../costing/ui/segmented-control';
 import { ProjectContext } from '../../projects/project-context';
 import { ScheduleView } from '../../schedule/schedule-view/schedule-view';
+import { INLINE_LINE_LIMIT } from '../progress-api';
 import { fieldText, isLowering } from '../progress-draft';
 import {
   Sentence,
@@ -33,9 +34,6 @@ import { LINES_PER_PAGE, ProgressState, divisionKey } from '../progress-state';
 import { ProgressView, injectProgressView } from '../progress-view';
 import { ProgressDivision, ProgressLine } from '../progress.models';
 import { ProgressHistoryDialog } from '../ui/progress-history-dialog';
-
-/** Up to this many lines in all, every division starts open; above it, they start folded. */
-const OPEN_ALL_UP_TO = 25;
 
 /**
  * A project's Progress tab: how far along the work is and what that says about cost. The summary leads (percent complete, spent
@@ -129,7 +127,7 @@ export class ProjectProgressTab {
     const report = this.state.report();
     if (!report) return [];
     const total = report.divisions.reduce((sum, division) => sum + division.lineCount, 0);
-    const openByDefault = total <= OPEN_ALL_UP_TO;
+    const openByDefault = total <= INLINE_LINE_LIMIT;
     const toggled = this.toggled();
     return report.divisions.map((division) => {
       const key = divisionKey(division);

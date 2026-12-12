@@ -59,6 +59,8 @@ export interface DashboardHealthCounts {
   readonly unbudgeted: number;
   readonly nearLimit: number;
   readonly onTrack: number;
+  /** Projects forecast over budget from commitments or progress whose spending is still within budget. */
+  readonly forecastOverBudget?: number;
 }
 
 export interface Dashboard {

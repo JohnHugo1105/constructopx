@@ -36,19 +36,19 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
 
             // Existing scans of a day that already has attendance are settled, so the waiting-day reads skip them from the first request.
             migrationBuilder.Sql(@"
-                UPDATE punch SET Settled = 1
+                EXEC(N'UPDATE punch SET Settled = 1
                 FROM TimePunches AS punch
-                WHERE punch.Status = 'Recorded' AND EXISTS (
+                WHERE punch.Status = ''Recorded'' AND EXISTS (
                     SELECT 1 FROM AttendanceEntries AS entry
                     WHERE entry.TenantId = punch.TenantId AND entry.WorkerId = punch.WorkerId AND entry.ProjectId = punch.ProjectId
-                      AND entry.WorkDate = punch.WorkDate AND entry.Status = 'Recorded');");
+                      AND entry.WorkDate = punch.WorkDate AND entry.Status = ''Recorded'');');");
 
             // A 13th-month line of a payroll still being prepared keeps the one-per-worker-and-year rule through the new column.
             migrationBuilder.Sql(@"
-                UPDATE line SET ThirteenthMonthDraftYear = line.ThirteenthMonthYear
+                EXEC(N'UPDATE line SET ThirteenthMonthDraftYear = line.ThirteenthMonthYear
                 FROM PayrollLines AS line
-                INNER JOIN PayrollRuns AS run ON run.Id = line.PayrollRunId
-                WHERE run.Status = 'Draft' AND line.ThirteenthMonthYear IS NOT NULL;");
+                INNER JOIN PayrollRuns AS run ON run.Id = line.PayrollRunId AND run.TenantId = line.TenantId
+                WHERE run.Status = ''Draft'' AND line.ThirteenthMonthYear IS NOT NULL;');");
 
             migrationBuilder.CreateIndex(
                 name: "IX_TimePunches_Waiting",

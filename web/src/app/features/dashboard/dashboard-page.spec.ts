@@ -463,6 +463,23 @@ describe('DashboardPage forecast over budget', () => {
     expect(root.querySelectorAll('app-forecast-chip')).toHaveLength(1);
   });
 
+  it.each([true, false])('uses a single linked chip when the progress forecast is the health verdict (tablet: %s)', async (tablet) => {
+    const combined: DashboardRow = {
+      ...flagged,
+      healthSignal: { health: 'OverBudget', source: 'Forecast', overBudgetMinor: forecast.overBudgetMinor },
+    };
+    const { root, router, harness } = await open({ data: withCount([combined], 1), tablet });
+    const project = root.querySelector(tablet ? 'tbody tr' : '.row-card')!;
+    const chips = project.querySelectorAll<HTMLAnchorElement>('app-forecast-chip a');
+    expect(chips).toHaveLength(1);
+    expect(project.querySelector('app-status-chip')).toBeNull();
+    expect(chips[0]!.getAttribute('href')).toBe('/projects/p-river/progress');
+
+    chips[0]!.click();
+    await settle(harness.fixture);
+    expect(router.url).toBe('/projects/p-river/progress');
+  });
+
   it('turns the headline amber when nothing is over budget but a project is forecast over, and sorts it first', async () => {
     const { root } = await open({ data: withCount([fine, flagged, within], 1) });
 

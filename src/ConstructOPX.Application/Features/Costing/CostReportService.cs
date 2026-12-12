@@ -16,7 +16,7 @@ namespace ConstructOPX.Application.Features.Costing;
 public sealed class CostReportService(ICostReportReader reader, IProjectRepository projects, IOrganizationRepository organizations, IClock clock,
     IEnumerable<ICommitmentSource> commitmentSources, IProgressForecastSource progressForecast)
 {
-    public async Task<DashboardDto> DashboardAsync(bool includeArchived, PageRequest page, CancellationToken cancellationToken)
+    public async Task<DashboardDto> DashboardAsync(bool includeArchived, PageRequest? page, CancellationToken cancellationToken)
     {
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var headers = await reader.ListProjectsAsync(includeArchived, cancellationToken);

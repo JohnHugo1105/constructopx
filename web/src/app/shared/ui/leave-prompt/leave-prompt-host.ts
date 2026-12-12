@@ -13,12 +13,17 @@ import { Dialog } from '../dialog/dialog';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (prompt.open()) {
-      <app-dialog title="Leave this page?" (closed)="prompt.answer(false)">
-        <p>What you typed here has not been saved. If you leave now, it will be lost.</p>
+      @let signingOut = prompt.reason() === 'sign-out';
+      <app-dialog [title]="signingOut ? 'Sign out without saving?' : 'Leave this page?'" (closed)="prompt.answer(false)">
+        @if (signingOut) {
+          <p>Signing out clears your drafts from this device. Stay on this page to save your changes first.</p>
+        } @else {
+          <p>What you typed here has not been saved. If you leave now, it will be lost.</p>
+        }
         <div dialogActions class="dialog-actions">
           <button appButton type="button" data-autofocus (click)="stay()">Stay on this page</button>
           <button appButton variant="danger" type="button" (click)="prompt.answer(true)">
-            Leave without saving
+            {{ signingOut ? 'Sign out without saving' : 'Leave without saving' }}
           </button>
         </div>
       </app-dialog>

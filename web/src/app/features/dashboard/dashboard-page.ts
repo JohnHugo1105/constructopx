@@ -85,17 +85,18 @@ export class DashboardPage {
     return data.projects.map((row) => {
       const health = presentStatus(row.healthSignal, row.health, currency);
       const idle = row.health === 'NoActivity';
+      const forecastOver = isForecastOver(row.progressForecast)
+        ? (row.progressForecast?.overBudgetMinor ?? null)
+        : null;
       return {
         row,
         link: ['/projects', row.id, 'budget'],
         status: PROJECT_STATUS[row.status].label,
         health,
-        signal: row.healthSignal,
+        forecastHealth: forecastOver !== null && row.healthSignal?.source === 'Forecast',
         idle,
         /** How far over the budget the work done says the project will finish; null when it is not forecast over. */
-        forecastOver: isForecastOver(row.progressForecast)
-          ? (row.progressForecast?.overBudgetMinor ?? null)
-          : null,
+        forecastOver,
         budget: formatMoney(row.budgetMinor, currency),
         spent: formatMoney(row.actualMinor, currency),
         remaining: describeRemaining(row.remainingMinor, currency),

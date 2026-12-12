@@ -112,6 +112,11 @@ th[scope='row'] {
   gap: var(--space-3);
 }
 
+.row-card app-forecast-chip {
+  position: relative;
+  z-index: 2;
+}
+
 // Cards sit two across once there is room, instead of one long column.
 @media (min-width: 40rem) {
   .card-list {

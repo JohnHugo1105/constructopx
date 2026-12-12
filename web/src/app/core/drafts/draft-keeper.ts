@@ -19,8 +19,8 @@ export class DraftKeeper<T> {
   private readonly session = inject(SessionState);
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pending: { readonly recordId: string; readonly data: T } | null = null;
-  /** Remembered while signed in, so a draft is still written after the session ends (an expired sign-in keeps the typed work). */
-  private lastOwner: DraftOwner | null = null;
+  /** Binds a page's drafts to the person who opened it, including after session expiry. */
+  private binding: { readonly owner: DraftOwner; readonly generation: number } | null = null;
 
   /** An earlier draft the person has not yet restored or discarded. */
   readonly offer = signal<StoredDraft<T> | null>(null);
@@ -31,8 +31,12 @@ export class DraftKeeper<T> {
     /** True when the data holds nothing worth keeping, so the draft is removed instead of saved. */
     private readonly isEmpty: (data: T) => boolean,
   ) {
-    // A change typed a moment before leaving is still written.
-    inject(DestroyRef).onDestroy(() => this.flush());
+    const pageHide = () => this.flush();
+    window.addEventListener('pagehide', pageHide);
+    inject(DestroyRef).onDestroy(() => {
+      window.removeEventListener('pagehide', pageHide);
+      this.flush();
+    });
   }
 
   /** Reads the draft for the current record and offers it. Call when the record is known (and again if it changes). */
@@ -89,7 +93,12 @@ export class DraftKeeper<T> {
 
   private owner(): DraftOwner | null {
     const current = this.session.owner();
-    if (current) this.lastOwner = current;
-    return this.lastOwner;
+    const generation = this.session.draftGeneration();
+    if (!this.binding && current) this.binding = { owner: current, generation };
+    if (!this.binding || this.binding.generation !== generation) return null;
+    const { owner } = this.binding;
+    return !current || (current.tenantId === owner.tenantId && current.userId === owner.userId)
+      ? owner
+      : null;
   }
 }

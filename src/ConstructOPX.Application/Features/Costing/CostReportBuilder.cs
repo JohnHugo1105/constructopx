@@ -35,7 +35,7 @@ public static class CostReportBuilder
         long totalBudget = 0, totalActual = 0, totalCommitted = 0;
         var forecastOver = 0;
         long forecastOverMinor = 0;
-        int overBudgetCount = 0, unbudgetedCount = 0, nearLimitCount = 0, onTrackCount = 0;
+        int overBudgetCount = 0, forecastOnlyOverBudgetCount = 0, unbudgetedCount = 0, nearLimitCount = 0, onTrackCount = 0;
         long? totalPrice = null, totalMargin = null, totalBudgetMargin = null;
 
         foreach (var project in projects)
@@ -49,18 +49,20 @@ public static class CostReportBuilder
             var committed = commitmentByProject.GetValueOrDefault(project.Id).On(basis);
             var progressForecast = ProgressForecast(position.BudgetMinor, progressByProject.GetValueOrDefault(project.Id), basis);
             if (progressForecast is { OverBudgetMinor: > 0 }) forecastOver++;
-            switch (position.Health)
-            {
-                case BudgetHealth.OverBudget: overBudgetCount++; break;
-                case BudgetHealth.Unbudgeted: unbudgetedCount++; break;
-                case BudgetHealth.NearLimit: nearLimitCount++; break;
-                case BudgetHealth.OnTrack: onTrackCount++; break;
-            }
             var commitmentPosition = Forecast(position, committed);
+            var status = Status(position, commitmentPosition, progressForecast);
+            switch (status.Health)
+            {
+                case nameof(BudgetHealth.OverBudget) when position.Health == BudgetHealth.OverBudget: overBudgetCount++; break;
+                case nameof(BudgetHealth.OverBudget): forecastOnlyOverBudgetCount++; break;
+                case nameof(BudgetHealth.Unbudgeted): unbudgetedCount++; break;
+                case nameof(BudgetHealth.NearLimit): nearLimitCount++; break;
+                case nameof(BudgetHealth.OnTrack): onTrackCount++; break;
+            }
             if (progressForecast is { OverBudgetMinor: > 0 }) forecastOverMinor = checked(forecastOverMinor + progressForecast.OverBudgetMinor);
             rows.Add(new DashboardProjectRowDto(project.Id, project.Name, project.Status, project.ContractPriceMinor, position.BudgetMinor,
                 position.ActualMinor, position.RemainingMinor, position.UsedBps, position.Health.ToString(), margin, budgetMargin,
-                commitmentPosition, progressForecast, Status(position, commitmentPosition, progressForecast)));
+                commitmentPosition, progressForecast, status));
 
             totalBudget = checked(totalBudget + position.BudgetMinor);
             totalActual = checked(totalActual + position.ActualMinor);
@@ -73,33 +75,30 @@ public static class CostReportBuilder
         var overall = new BudgetPosition(totalBudget, totalActual);
         var totals = new DashboardTotalsDto(rows.Count, totalPrice, overall.BudgetMinor, overall.ActualMinor, overall.RemainingMinor,
             overall.UsedBps, overall.Health.ToString(), totalMargin, totalBudgetMargin, Forecast(overall, totalCommitted), forecastOver,
-            new DashboardHealthCountsDto(overBudgetCount, unbudgetedCount, nearLimitCount, onTrackCount),
+            new DashboardHealthCountsDto(overBudgetCount, unbudgetedCount, nearLimitCount, onTrackCount, forecastOnlyOverBudgetCount),
             TotalsStatus(overall, Forecast(overall, totalCommitted), forecastOverMinor));
 
-        var ordered = rows.OrderBy(DashboardGroup).ThenByDescending(DashboardForecastOverrun).ThenBy(row => row.Name, StringComparer.InvariantCultureIgnoreCase)
+        var ordered = rows.OrderBy(DashboardGroup)
+            .ThenByDescending(DashboardForecastOverrun)
+            .ThenBy(row => row.Name, StringComparer.InvariantCultureIgnoreCase)
+            .ThenBy(row => row.Id)
             .ToArray();
-        var request = page ?? new PageRequest(1, Math.Max(1, ordered.Length));
-        var pageRows = ordered.Skip(request.Skip).Take(request.SafePageSize).ToArray();
-        return new DashboardDto(basis.ToString(), pageRows, totals, request.SafePage, page is null ? Math.Max(1, ordered.Length) : request.SafePageSize);
+        return page is { } request
+            ? new DashboardDto(basis.ToString(), ordered.Skip(request.Skip).Take(request.SafePageSize).ToArray(), totals, request.SafePage, request.SafePageSize)
+            : new DashboardDto(basis.ToString(), ordered, totals, 1, Math.Max(1, ordered.Length));
     }
 
     /// <summary>
     /// What needs a look comes first: over budget, then the projects forecast to finish over budget, then unbudgeted, near the limit, on track
     /// and no activity.
     /// </summary>
-    private static double DashboardGroup(DashboardProjectRowDto row) => row.Health switch
-    {
-        nameof(BudgetHealth.OverBudget) => 0,
-        _ when row.ProgressForecast is { OverBudgetMinor: > 0 } => 0.5,
-        nameof(BudgetHealth.Unbudgeted) => 2,
-        nameof(BudgetHealth.NearLimit) => 3,
-        nameof(BudgetHealth.OnTrack) => 4,
-        _ => 5
-    };
+    private static int DashboardGroup(DashboardProjectRowDto row) => row.Health == nameof(BudgetHealth.OverBudget)
+        ? 0
+        : 5 - Severity(row.HealthSignal!.Health);
 
-    /// <summary>Within the forecast-over group the biggest overrun comes first; every other group is by name only.</summary>
+    /// <summary>Within the forecast-over group the biggest overrun comes first; every other group is by name and id.</summary>
     private static long DashboardForecastOverrun(DashboardProjectRowDto row) =>
-        DashboardGroup(row) == 0.5 ? row.ProgressForecast!.OverBudgetMinor : 0;
+        row.HealthSignal is { Health: nameof(BudgetHealth.OverBudget), Source: not "Spent" } signal ? signal.OverBudgetMinor : 0;
 
     // ---- Project cost summary -----------------------------------------------------------------------------------------------
 
@@ -146,7 +145,7 @@ public static class CostReportBuilder
     /// <summary>
     /// The one verdict a project's health chip shows, in one place for the dashboard row and the Budget tab: the worst of money spent against
     /// the budget, the forecast with committed orders, and the forecast from the work done. When two signals are equally bad the one that
-    /// has already happened (spent) wins, so the chip never says more than the evidence.
+    /// has already happened (spent) wins. Between two overrunning forecasts, the larger overrun wins.
     /// </summary>
     public static HealthSignalDto Status(BudgetPosition spent, CommitmentPositionDto? commitments, ProgressForecastDto? progress)
     {
@@ -171,7 +170,10 @@ public static class CostReportBuilder
         new(position.Health.ToString(), source, Math.Max(0, -position.RemainingMinor));
 
     private static HealthSignalDto Worse(HealthSignalDto current, HealthSignalDto candidate) =>
-        Severity(candidate.Health) > Severity(current.Health) ? candidate : current;
+        Severity(candidate.Health) > Severity(current.Health)
+        || (current.Source != "Spent" && current.Health == nameof(BudgetHealth.OverBudget)
+            && candidate.Health == current.Health && candidate.OverBudgetMinor > current.OverBudgetMinor)
+            ? candidate : current;
 
     private static int Severity(string health) => health switch
     {
@@ -214,7 +216,7 @@ public static class CostReportBuilder
 
     private static DivisionSummaryDto[] BuildDivisions(GroupedSums budget, GroupedSums actual, VarianceBasis basis)
     {
-        // Lines with no division are one "Unclassified" bucket whatever else they carry.
+        // Lines with no division stay together whatever else they carry.
         var codes = Merge(budget.ByWbs, actual.ByWbs, group => (Division: group.Division ?? 0, Code: group.Division is null ? "" : group.WbsCode ?? ""));
 
         return codes

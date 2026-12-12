@@ -66,7 +66,7 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
     private static async Task<ProgressDto> ReadAsync(ApiClient client, Guid projectId, string? asOf = null)
     {
         var url = $"/api/projects/{projectId}/progress";
-        var report = await client.GetAsync<ProgressDto>($"{url}{(asOf is null ? "" : $"?asOf={asOf}")}");
+        var report = await client.GetAsync<ProgressDto>($"{url}?inlineLineLimit=0{(asOf is null ? "" : $"&asOf={asOf}")}");
         var divisions = new List<ProgressDivisionDto>();
         foreach (var division in report.Divisions)
         {
@@ -77,6 +77,7 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
                 var query = $"division={(division.Division?.ToString() ?? "none")}&page={page}&pageSize=100{(asOf is null ? "" : $"&asOf={asOf}")}";
                 var result = await client.GetAsync<PagedResult<ProgressLineDto>>($"{url}/lines?{query}");
                 Assert.Equal(division.LineCount, result.Total);
+                Assert.NotEmpty(result.Items);
                 lines.AddRange(result.Items);
             }
             divisions.Add(division with { Lines = lines });
@@ -141,7 +142,7 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(3_000_000, ev.ContractPriceMinor);
         Assert.Equal(2_150_000, ev.ForecastMarginMinor); // 3,000,000 - 850,000
 
-        Assert.Equal(["Concrete", "Unclassified"], report.Divisions.Select(division => division.Name));
+        Assert.Equal(["Concrete", "Not yet assigned to a division"], report.Divisions.Select(division => division.Name));
         var concrete = report.Divisions[0];
         Assert.Equal(3, concrete.Division);
         Assert.Equal(1_500_000, concrete.BudgetMinor);
@@ -152,6 +153,10 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal((1_000_000, 5_000, 500_000), (line.BudgetMinor, line.PercentBps, line.EarnedMinor));
         Assert.Equal(DateOnly.Parse(Feb10), line.LastUpdatedOn);
         Assert.Equal(10_000, report.Divisions[1].PercentBps);
+
+        var inline = await client.GetAsync<ProgressDto>($"/api/projects/{project.Id}/progress?asOf={Feb10}&inlineLineLimit=25");
+        Assert.Equal(report.EarnedValue, inline.EarnedValue);
+        Assert.Equal(report.Divisions.SelectMany(division => division.Lines), inline.Divisions.SelectMany(division => division.Lines));
     }
 
     [SqlServerFact]
@@ -684,18 +689,26 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
         var url = $"/api/projects/{project.Id}/progress";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         HttpResponseMessage? response = null;
-        var statements = await StatementsAsync(_factory, async () => response = await client.GetAsync(url));
+        var statements = await StatementsAsync(_factory, async () => response = await client.GetAsync($"{url}?inlineLineLimit=25"));
         clock.Stop();
         var bytes = (await response!.Content.ReadAsByteArrayAsync()).Length;
         var report = await client.ReadAsync<ProgressDto>(response);
         var lineCount = report.Divisions.Sum(division => division.LineCount);
-        _output.WriteLine($"MEASURE lines={BulkLineCount + 1} report: {bytes} bytes, {statements} statements, {clock.ElapsedMilliseconds} ms, divisions={report.Divisions.Count}");
+        using var fullResponse = await client.GetAsync(url);
+        var fullBytes = (await fullResponse.Content.ReadAsByteArrayAsync()).Length;
+        var full = await client.ReadAsync<ProgressDto>(fullResponse);
+        _output.WriteLine($"MEASURE lines={BulkLineCount + 1}: full {fullBytes} bytes, summary {bytes} bytes, {statements} summary statements, {clock.ElapsedMilliseconds} ms");
 
-        // The report no longer carries the lines, only each division's total and how many lines it has.
+        // Opting into the summary removes only the lines.
         Assert.Equal(BulkLineCount + 1, lineCount);
+        Assert.Equal(lineCount, full.Divisions.Sum(division => division.Lines.Count));
+        Assert.Equal(report.EarnedValue, full.EarnedValue);
+        Assert.Equal(report.Divisions.Select(division => division with { Lines = [] }),
+            full.Divisions.Select(division => division with { Lines = [] }));
         Assert.All(report.Divisions, division => Assert.Empty(division.Lines));
         Assert.Equal(5, statements);
         Assert.True(bytes < 6_000, $"The report was {bytes} bytes for {BulkLineCount + 1} lines.");
+        Assert.True(bytes < fullBytes, $"The summary ({bytes} bytes) should be smaller than the full report ({fullBytes} bytes).");
 
         // One division's lines come a page at a time, in the same order and from the same calculation.
         var division = report.Divisions.First(item => item.Division == 4);
@@ -706,7 +719,9 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(division.LineCount, page.Total);
         Assert.Equal(40, page.Items.Count);
         Assert.True(pageBytes < 15_000, $"A page of 40 lines was {pageBytes} bytes.");
-        Assert.Equal(division.BudgetMinor, (await AllLinesOfAsync(client, url, 4)).Sum(line => line.BudgetMinor));
+        var lines = await AllLinesOfAsync(client, url, 4);
+        Assert.Equal(division.BudgetMinor, lines.Sum(line => line.BudgetMinor));
+        Assert.Equal(full.Divisions.Single(item => item.Division == 4).Lines, lines);
         // A division is always named: a missing or unreadable one is refused rather than guessed.
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.GetAsync($"{url}/lines")).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.GetAsync($"{url}/lines?division=abc")).StatusCode);

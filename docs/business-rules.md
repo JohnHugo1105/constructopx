@@ -144,7 +144,7 @@ both required (a cost nobody can trace is not recorded); system-made entries (pa
 Lines are classified by division, main scope, sub-scope and work-breakdown code, using the standard 16-division catalogue (CSI
 MasterFormat 1995) the retired app generated in code. A standard code decides its own division and names; giving a different division
 is an error that names the right one. A **custom** code is allowed and must state its division and sub-scope. A line may be left
-unclassified (reports group it under "Unclassified"). The old app kept these as loose text.
+unclassified (reports group it under "Not yet assigned to a division"). The old app kept these as loose text.
 
 ### 4.3 Units
 Units are free text with suggestions, folded to one spelling so reports group correctly: `pcs → pc`, `bags → bag`, `sets → set`,
@@ -205,13 +205,12 @@ For any slice (a project, sub-project, division, code, item type):
   * The health chip never says "On track" beside a forecast over budget: it shows the worst of the money spent, the forecast with committed orders and the forecast from the work done, worded for the signal ("Over budget", or "Forecast: over budget by ₱x"). The server works this out once (`healthSignal`), so the dashboard card and the Budget tab agree. The Budget tab's "Contract price less spent so far" is not a profit figure: it ignores how much work is done.
   * The dashboard shows an amber "Forecast ₱x over" chip beside the health chip, linking to the project's Progress tab, and the Budget
     tab adds one line under the committed cost saying where the project will finish and how far over the budget that is.
-  * The headline stays "No project is over its total budget" only while nothing is forecast over either; when no project is over budget
-    but some are forecast over, it says how many are forecast to finish over budget. When a project is over budget the headline is
-    unchanged and its second line adds the forecast count.
-  * Sorting: over budget first, then the projects forecast over budget (biggest overrun first), then the other health groups in their
-    usual order.
-  * Nothing is shown (no chip, no count) for a project without progress, one whose forecast is within its budget, or one with no
-    forecast.
+  * The headline counts each project once. Projects already over on actual cost count as over budget. Projects still within budget on
+    actual cost count as forecast over if commitments or the work done point to an overrun. The combined health signal also determines
+    which of the remaining projects are unbudgeted, near the limit or on track.
+  * Projects over budget on actual cost come first, then forecast overruns from either source (biggest overrun first), then the remaining
+    health groups. Project name and ID break ties.
+  * The separate Progress forecast chip appears only when the forecast from the work done exceeds budget.
 
 ### 4.8 The budget baseline
 
@@ -304,8 +303,10 @@ payroll refuses to work out a day that still holds more (a safety net for entrie
 **Paid hours per day can't change while attendance entries recorded under the old figure wait for an approved payroll** ("Paid hours per day
 can't change while 2 attendance entries from 5 Oct 2026 are not in an approved payroll: they were recorded as 8-hour days. Approve the
 payrolls for those days first, then change this setting."). One entry per worker, project,
-sub-project and date (enforced by the database). The 24-hour check is made when an entry is saved: two entries for the same worker
-and date saved at the very same instant on different projects could both pass it, and payroll review would show the excess hours.
+sub-project and date (enforced by the database). The daily regular and total hour checks run in the same transaction as the attendance
+write, so concurrent entries on different projects share the same limits. Recording or removing an entry saves it with its audit line
+and any change to scan settlement. A worker's scans on a project and date wait for review again when the last live attendance entry
+for that project and date is removed.
 A worker can be recorded from the hire date on days they were **active**; one who left only up to the last day they worked; days of
 leave or suspension stay closed **even after the worker is back** (they are not paid time), because the status history is kept. Attendance
 can't be in the future. Removing an entry is refused on an archived project and for attendance a payroll run has taken.
@@ -696,7 +697,7 @@ These rest on defaults chosen where the owner had not yet decided. Each is rever
 5. A payment can't be dated **before the claim date**; the claim's period can't end after its claim date.
 6. Cancelling an awarded subcontract with no certified work **discards its open draft claim** with the cancel reason.
 7. The posted subcontract cost is counted under the subcontract's **work item** (a standard work-breakdown code chosen while drafting); a
-   subcontract with no work item posts unclassified cost, which the cost summary shows as "Unclassified".
+   subcontract with no work item posts unclassified cost, which the cost summary shows as "Not yet assigned to a division".
 8. A completed subcontract can still have its latest claim voided (as a correction) while retention released stays covered.
 
 **Client billing and retention**

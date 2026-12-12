@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Costing;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Organizations;
@@ -154,7 +155,8 @@ public sealed class CostReportBuilderTests
         Assert.Equal((50_000L, 0L, 50_000L, (int?)0, "OnTrack", (long?)null, (long?)null),
             (dashboard.Projects[1].BudgetMinor, dashboard.Projects[1].ActualMinor, dashboard.Projects[1].RemainingMinor, dashboard.Projects[1].UsedBps,
                 dashboard.Projects[1].Health, dashboard.Projects[1].MarginAfterActualMinor, dashboard.Projects[1].BudgetMarginMinor));
-        Assert.Equal(new DashboardTotalsDto(2, 600_000, 150_000, 40_000, 110_000, 2_667, "OnTrack", 560_000, 500_000), dashboard.Totals);
+        Assert.Equal(new DashboardTotalsDto(2, 600_000, 150_000, 40_000, 110_000, 2_667, "OnTrack", 560_000, 500_000,
+            HealthCounts: new DashboardHealthCountsDto(0, 0, 0, 2), HealthSignal: new HealthSignalDto("OnTrack", "Spent", 0)), dashboard.Totals);
     }
 
     [Fact]
@@ -171,6 +173,8 @@ public sealed class CostReportBuilderTests
 
         // Today it is on track (70% used); counting what is promised, it is near its limit.
         Assert.Equal("OnTrack", dashboard.Projects[0].Health);
+        Assert.Equal(new HealthSignalDto("NearLimit", "Committed", 0), dashboard.Projects[0].HealthSignal);
+        Assert.Equal(new DashboardHealthCountsDto(0, 0, 1, 1), dashboard.Totals.HealthCounts);
         Assert.Equal(new CommitmentPositionDto(25_000, 95_000, 5_000, "NearLimit"), dashboard.Projects[0].Commitments);
         // A project with nothing committed carries no extra figures at all.
         Assert.Null(dashboard.Projects[1].Commitments);
@@ -209,7 +213,26 @@ public sealed class CostReportBuilderTests
 
         Assert.Equal("ExcludingVat", dashboard.Basis);
         Assert.Empty(dashboard.Projects);
-        Assert.Equal(new DashboardTotalsDto(0, null, 0, 0, 0, null, "NoActivity", null, null), dashboard.Totals);
+        Assert.Equal(new DashboardTotalsDto(0, null, 0, 0, 0, null, "NoActivity", null, null,
+            HealthCounts: new DashboardHealthCountsDto(0, 0, 0, 0), HealthSignal: new HealthSignalDto("NoActivity", "Spent", 0)), dashboard.Totals);
+    }
+
+    [Fact]
+    public void Only_an_explicit_dashboard_page_is_limited_to_one_hundred_rows()
+    {
+        var projects = Enumerable.Range(1, 102)
+            .Select(index => new ProjectHeader(Guid.NewGuid(), $"Project {index:000}", "Active", null)).ToArray();
+
+        var all = CostReportBuilder.BuildDashboard(VarianceBasis.IncludingVat, projects, [], []);
+        var first = CostReportBuilder.BuildDashboard(VarianceBasis.IncludingVat, projects, [], [], page: new PageRequest(1, 102));
+        var second = CostReportBuilder.BuildDashboard(VarianceBasis.IncludingVat, projects, [], [], page: new PageRequest(2, 102));
+
+        Assert.Equal(102, all.PageSize);
+        Assert.Equal(100, first.PageSize);
+        Assert.Equal(projects.Select(project => project.Id), all.Projects.Select(row => row.Id));
+        Assert.Equal(all.Projects, first.Projects.Concat(second.Projects));
+        Assert.Equal(all.Totals, first.Totals);
+        Assert.Equal(all.Totals, second.Totals);
     }
 
     [Fact]
@@ -246,14 +269,16 @@ public sealed class CostReportBuilderTests
         var summary = CostReportBuilder.BuildSummary(project, new Dictionary<Guid, string> { [PhaseId] = "Phase 1" }, VarianceBasis.IncludingVat, budget, actual);
 
         Assert.Null(summary.MarginAfterActualMinor);
-        // Remaining: Unclassified 20 - 30 = -10; Division 3 = 200 - 185 = 15.
-        Assert.Equal([null, 3], summary.ByDivision.Select(row => row.Division));
-        Assert.Equal(["Unclassified", "Concrete"], summary.ByDivision.Select(row => row.Name));
+        // The allocation gap stays last despite its negative remaining amount.
+        Assert.Equal([3, null], summary.ByDivision.Select(row => row.Division));
+        Assert.Equal(["Concrete", "Not yet assigned to a division"], summary.ByDivision.Select(row => row.Name));
+        Assert.Equal([15L, -10L], summary.ByDivision.Select(row => row.RemainingMinor));
+        Assert.Empty(summary.ByDivision[1].Wbs);
         // Inside division 3: 3200 is 30 over, 3500 has no budget (-5), 3300 has 50 left.
-        var wbs = summary.ByDivision[1].Wbs;
+        var wbs = summary.ByDivision[0].Wbs;
         Assert.Equal(["3200", "3500", "3300"], wbs.Select(row => row.WbsCode));
         Assert.Equal(["OverBudget", "Unbudgeted", "OnTrack"], wbs.Select(row => row.Health));
-        Assert.Equal(-30, wbs[0].RemainingMinor);
+        Assert.Equal([-30L, -5L, 50L], wbs.Select(row => row.RemainingMinor));
         Assert.Null(wbs[1].UsedBps);
         Assert.Equal("Cementitious Decks and Underlayment", wbs[1].Name);
         Assert.Equal(["Phase 1", "Whole project"], summary.BySubProject.Select(row => row.Name));

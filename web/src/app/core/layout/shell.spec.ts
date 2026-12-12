@@ -2,13 +2,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Title } from '@angular/platform-browser';
+import { By, Title } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { buttonNamed, flushMicrotasks, settle, text, texts } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
+import { leaveGuard } from '../navigation/leave-guard';
+import { LeavePrompt, protectUnsavedWork } from '../navigation/unsaved-work';
 import { Permission } from '../session/permissions';
 import { SessionState } from '../session/session-state';
 import { Shell } from './shell';
@@ -18,7 +20,10 @@ import { Shell } from './shell';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: '<app-page-header title="Projects" /><p>Project list</p>',
 })
-class ProjectsPage {}
+class ProjectsPage {
+  readonly unsaved = signal(false);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
+}
 
 @Component({
   imports: [PageHeader],
@@ -44,7 +49,7 @@ async function open(options: Options = {}) {
           path: '',
           component: Shell,
           children: [
-            { path: 'projects', component: ProjectsPage },
+            { path: 'projects', component: ProjectsPage, canDeactivate: [leaveGuard] },
             { path: 'admin', component: UsersPage },
             { path: 'stock', component: Blank },
             { path: 'change-password', component: Blank },
@@ -366,6 +371,38 @@ describe('Shell user menu', () => {
 
     expect(TestBed.inject(SessionState).isSignedIn()).toBe(false);
     expect(router.url).toBe('/sign-in?reason=signed-out');
+  });
+
+  it('allows Stay before sign-out and skips the leave guard only after confirmed sign-out', async () => {
+    const { harness, backend, root, router } = await open();
+    const prompt = TestBed.inject(LeavePrompt);
+    const protectedPage = harness.fixture.debugElement.query(By.directive(ProjectsPage)).componentInstance as ProjectsPage;
+    protectedPage.unsaved.set(true);
+    const clickSignOut = async () => {
+      const trigger = root.querySelector<HTMLButtonElement>('app-user-menu button')!;
+      if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+      await settle(harness.fixture);
+      buttonNamed(root, 'Sign out').click();
+      await settle(harness.fixture);
+    };
+
+    await clickSignOut();
+    expect(prompt.reason()).toBe('sign-out');
+    prompt.answer(false);
+    await settle(harness.fixture);
+    backend.expectNone('/api/identity/sign-out');
+    expect(TestBed.inject(SessionState).isSignedIn()).toBe(true);
+    expect(router.url).toBe('/projects');
+
+    await clickSignOut();
+    prompt.answer(true);
+    await settle(harness.fixture);
+    backend.expectOne('/api/identity/sign-out').flush(null, { status: 204, statusText: 'No Content' });
+    await flushMicrotasks(8);
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe('/sign-in?reason=signed-out');
+    expect(prompt.open()).toBe(false);
   });
 
   it('stays signed in and says so when sign-out could not reach the server', async () => {

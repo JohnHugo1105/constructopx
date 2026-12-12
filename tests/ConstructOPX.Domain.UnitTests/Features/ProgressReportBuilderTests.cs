@@ -84,7 +84,7 @@ public sealed class ProgressReportBuilderTests
 
         var unclassified = report.Divisions[1];
         Assert.Null(unclassified.Division);
-        Assert.Equal("Unclassified", unclassified.Name);
+        Assert.Equal("Not yet assigned to a division", unclassified.Name);
         Assert.Equal(10_000, unclassified.PercentBps);
     }
 

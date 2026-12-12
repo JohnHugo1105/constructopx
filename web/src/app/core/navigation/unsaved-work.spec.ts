@@ -1,12 +1,11 @@
 import { Component, ChangeDetectionStrategy, Injector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
+import { provideRouter } from '@angular/router';
 import { leaveGuard } from './leave-guard';
 import { LeavePrompt, dirtyOf, protectUnsavedWork } from './unsaved-work';
 
 describe('LeavePrompt', () => {
-  afterEach(() => vi.useRealTimers());
-
   it('asks once, and answers every asker the same', async () => {
     const prompt = TestBed.inject(LeavePrompt);
 
@@ -29,24 +28,6 @@ describe('LeavePrompt', () => {
     expect(await asked).toBe(false);
   });
 
-  it('lets the next leave through once after the session ended, then asks again', () => {
-    const prompt = TestBed.inject(LeavePrompt);
-
-    prompt.allowNextLeave();
-
-    expect(prompt.consumeAllowance()).toBe(true);
-    expect(prompt.consumeAllowance()).toBe(false);
-  });
-
-  it('stops allowing a leave after a few seconds', () => {
-    vi.useFakeTimers();
-    const prompt = TestBed.inject(LeavePrompt);
-    prompt.allowNextLeave();
-
-    vi.advanceTimersByTime(6000);
-
-    expect(prompt.consumeAllowance()).toBe(false);
-  });
 });
 
 @Component({ template: '', changeDetection: ChangeDetectionStrategy.OnPush })
@@ -100,14 +81,18 @@ describe('protectUnsavedWork', () => {
     expect(screen.canLeave()).toBe(true);
   });
 
-  it('does not stop the move to sign-in when the session ended with work typed, because the draft is kept', async () => {
+  it('asks before signing out while a registered screen has unsaved work, and forgets a destroyed screen', async () => {
     const { fixture, screen, prompt } = await open();
     screen.form.markAsDirty();
     fixture.detectChanges();
 
-    prompt.allowNextLeave();
+    const answer = prompt.confirmSignOut();
+    expect(prompt.reason()).toBe('sign-out');
+    prompt.answer(false);
+    expect(await answer).toBe(false);
 
-    expect(screen.canLeave()).toBe(true);
+    fixture.destroy();
+    expect(prompt.confirmSignOut()).toBe(true);
   });
 
   it('warns before the tab is closed or reloaded only while something is unsaved', async () => {
@@ -139,6 +124,7 @@ describe('protectUnsavedWork', () => {
 
 describe('leaveGuard', () => {
   it('asks the screen whether it may be left', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     const screen = { canLeave: vi.fn(() => false) };
 
     const allowed = runInInjectionContext(TestBed.inject(Injector), () =>
@@ -147,5 +133,13 @@ describe('leaveGuard', () => {
 
     expect(allowed).toBe(false);
     expect(screen.canLeave).toHaveBeenCalledOnce();
+  });
+
+  it('lets the sign-in retry leave a protected route whose outlet has been removed', () => {
+    const allowed = runInInjectionContext(TestBed.inject(Injector), () =>
+      leaveGuard(null, null as never, null as never, null as never),
+    );
+
+    expect(allowed).toBe(true);
   });
 });

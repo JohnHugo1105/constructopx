@@ -129,7 +129,7 @@ public sealed record DashboardTotalsDto(int ProjectCount, long? ContractPriceMin
     int ForecastOverBudgetCount = 0, DashboardHealthCountsDto? HealthCounts = null, HealthSignalDto? HealthSignal = null);
 
 /// <summary>How many of every listed project (not only the rows of the page) are in each budget state, so the headline never depends on the page.</summary>
-public sealed record DashboardHealthCountsDto(int OverBudget, int Unbudgeted, int NearLimit, int OnTrack);
+public sealed record DashboardHealthCountsDto(int OverBudget, int Unbudgeted, int NearLimit, int OnTrack, int ForecastOverBudget = 0);
 
 /// <param name="Basis">IncludingVat or ExcludingVat: which amounts budget and actual are compared on.</param>
 /// <param name="Projects">One page of the projects, worst first. <c>Totals.ProjectCount</c> is how many there are in all.</param>

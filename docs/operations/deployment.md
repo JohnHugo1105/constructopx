@@ -5,8 +5,8 @@ One immutable image per approved commit, deployed by exact commit id. Images: `c
 
 > **Verification status.** Every push builds the images and starts the whole compose stack in CI (the `compose-smoke` job in
 > `.github/workflows/ci.yml`): a throwaway database, the migrations, the application login, the API and the web server, then
-> `scripts/smoke-compose.sh` checks the health endpoints, the web app, its version marker and an API call through the web proxy. That job has
-> not yet run on a hosted runner as of this edit: until its first green run is recorded, treat the stack as unproven, and run
+> `scripts/smoke-compose.sh` checks the health endpoints, the web app, its version marker and an API call through the web proxy. Verify
+> the `compose-smoke` result for the exact release SHA before deploying, and run
 > `scripts/smoke-compose.sh` once against your own deployment (`scripts/smoke-compose.sh http://127.0.0.1:8080 <sha>`). The API, the migrations
 > and the health endpoints were also run and tested directly (see `docs/development/testing.md`).
 
@@ -32,8 +32,8 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
   API directly could choose its own address and slip past the rate limiter.
 * `/health/live` is public. `/health/ready` and `/health/version` (database state, release id) answer only inside the private
   network; check them from the host or a monitor, not from the internet.
-* The API is stateless (cookie sessions are re-validated against the database), so more than one API instance is safe. Background
-  work does not exist yet; when it does, make each job single-instance before scaling out.
+* Run one API instance. The request rate limits and first-time setup lock are process-local. See
+  [Secrets and access](secrets-and-access.md) for the remaining requirements before scaling the API out.
 
 ## First installation
 
@@ -68,6 +68,11 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 Keep the previous image tags. If readiness or version checks fail after a deploy, start the previous tags. A rollback does **not**
 undo a migration; additive migrations are compatible with the previous version, which is why they are required. An untested rollback
 is labelled untested in the release record.
+
+The sign-in migration retains `Users.FailedSignInCount` and `Users.LockedUntilUtc` for the previous image.
+A named zero default on the legacy non-null failure count lets the new image create users without writing that column.
+Rolling back the database migration removes its compatibility default and the new sign-in table and column. It preserves both legacy
+columns and their values.
 
 ## Configuration
 

@@ -27,8 +27,8 @@ public static class ProgressReportBuilder
     public const string PlannedFromProjectDates = "ProjectDates";
 
     /// <param name="schedule">The project's active schedule activities; null or empty keeps the straight-line planned value.</param>
-    /// <param name="includeLines">False for the project report, which carries each division's totals and line count but not the lines (they are
-    /// read a page at a time, see <see cref="ToLine"/>), so the report stays small however many lines the project has.</param>
+    /// <param name="includeLines">False to return each division's totals and line count with an empty lines array. Lines can then be
+    /// read a page at a time, so the report stays small however many lines the project has.</param>
     public static ProgressDto Build(Project project, VarianceBasis basis, DateOnly asOf, IReadOnlyList<ProgressLineRow> rows, MeasuredAmounts actual,
         IReadOnlyList<ScheduleActivityRow>? schedule = null, bool includeLines = true)
     {
