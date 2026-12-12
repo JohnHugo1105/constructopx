@@ -399,6 +399,61 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
     }
 
     [SqlServerFact]
+    public async Task Two_people_saving_progress_on_the_same_line_at_the_same_moment_never_both_succeed_and_other_lines_never_conflict()
+    {
+        var (client, user) = await AdminAsync();
+        using var _c = client;
+        using var colleague = await AnotherSessionAsync(_factory, user);
+        var project = await NewProjectAsync(client);
+        const int rounds = 12;
+
+        for (var round = 0; round < rounds; round++)
+        {
+            // Both people opened the form with the line at 0% and each saves a different figure (with a note, so a figure that lowers the
+            // other is not refused for that). The second to save is stale however the two requests interleave: when one is read after the
+            // other was saved it fails the figure check, and when both read before either saved, the touched budget line fails its version.
+            var line = await AddLine(client, project.Id, $"Footings {round}", 1_000_000);
+            var first = RecordAsync(client, project.Id, "2026-02-01", null, Entry(line.Id, 3_000, "Re-measured", expected: 0));
+            var second = RecordAsync(colleague, project.Id, "2026-02-01", null, Entry(line.Id, 6_000, "Re-measured", expected: 0));
+            var responses = await Task.WhenAll(first, second);
+
+            var statuses = responses.Select(response => response.StatusCode).Order().ToArray();
+            Assert.True(statuses.SequenceEqual([HttpStatusCode.Created, HttpStatusCode.Conflict]),
+                $"Round {round}: expected one save and one conflict but got {string.Join(" and ", statuses.Select(status => (int)status))}.");
+            Assert.Equal("concurrency_conflict", await RuleCodeAsync(responses.Single(response => response.StatusCode == HttpStatusCode.Conflict)));
+            Assert.Equal(1, (await client.GetAsync<PagedResult<ProgressHistoryItemDto>>($"/api/budget-lines/{line.Id}/progress")).Total);
+        }
+
+
+        // Different lines of one project, saved at the same moment, are not a conflict.
+        var left = await AddLine(client, project.Id, "Left wing", 100_000);
+        var right = await AddLine(client, project.Id, "Right wing", 100_000);
+        var both = await Task.WhenAll(RecordAsync(client, project.Id, "2026-02-02", null, Entry(left.Id, 1_000)),
+            RecordAsync(colleague, project.Id, "2026-02-02", null, Entry(right.Id, 2_000)));
+        Assert.All(both, response => Assert.Equal(HttpStatusCode.Created, response.StatusCode));
+    }
+
+    [SqlServerFact]
+    public async Task Recording_progress_marks_only_the_lines_that_changed_so_a_page_open_on_one_of_them_is_stale()
+    {
+        var (client, _) = await AdminAsync();
+        using var _c = client;
+        var project = await NewProjectAsync(client);
+        var footings = await AddLine(client, project.Id, "Footings", 1_000_000);
+        var columns = await AddLine(client, project.Id, "Columns", 500_000);
+
+        await RecordOkAsync(client, project.Id, "2026-02-01", Entry(footings.Id, 3_000));
+
+        // The recorded line moved on to a new version, so a budget line edit made from the page opened before is refused...
+        var staleEdit = await client.PostAsync($"/api/budget-lines/{footings.Id}/remove", new { reason = "Not needed", version = footings.Version });
+        Assert.Equal(HttpStatusCode.Conflict, staleEdit.StatusCode);
+        Assert.Equal("concurrency_conflict", await RuleCodeAsync(staleEdit));
+        // ...while the line nobody recorded progress on is untouched.
+        var untouched = await client.PostAsync($"/api/budget-lines/{columns.Id}/remove", new { reason = "Not needed", version = columns.Version });
+        Assert.Equal(HttpStatusCode.OK, untouched.StatusCode);
+    }
+
+    [SqlServerFact]
     public async Task An_update_made_on_a_stale_figure_is_a_409_and_records_nothing()
     {
         var (client, user) = await AdminAsync();
@@ -458,7 +513,7 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal([1_000], last.Items.Select(item => item.PercentBps));
         Assert.Equal("Rework", (await client.GetAsync<PagedResult<ProgressHistoryItemDto>>($"/api/budget-lines/{footings.Id}/progress")).Items[2].Note);
 
-        await client.PostAsync<BudgetLineDto>($"/api/budget-lines/{footings.Id}/remove", new { reason = "Scope dropped", version = footings.Version });
+        await client.PostAsync<BudgetLineDto>($"/api/budget-lines/{footings.Id}/remove", new { reason = "Scope dropped", version = (await client.GetAsync<BudgetLineDto>($"/api/budget-lines/{footings.Id}")).Version });
         Assert.Equal(5, (await client.GetAsync<PagedResult<ProgressHistoryItemDto>>($"/api/budget-lines/{footings.Id}/progress")).Total);
         // A removed line no longer counts in the project's progress.
         Assert.DoesNotContain(footings.Id, (await ReadAsync(client, project.Id)).Divisions.SelectMany(division => division.Lines).Select(line => line.BudgetLineId));

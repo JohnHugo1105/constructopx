@@ -139,6 +139,8 @@ export interface Subcontract {
   readonly cancelledByName: string | null;
   readonly cancelledAtUtc: string | null;
   readonly cancelReason: string | null;
+  /** Why it was last reopened after completion; kept on the record. */
+  readonly reopenReason?: string | null;
   readonly claims: readonly SubcontractClaim[];
   readonly payments: readonly SubcontractPayment[];
   readonly variations: readonly SubcontractVariation[];

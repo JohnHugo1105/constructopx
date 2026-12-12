@@ -84,6 +84,8 @@ export interface SubcontractActions {
   readonly addVariation: boolean;
   readonly newClaim: boolean;
   readonly complete: boolean;
+  /** Completed back to active: only while no retention has been released. */
+  readonly reopen: boolean;
   readonly releaseRetention: boolean;
   /** The open draft claim, when there is one. */
   readonly draft: SubcontractClaim | null;
@@ -102,6 +104,7 @@ const NONE: SubcontractActions = {
   addVariation: false,
   newClaim: false,
   complete: false,
+  reopen: false,
   releaseRetention: false,
   draft: null,
   editDraft: false,
@@ -130,6 +133,7 @@ export function subcontractActions(subcontract: Subcontract, can: Abilities): Su
     addVariation: (status === 'Draft' || active) && stateCan,
     newClaim: active && can.manage && draft === null,
     complete: active && can.approve && draft === null,
+    reopen: status === 'Completed' && can.approve && subcontract.retentionReleasedMinor === 0,
     releaseRetention: status === 'Completed' && can.approve && subcontract.retentionBalanceMinor > 0,
     draft,
     editDraft: active && can.manage && draft !== null,

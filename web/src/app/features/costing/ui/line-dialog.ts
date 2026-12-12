@@ -342,8 +342,13 @@ export class LineDialog implements OnInit {
     const current = this.loaded();
     if (this.isCost()) {
       const cost = fields as CostEntryFields;
+      // Leaving the choice empty means "not against an order": an edit says so, because a missing field keeps the match.
+      const edited: CostEntryFields =
+        current && 'purchaseOrderLineId' in current && current.purchaseOrderLineId && !cost.purchaseOrderLineId
+          ? { ...cost, clearPurchaseOrderLine: true }
+          : cost;
       return current
-        ? this.api.updateCostEntry(current.id, cost, current.version)
+        ? this.api.updateCostEntry(current.id, edited, current.version)
         : this.api.createCostEntry(projectId, cost, this.requestId.current);
     }
     return current

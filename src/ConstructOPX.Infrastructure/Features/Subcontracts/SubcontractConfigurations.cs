@@ -21,6 +21,7 @@ internal sealed class SubcontractConfiguration : IEntityTypeConfiguration<Subcon
         builder.Property(item => item.VatTreatment).HasConversion<string>().HasMaxLength(20);
         builder.Property(item => item.Status).HasConversion<string>().HasMaxLength(20);
         builder.Property(item => item.CancelReason).HasMaxLength(300);
+        builder.Property(item => item.ReopenReason).HasMaxLength(300);
         builder.Property(item => item.ClientRequestId).HasMaxLength(80);
         builder.Ignore(item => item.OutstandingMinor);
         builder.Ignore(item => item.RetentionBalanceMinor);

@@ -106,7 +106,7 @@ public sealed class BudgetLineService(IBudgetLineRepository lines, IBudgetLineRe
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         line.Remove(currentUser.UserId, request.Reason, clock.UtcNow);
         audit.Record("BudgetLine.Removed", nameof(BudgetLine), line.Id,
-            $"Removed budget line \"{line.Description}\" ({CostingInput.MoneyText(line.GrossMinor, organization.CurrencyCode)} with VAT) from {project.Name}. Reason: {line.RemovedReason}");
+            $"Removed budget line \"{line.Description}\" ({CostingInput.MoneyText(line.GrossMinor, organization.CurrencyCode)} with VAT) from {project.Name}.");
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return CostingMapper.ToDto(line, project);
     }

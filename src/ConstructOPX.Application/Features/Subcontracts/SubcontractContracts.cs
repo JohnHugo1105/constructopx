@@ -72,7 +72,8 @@ public sealed record SubcontractDto(Guid Id, string Number, string Title, string
     long NetPayableMinor, long PaidOnClaimsMinor, long OutstandingMinor, string? CreatedByName, DateTimeOffset CreatedAtUtc, string? AwardedByName,
     DateTimeOffset? AwardedAtUtc, string? CompletedByName, DateTimeOffset? CompletedAtUtc, string? CancelledByName, DateTimeOffset? CancelledAtUtc,
     string? CancelReason, IReadOnlyList<SubcontractClaimDto> Claims, IReadOnlyList<SubcontractPaymentDto> Payments,
-    IReadOnlyList<SubcontractVariationDto> Variations, int Version, string? WbsCode = null, string? WorkItem = null, int? Division = null);
+    IReadOnlyList<SubcontractVariationDto> Variations, int Version, string? WbsCode = null, string? WorkItem = null, int? Division = null,
+    string? ReopenReason = null);
 
 /// <summary>What a claim for the given work to date would be, worked out by the server before anything is saved.</summary>
 public sealed record ClaimPreviewDto(long CumulativeWorkMinor, long PreviousCumulativeMinor, long ThisClaimBaseMinor, long NetMinor, long VatMinor,

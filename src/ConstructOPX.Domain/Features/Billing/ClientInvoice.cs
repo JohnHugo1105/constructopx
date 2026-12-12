@@ -40,6 +40,8 @@ public sealed class ClientInvoice : AggregateRoot
     public const int DescriptionMaxLength = 200;
     public const int ReasonMaxLength = 300;
 
+    private static readonly DateOnly EarliestDate = new(2000, 1, 1);
+
     /// <summary>A bill is paid in a handful of instalments; this bound keeps one bill's page and checks small.</summary>
     public const int MaximumPayments = 100;
 
@@ -356,6 +358,8 @@ public sealed class ClientInvoice : AggregateRoot
         else if (amountMinor > outstanding) errors.Add("amountMinor", "That is more than what is still to collect on this bill.");
         if (paidOn == default) errors.Add("paidOn", "Choose the date the payment was received.");
         else if (paidOn > today) errors.Add("paidOn", "The payment date can't be in the future.");
+        else if (paidOn < EarliestDate) errors.Add("paidOn", "Choose a valid date.");
+        else if (paidOn < BillingDate) errors.Add("paidOn", $"The payment date can't be before the billing date, {BillingDate.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)}.");
         if (!Enum.IsDefined(method)) errors.Add("method", "Choose how the client paid.");
         var cleanReference = OptionalText(errors, reference, "reference", "The reference", 80);
         var cleanNote = OptionalText(errors, note, "note", "The note", ReasonMaxLength);
@@ -504,6 +508,7 @@ public sealed class ClientInvoice : AggregateRoot
     {
         if (billingDate == default) errors.Add("billingDate", "Choose the billing date.");
         else if (billingDate > today) errors.Add("billingDate", "The billing date can't be in the future.");
+        else if (billingDate < EarliestDate) errors.Add("billingDate", "Choose a valid date.");
     }
 
     private static string? RequiredText(ValidationErrors errors, string? value, string field, string label, string name, int maxLength)

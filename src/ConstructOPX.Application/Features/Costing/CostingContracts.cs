@@ -101,10 +101,11 @@ public sealed record CreateCostEntryRequest(Guid? SubProjectId, int? Division, s
     string? Description, string? ItemType, decimal Quantity, string? Unit, long UnitCostMinor, string? VatTreatment, DateOnly EntryDate,
     string? Remarks, string? SourceDealer, string? InvoiceNumber, string? ClientRequestId, Guid? PurchaseOrderLineId = null);
 
-/// <param name="PurchaseOrderLineId">The line the invoice is matched to after the edit; null clears the match.</param>
+/// <param name="PurchaseOrderLineId">The line to match the invoice to. Absent or null leaves the match as it is; a line replaces it.</param>
+/// <param name="ClearPurchaseOrderLine">True removes the match (send it without a <c>purchaseOrderLineId</c>).</param>
 public sealed record UpdateCostEntryRequest(Guid? SubProjectId, int? Division, string? MainScope, string? SubScope, string? WbsCode,
     string? Description, string? ItemType, decimal Quantity, string? Unit, long UnitCostMinor, string? VatTreatment, DateOnly EntryDate,
-    string? Remarks, string? SourceDealer, string? InvoiceNumber, int Version, Guid? PurchaseOrderLineId = null);
+    string? Remarks, string? SourceDealer, string? InvoiceNumber, int Version, Guid? PurchaseOrderLineId = null, bool ClearPurchaseOrderLine = false);
 
 public sealed record VoidCostEntryRequest(string? Reason, int Version);
 

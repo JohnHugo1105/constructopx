@@ -58,7 +58,10 @@ required. Create takes `clientRequestId?` and update takes `version`. `itemType`
   voids, with `409 rule_violation` (restore the project first).
 * A repeated `clientRequestId` returns the original record instead of making a second one. Reusing it for another project is `409`.
 * `POST .../remove` (budget line) and `POST .../void` (cost entry) take `{ reason, version }`. The record stays, with the reason, who
-  and when; it leaves the default list and every total.
+  and when; it leaves the default list and every total. The typed reason stays on the record and is **not** written to the activity log
+  (`BudgetLine.Removed`, `CostEntry.Voided`), like every other feature.
+* **Matching a purchase order line on update:** an absent `purchaseOrderLineId` keeps the match; `clearPurchaseOrderLine: true` removes it
+  (see the purchasing API).
 * **Cost entry dates** may not be in the future, judged by "today" in the company's business time zone, never the UTC day.
 * **Duplicate supplier invoices.** The same supplier and invoice number (ignoring case, spaces and punctuation in the invoice number;
   trimmed and case-insensitive supplier) can be recorded once per project while the first is posted. A second is `422` on

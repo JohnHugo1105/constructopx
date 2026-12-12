@@ -20,7 +20,7 @@ namespace ConstructOPX.Application.Features.ChangeOrders;
 public sealed class ChangeOrderService(IChangeOrderRepository orders, IChangeOrderReader reader, IChangeOrderBudgetLineRepository targets,
     IBudgetLineRepository budgetLines, IProjectRepository projects, IOrganizationRepository organizations, INumberSequence numbers,
     ICurrentUser currentUser, IClock clock, IUnitOfWork unitOfWork, IAuditTrail audit, IGovernmentLimitReader governmentLimits,
-    INotificationWriter notifications)
+    INotificationWriter notifications, IClientInvoiceRepository invoices)
 {
     public async Task<PagedResult<ChangeOrderListItemDto>> ListAsync(Guid projectId, string? status, PageRequest page, CancellationToken cancellationToken)
     {
@@ -126,7 +126,10 @@ public sealed class ChangeOrderService(IChangeOrderRepository orders, IChangeOrd
     {
         var (order, project) = await LoadForChangeAsync(id, request.Version, cancellationToken);
         var lines = await targets.GetManyAsync(order.TargetIds(), cancellationToken);
-        var created = order.Approve(project, lines, currentUser.UserId, request.Note, clock.UtcNow);
+        // Billed to date is read in the same unit of work as the save; issuing a progress bill touches the project, so a bill issued
+        // after this read makes the save conflict instead of slipping under a lowered price.
+        var billed = (await invoices.GetLedgerAsync(project.Id, cancellationToken)).BilledToDateMinor;
+        var created = order.Approve(project, lines, currentUser.UserId, request.Note, clock.UtcNow, billed);
         foreach (var line in created) budgetLines.Add(line);
 
         var organization = await organizations.GetCurrentAsync(cancellationToken);
@@ -168,7 +171,8 @@ public sealed class ChangeOrderService(IChangeOrderRepository orders, IChangeOrd
             ? await orders.LatestApprovedAfterAsync(project.Id, order.Id, decided, order.Sequence ?? 0, cancellationToken)
             : null;
         var touched = await targets.GetManyAsync(order.TouchedIds(), cancellationToken);
-        order.Void(project, touched, later, currentUser.UserId, request.Reason, clock.UtcNow);
+        var billed = (await invoices.GetLedgerAsync(project.Id, cancellationToken)).BilledToDateMinor;
+        order.Void(project, touched, later, currentUser.UserId, request.Reason, clock.UtcNow, billed);
 
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         audit.Record("ChangeOrder.Voided", nameof(ChangeOrder), order.Id,

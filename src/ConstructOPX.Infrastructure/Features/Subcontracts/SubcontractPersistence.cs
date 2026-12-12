@@ -178,7 +178,7 @@ internal sealed class SubcontractReader(ConstructOpxDbContext db) : ISubcontract
             s.RetentionReleasedMinor, s.RetentionHeldMinor - s.RetentionReleasedMinor, s.WithholdingMinor, s.NetPayableMinor, s.PaidOnClaimsMinor,
             s.NetPayableMinor - s.PaidOnClaimsMinor, head.CreatedBy, s.CreatedAtUtc, head.AwardedBy, s.AwardedAtUtc, head.CompletedBy, s.CompletedAtUtc,
             head.CancelledBy, s.CancelledAtUtc, s.CancelReason, claimDtos, paymentDtos, variationDtos, s.Version, s.WbsCode,
-            WbsCatalog.FindByCode(s.WbsCode ?? "")?.SubScope, WbsCatalog.FindByCode(s.WbsCode ?? "")?.Division);
+            WbsCatalog.FindByCode(s.WbsCode ?? "")?.SubScope, WbsCatalog.FindByCode(s.WbsCode ?? "")?.Division, s.ReopenReason);
     }
 }
 

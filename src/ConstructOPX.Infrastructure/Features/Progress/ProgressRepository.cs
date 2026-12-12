@@ -13,7 +13,8 @@ internal sealed class ProgressRepository(ConstructOpxDbContext db) : IProgressRe
 {
     public async Task<IReadOnlyDictionary<Guid, BudgetLine>> GetActiveLinesAsync(Guid projectId, IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken) =>
-        (await db.Set<BudgetLine>().AsNoTracking()
+        // Tracked on purpose: recording progress marks each changed line, which is what makes two saves on one line conflict.
+        (await db.Set<BudgetLine>()
             .Where(line => line.ProjectId == projectId && line.Status == BudgetLineStatus.Active && ids.Contains(line.Id))
             .ToListAsync(cancellationToken)).ToDictionary(line => line.Id);
 

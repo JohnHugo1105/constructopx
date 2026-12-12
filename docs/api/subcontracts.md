@@ -15,6 +15,7 @@ header, like every other write. **Every write answers with the whole `Subcontrac
 | `PUT /api/subcontracts/{id}` (draft only) | `subcontracts.manage` |
 | `POST /api/subcontracts/{id}/award` | `subcontracts.approve` |
 | `POST /api/subcontracts/{id}/complete` | `subcontracts.approve` |
+| `POST /api/subcontracts/{id}/reopen` | `subcontracts.approve` |
 | `POST /api/subcontracts/{id}/cancel` | `subcontracts.read` at the route; the service requires `manage` for a draft, `approve` once awarded (else 403) |
 | `POST /api/subcontracts/{id}/variations` | as cancel: `manage` while Draft, `approve` while Active |
 | `GET /api/subcontracts/{id}/claims/preview?cumulativeWorkMinor=` | `subcontracts.manage` |
@@ -39,7 +40,10 @@ access. A subcontract, claim, payment, project or firm of another company is `40
   able to receive records. The company VAT rate is **kept on the subcontract** (`vatRateBps`). The number `SC-0001` is taken from the
   company sequence `subcontract` only after the details pass their checks.
 * **Update** (Draft only): the same fields without `projectId`, plus `version`. The kept VAT rate does not change.
-* **Award / complete**: `{ version }`. **Cancel**: `{ reason, version }`.
+* **Award / complete**: `{ version }`. **Cancel**: `{ reason, version }`. **Reopen** (Completed to Active): `{ reason, version }`, reason required
+  (300). Refused with `409 rule_violation` unless the subcontract is Completed ("Only a completed subcontract can be reopened.") and while any
+  retention has been released ("Retention has already been released on this subcontract..."). The reason stays on the record
+  (`reopenReason` on `SubcontractDto`, kept until the next reopen), not in the activity log (`Subcontract.Reopened`).
 * **Variation**: `{ description, amountMinor (signed base amount, not 0), variationDate, version }`.
 * **Claim** (draft or edit): `{ claimDate, periodEnd, cumulativeWorkMinor, notes?, clientRequestId?, version }`. `cumulativeWorkMinor` is
   the base amount of **all work done to date** including this claim.

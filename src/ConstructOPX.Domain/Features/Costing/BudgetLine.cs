@@ -128,6 +128,12 @@ public sealed class BudgetLine : AggregateRoot
         return values.Amounts;
     }
 
+    /// <summary>
+    /// Marks the line changed when progress is recorded on it, so two people saving progress on the same line at the same moment can't
+    /// both be saved: the second is asked to reload. Lines nobody recorded progress on are untouched, so other lines never conflict.
+    /// </summary>
+    public void NoteProgressRecorded(DateTimeOffset now) => Touch(now);
+
     /// <summary>Brings back a line that a change order removed, when that change order is voided. It counts in every total again.</summary>
     public void Reinstate(DateTimeOffset now)
     {

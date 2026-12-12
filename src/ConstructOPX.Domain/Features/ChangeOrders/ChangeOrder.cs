@@ -157,7 +157,9 @@ public sealed class ChangeOrder : AggregateRoot
     /// (the previous values are kept on the line), Omit lines remove the target, and the contract price moves by the delta. Everything is
     /// checked before anything changes. Returns the budget lines created, for the caller to save with the rest.
     /// </summary>
-    public IReadOnlyList<BudgetLine> Approve(Project project, IReadOnlyCollection<BudgetLine> targets, Guid userId, string? note, DateTimeOffset now)
+    /// <param name="billedToDateMinor">What the project's issued progress bills add up to now; approving is refused if it would take the contract price below it.</param>
+    public IReadOnlyList<BudgetLine> Approve(Project project, IReadOnlyCollection<BudgetLine> targets, Guid userId, string? note, DateTimeOffset now,
+        long billedToDateMinor = 0)
     {
         EnsureProject(project);
         switch (Status)
@@ -173,6 +175,7 @@ public sealed class ChangeOrder : AggregateRoot
         var cleanNote = Guard.OptionalText(note, "note", "the approval note", 500);
         CheckTargets(targets);
         project.ContractPriceAfter(ContractPriceDeltaMinor, "contractPriceDeltaMinor");
+        project.EnsurePriceChangeKeepsBilled(ContractPriceDeltaMinor, billedToDateMinor);
 
         // Every Add line must still be a valid line on a part of the project that takes records, and every revision must still compute.
         var byId = targets.ToDictionary(target => target.Id);
@@ -273,7 +276,9 @@ public sealed class ChangeOrder : AggregateRoot
     /// this one stands (<paramref name="laterApprovedNumber"/>), because that one may build on what this one changed.
     /// </summary>
     /// <param name="touched">The budget lines this order's lines point at (including the ones its Add lines created).</param>
-    public void Void(Project project, IReadOnlyCollection<BudgetLine> touched, string? laterApprovedNumber, Guid userId, string? reason, DateTimeOffset now)
+    /// <param name="billedToDateMinor">What the project's issued progress bills add up to now; voiding is refused if reversing a price increase would take the contract price below it.</param>
+    public void Void(Project project, IReadOnlyCollection<BudgetLine> touched, string? laterApprovedNumber, Guid userId, string? reason, DateTimeOffset now,
+        long billedToDateMinor = 0)
     {
         EnsureProject(project);
         if (Status != ChangeOrderStatus.Approved) throw new DomainRuleException(Status is ChangeOrderStatus.Draft or ChangeOrderStatus.Submitted
@@ -295,6 +300,7 @@ public sealed class ChangeOrder : AggregateRoot
         }
 
         project.ContractPriceAfter(-ContractPriceDeltaMinor, "contractPriceDeltaMinor");
+        project.EnsurePriceChangeKeepsBilled(-ContractPriceDeltaMinor, billedToDateMinor);
 
         foreach (var line in _lines.OrderByDescending(item => item.LineNumber))
         {

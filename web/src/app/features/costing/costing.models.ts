@@ -99,8 +99,10 @@ export interface LineFields {
 export interface CostEntryFields extends LineFields {
   readonly sourceDealer: string;
   readonly invoiceNumber: string;
-  /** The approved purchase order line this invoice is for; left out when there is none (an edit then clears the match). */
+  /** The approved purchase order line this invoice is for; left out when there is none. On an edit, leaving it out keeps the match. */
   readonly purchaseOrderLineId?: string;
+  /** On an edit: true removes the match the invoice had (the person chose "Not against an order"). */
+  readonly clearPurchaseOrderLine?: boolean;
 }
 
 // ---- Lists -----------------------------------------------------------------------------------------------------------------

@@ -450,7 +450,21 @@ public sealed class PurchasingApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal((order.Lines[0].Id, "Rebar delivery, corrected"), (kept.PurchaseOrderLineId, kept.Description));
         var toClosed = await client.PutAsync($"/api/cost-entries/{invoice.Id}", Edit(kept, closed.Lines[0].Id));
         Assert.Equal(new HashSet<string> { "purchaseOrderLineId" }, await ErrorFieldsAsync(toClosed));
-        var cleared = await client.PutAsync<CostEntryDto>($"/api/cost-entries/{invoice.Id}", Edit(kept, null));
+        // An edit that does not name a line (absent or null) leaves the match alone: the invoiced amount must not go back into committed cost.
+        foreach (var omit in new[] { false, true })
+        {
+            var body = Edit(kept, null);
+            if (omit) body.Remove("purchaseOrderLineId");
+            var unchanged = await client.PutAsync<CostEntryDto>($"/api/cost-entries/{invoice.Id}", body);
+            Assert.Equal((order.Lines[0].Id, "PO-0001"), (unchanged.PurchaseOrderLineId, unchanged.PurchaseOrderNumber));
+            kept = unchanged;
+        }
+        Assert.Equal(1, (await GetOrderAsync(client, order.Id)).InvoiceCount);
+        // Naming a line and clearing at once is contradictory.
+        var both = await client.PutAsync($"/api/cost-entries/{invoice.Id}", Edit(kept, order.Lines[0].Id, clear: true));
+        Assert.Equal(new HashSet<string> { "clearPurchaseOrderLine" }, await ErrorFieldsAsync(both));
+        // Only the explicit clear removes the match.
+        var cleared = await client.PutAsync<CostEntryDto>($"/api/cost-entries/{invoice.Id}", Edit(kept, null, clear: true));
         Assert.Null(cleared.PurchaseOrderLineId);
         Assert.Null(cleared.PurchaseOrderNumber);
         Assert.Equal(0, (await GetOrderAsync(client, order.Id)).InvoiceCount);
@@ -469,13 +483,13 @@ public sealed class PurchasingApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(expected, (await SummaryAsync(client, projectId)).Commitments);
     }
 
-    private static Dictionary<string, object?> Edit(CostEntryDto entry, Guid? lineId, string? description = null) => new()
+    private static Dictionary<string, object?> Edit(CostEntryDto entry, Guid? lineId, string? description = null, bool clear = false) => new()
     {
         ["subProjectId"] = entry.SubProjectId, ["division"] = entry.Division, ["mainScope"] = entry.MainScope, ["subScope"] = entry.SubScope, ["wbsCode"] = entry.WbsCode,
         ["description"] = description ?? entry.Description, ["itemType"] = entry.ItemType, ["quantity"] = entry.Quantity, ["unit"] = entry.Unit,
         ["unitCostMinor"] = entry.UnitCostMinor, ["vatTreatment"] = entry.VatTreatment, ["entryDate"] = entry.EntryDate.ToString("yyyy-MM-dd"),
         ["remarks"] = entry.Remarks, ["sourceDealer"] = entry.SourceDealer, ["invoiceNumber"] = entry.InvoiceNumber, ["version"] = entry.Version,
-        ["purchaseOrderLineId"] = lineId
+        ["purchaseOrderLineId"] = lineId, ["clearPurchaseOrderLine"] = clear
     };
 
     [SqlServerFact]

@@ -104,6 +104,9 @@ administrator role or turn off your own account. Changes that could remove the l
 * A project has a unique name within the company (case and spacing ignored), an optional client, location, contract price (including
   VAT), start date and target end date. Sub-projects have a unique name within their project. **The contract price is shown only to
   people who can see costs**: a warehouse keeper or HR officer opens the project without seeing what the company will be paid.
+  **The price can't be lowered below the work already billed, or cleared while a progress bill is issued**: the edit is refused with
+  "₱19,540,000.00 is already billed on this project. The contract price can't go below that." Setting it exactly to the billed amount is
+  allowed (section 4.9 for change orders, 14.2 for billed to date).
 * Lifecycle: **Planning → Active ⇄ On hold → Completed → Active (reopen)**. Other moves are refused with an explanation.
 * **Archive** needs a reason: "Finished project", or "Other" with a note. An archived project and its sub-projects are read-only (no
   new budget lines, costs, postings, attendance or stock moves) but stay fully readable. **Restore** returns it to the status it had,
@@ -225,6 +228,11 @@ For any slice (a project, sub-project, division, code, item type):
   their old quantity and unit cost back (and therefore their old amounts, to the centavo), omitted lines are reinstated, and the price
   moves back. Change orders are voided **newest first**: a void is refused while a change order approved after it still stands, and
   the message names it. A void is refused on an archived project.
+* **The price never goes below what is billed.** An approval, or a void that reverses a price increase, is refused when the new
+  contract price would be below the work already billed (billed to date, section 14.2), with "₱19,540,000.00 is already billed on this
+  project. The contract price can't go below that." A change that lands exactly on the billed amount is allowed, and one that does not
+  lower the price is never refused for this. Billed to date is read in the same save as the decision, and issuing a progress bill marks
+  the project changed too, so a decision and a bill made at the same moment can't both be saved: the second is asked to reload.
 * Drafting, submitting and discarding are for project managers, cost engineers and administrators; locking, unlocking, approving,
   rejecting and voiding are for project managers and administrators. Accountants and viewers read. The activity log records each
   step without the reasons (they stay on the record).
@@ -1034,6 +1042,9 @@ it has paid. The system never pays anyone: a payment is a person recording that 
 * Lifecycle: **Draft -> Awarded (Active) -> Completed**, or **Cancelled**. A draft can be edited freely by people who draft subcontracts.
   **Awarding** (an approver) commits the sum to the project. **Completing** (an approver) needs no open draft claim and ends claims.
   **Cancelling**, with a reason, is allowed for a draft (by a drafter) or an awarded subcontract with nothing certified (by an approver).
+  **Reopening** (an approver, the permission that completes it, with a required reason) takes a completed subcontract back to Active so a
+  claim voided after completion can be certified again; it is refused once any retention has been released (void the release first).
+  The reason stays on the record, not in the activity log.
 * A **variation** adds or takes off work as a signed base amount with a description and date. While the subcontract is a draft a drafter
   records it; once awarded, only an approver. The **revised sum** (contract sum plus variations) must stay above zero and never fall below
   the work already certified.
@@ -1152,6 +1163,8 @@ client pays the amount.
    since the draft was prepared, it is refused and the draft must be saved again. A number refused or lost to a failed save leaves a gap.
 3. **Void** (accountants and administrators, with a reason): only the project's **latest** issued bill, and only while no payment is
    recorded against it (void the payments first). The bill before it becomes the latest again.
+4. **Dates.** A billing date and a payment date are not before 1 Jan 2000 or in the future, and a payment is not dated before its
+   bill's billing date.
 
 The issued bills of a project form one unbroken chain, so **billed to date is always the latest issued bill's work completed to
 date**. Two people issuing or voiding bills of the same project at the same moment can't both succeed.
@@ -1159,7 +1172,7 @@ date**. Two people issuing or voiding bills of the same project at the same mome
 ### 14.5 Payments
 
 A payment is recorded against an issued bill: an amount greater than zero and no more than what is still to collect on the bill, the
-date received (not in the future), how the client paid (bank transfer, cheque, cash, other), and an optional reference and note.
+date received (not in the future, not before 1 Jan 2000 and not before the bill's billing date), how the client paid (bank transfer, cheque, cash, other), and an optional reference and note.
 People who prepare bills record payments; accountants and administrators void them with a reason, after which the amount is owed again.
 What is still to collect on a bill is never negative.
 
@@ -1199,7 +1212,7 @@ An archived project's billing is read-only: no new bills, issuing, voiding, paym
 * A **down payment draft** is out of date when what it would ask for now (the contract price now × the terms' down payment rate now,
   within a government client's 15% cap) differs from what it holds, or when the terms no longer take a down payment. Issuing it is
   refused with the usual reload message until it is saved again (or discarded, when the terms take none). Once a progress bill is
-  issued a leftover down payment draft can only be discarded.
+  issued a leftover down payment draft can only be discarded, and it is then left out of "Bills to issue" (section 16).
 * A down payment bill is voided like any bill: only while it is the latest issued bill (no progress bill after it) and with no payment
   recorded; a draft is discarded with a reason.
 * The project's billing shows the down payment billed, recovered and **still to recover**. What is owed counts the down payment bill
@@ -1319,7 +1332,7 @@ entry is shown only to someone who holds at least one permission that yields a g
 | --- | --- | --- | --- |
 | Purchase orders waiting for your approval | Approve purchase orders: Administrator, Project Manager, Accountant | Draft purchase orders | The order total with VAT |
 | Change orders waiting for your approval | Approve change orders: Administrator, Project Manager | Submitted change orders | The budget change with VAT |
-| Bills ready to issue | Issue bills: Administrator, Accountant | Draft client bills (a discarded draft is not one) | The net receivable |
+| Bills ready to issue | Issue bills: Administrator, Accountant | Draft client bills that can still be issued (a discarded draft is not one, and neither is a down payment draft left behind once a progress bill is issued) | The net receivable |
 | Subcontract claims to certify | Certify claims: Administrator, Accountant | Draft subcontract claims | The claim's gross |
 | Payroll waiting for approval | Approve payroll: Administrator, Accountant | Draft payrolls, 13th-month ones included (the row says so) | **None** (pay data): the period and the number of workers |
 | Overdue bills to chase | Draft bills and record payments: Administrator, Project Manager, Accountant | Issued bills past their due date with something still outstanding, the most overdue first | What is still outstanding |

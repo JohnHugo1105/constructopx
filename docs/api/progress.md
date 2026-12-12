@@ -83,6 +83,8 @@ The formulas are in [business rules](../business-rules.md) (progress and earned 
   reported at once and nothing is recorded.
 * **Stale figure.** `expectedPercentBps` is optional: the percent the person was looking at. When another person saved a different
   figure for that line meanwhile, the whole batch is `409 concurrency_conflict` and nothing is recorded.
+  Two people saving the same line at the very same moment are also covered: each changed line is marked changed, so only one of the saves
+  succeeds and the other is `409 concurrency_conflict`. Saves on different lines never conflict.
 * **Repeats.** `clientRequestId` is shared by every entry of the batch (unique per company and line). A repeat returns the first
   result and records nothing more, including when two copies arrive at the same moment. The same id for another project or date is
   `409 rule_violation`.

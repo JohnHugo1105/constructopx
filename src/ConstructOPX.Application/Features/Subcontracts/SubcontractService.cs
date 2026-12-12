@@ -124,6 +124,15 @@ public sealed class SubcontractService(ISubcontractRepository subcontracts, ISub
         return await SaveAndReadAsync(subcontract, cancellationToken);
     }
 
+    /// <summary>Takes a completed subcontract back to active (same permission as completing it). The reason stays on the record, not in the audit line.</summary>
+    public async Task<SubcontractDto> ReopenAsync(Guid id, SubcontractReasonRequest request, CancellationToken cancellationToken)
+    {
+        var (subcontract, _) = await LoadForChangeAsync(id, request.Version, cancellationToken);
+        subcontract.Reopen(request.Reason, currentUser.UserId, clock.UtcNow);
+        audit.Record("Subcontract.Reopened", nameof(Subcontract), subcontract.Id, $"Reopened subcontract {subcontract.Number}.");
+        return await SaveAndReadAsync(subcontract, cancellationToken);
+    }
+
     /// <summary>A draft is cancelled by whoever drafts subcontracts; an awarded one only by an approver.</summary>
     public async Task<SubcontractDto> CancelAsync(Guid id, SubcontractReasonRequest request, CancellationToken cancellationToken)
     {

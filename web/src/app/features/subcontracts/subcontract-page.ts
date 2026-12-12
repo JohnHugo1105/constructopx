@@ -41,7 +41,7 @@ import { Subcontract, SubcontractClaim, SubcontractPayment } from './subcontract
 import { Discussion } from '../collaboration/discussion';
 
 type OpenDialog =
-  | { readonly kind: 'award' | 'complete' | 'cancel' | 'variation' | 'release' }
+  | { readonly kind: 'award' | 'complete' | 'reopen' | 'cancel' | 'variation' | 'release' }
   | { readonly kind: 'claim'; readonly claim: SubcontractClaim | null }
   | {
       readonly kind: 'certify' | 'discard' | 'void-claim' | 'pay';
@@ -298,6 +298,8 @@ export class SubcontractPage {
     this.api.award(this.state.subcontract().id, this.state.subcontract().version);
   protected readonly complete = () =>
     this.api.complete(this.state.subcontract().id, this.state.subcontract().version);
+  protected readonly reopen = (reason: string) =>
+    this.api.reopen(this.state.subcontract().id, reason, this.state.subcontract().version);
   protected readonly cancel = (reason: string) =>
     this.api.cancel(this.state.subcontract().id, reason, this.state.subcontract().version);
   protected readonly addVariation = (variation: {
