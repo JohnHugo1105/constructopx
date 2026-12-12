@@ -1,0 +1,26 @@
+# Modular subscriptions and shop operations
+
+## Outcome and scope
+
+A construction company can keep project controls, choose individual capabilities, see the exact PHP price before committing and request a paid term. Its administrator cannot mark a payment received. A shop clerk can record each job once. Warehouse, accounts and management work from the corresponding stock movements, customer balances, collections, expenses and closing records. Do not import private spreadsheet data into fixtures, production or this review.
+
+## Product evidence, 12 December 2026
+
+- [DriveOPX public catalog](https://driveopx.com/api/public/subscriptions/plans) returned Essentials v1 at ₱99 flexible monthly, Starter/Core/Pro v5 at ₱199/399/599 flexible and ₱599/799/999 fixed with a three-month commitment. Both monthly and commission waiver flags were true. The proposed ₱129 base and v6 packaging in the repository are publication instructions. Public prices alone do not establish what a particular host pays. Four listed add-ons included Marketing with an Automation prerequisite. Reviewed DriveOPX at e00b32a9, especially SubscriptionAddOnUseCases and the catalog publication notes.
+- [CounterOPX public catalog](https://counteropx.com/api/public/plans) returned Build Your Own, Starter, Full Operations and Growth Multi-Branch + AI at ₱129/249/399/699 monthly plus trial. Quarterly and annual prices are separate. Six of nine module products were live. Reviewed CounterOPX at 0fb4383a, especially ModularCatalogRules.Normalize, EntitlementService and decision 0060. Included features and requested extras must never be charged twice.
+- Adopt customer choice, server pricing, distinct commercial and operational permissions, protected terms and visibly unavailable pricing. Rental commissions, per-register charges, waivers, provider checkout and sister product prices do not carry over.
+
+## Implementation sequence and acceptance
+
+1. **Plans and access.** Preserve the existing feature set for existing organizations. Include the project directory, budget, actual costs, change control, staff directory, core reporting, collaboration and administration. Offer purchasing/receiving, stock and custody, payroll/time clock, client billing, subcontracts, field planning, shop operations and cash management independently. Use configurable PHP rates, development examples only, optional bundles and explicit periods. Show an itemized quote, freeze the accepted terms and prevent duplicate subscriptions. Only the deployment operator can confirm a matching offline payment. No automatic charge, proration or silent renewal. An expired term cannot authorize new paid work. Retain history, company separation, role checks and existing cost totals.
+2. **Shop and customer accounts.** Distinguish department, job order and receipt references. Offer a short walk-in path, named accounts, internal department/equipment or project work and stage tracking independent of payment. Record prices, discounts, commissions, labor and materials. Internal jobs cannot inflate sales. Post linked project costs once. Select jobs for printable customer billing, track due dates, part payments and outstanding amounts. Keep pending, cleared and returned cheques distinct.
+3. **Stock and custody.** Reuse the stock ledger and worker directory. Issue consumables to an employee and department or job, lend tools, identify outstanding loans and record inspected returns. Prevent negative balances, duplicate returns and duplicate material cost.
+4. **Cash and funding.** Record cash, wallet, bank and cheque movements, account transfers, opening amounts, expenses, recurring obligations and settlements. Reconcile expected and counted balances. Prevent backdating into closed records. Keep transfers out of sales and spending. Preserve corrections and references.
+5. **Reports and experience.** Derive departmental sales, payment breakdowns, receivables, funding, daily movement and direct job contribution from the same records. Distinguish cash movement from earnings. Provide register exports for review. Keep phone workflows short and role appropriate. Use ordinary billing requests and review exports without claiming tax accreditation or automatically moving funds.
+
+## Validation plan
+
+- Prove catalog overlap, stale quote rejection, tenant boundaries, role restrictions, expiry, legacy grants, retry safety, version conflicts and payment confirmation authority.
+- Exercise sales versus later collections, internal charging, partial payments across jobs, cheque clearance, consumables and loans, reversals, transfers, due items and closing variance on isolated SQL Server. Reconcile a synthetic day of ₱19,634 receipts, ₱2,413 cash expenses and a ₱200 wallet-to-cash transfer to ₱17,221 combined change.
+- Check clean and populated upgrades, model drift and idempotent replay. Run focused tests first, then applicable shared-access checks. Verify the real API round trip and rendered phone/tablet/desktop flows. Request an independent read-only review after validation.
+- Performance: access checks, new lists, reporting and writes change. Compare bounded statement counts and initial row counts on small and populated data. Preserve complete totals across pages.
