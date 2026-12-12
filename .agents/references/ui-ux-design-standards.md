@@ -1,6 +1,6 @@
 # UI/UX Design Standards
 
-Default design guidance for every ConstructOPX user-facing change, adapted from the DriveOPX standards. `AGENTS.md` section 10
+Default design guidance for every ConstructOPX user-facing change, adapted from DriveOPX and CounterOPX. `AGENTS.md` section 10
 summarizes the must-haves; this reference holds the full checklist. Apply it when creating or changing Angular
 components, templates, styles, UI copy, forms or navigation. The `ui-presentation-audit` skill answers the five
 end-user presentation questions first. The `ui-ux-pro` skill runs that audit, then continues with accessibility,
@@ -69,6 +69,9 @@ error must satisfy the following.
 
 - Write for a first-time user with no technical knowledge. Short sentences, familiar words, roughly a grade 6 to 8
   reading level.
+- Make the purpose clear from the label and first sentence. Defer optional detail, but show costs, data sharing,
+  risks and irreversible consequences before the person decides. Distinguish estimates, pending work and posted
+  amounts. Claim success only after the server confirms it.
 - Button labels are verbs that name the result: "Save budget line", "Record expense", "Assign worker". Never "OK",
   "Submit", "Yes".
 - Be specific. "Enter a quantity greater than zero" beats "Invalid input".
@@ -243,6 +246,9 @@ Match the depth to the change. For any user-facing change, confirm:
 - copy reads correctly from the target user's perspective;
 - interactive states, keyboard navigation and focus visibility work;
 - contrast meets AA, including browser-styled parts;
+- controls have consistent spacing, alignment and proportions. Check for collisions and awkward wrapping in
+  compact, expanded, loading and error states. Use text, icons and tonal fills for state. Avoid decorative
+  one-sided accent strips on cards, notices and rows;
 - the layout holds at the reference viewports, and every section 6 rule holds after each state change;
 - the primary content stream leads, and chrome and secondary panels stay quieter;
 - errors, empty states and loading states are handled; and

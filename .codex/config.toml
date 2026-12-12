@@ -1,4 +1,6 @@
-model = "gpt-6.3-astra"
+# Select GPT-6.3 Astra in the picker or user config. Preserve per-chat model and effort choices.
+# See .agents/rules/model-orchestration.md for worker routing and independent review.
+project_doc_max_bytes = 65536
 
 [agents]
 default_subagent_model = "gpt-6.2-sol"
