@@ -32,7 +32,7 @@ import { greaterThanZero, notBlank } from './stock-validators';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Write off stock" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Write off stock" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           <strong>{{ item().description }}</strong>

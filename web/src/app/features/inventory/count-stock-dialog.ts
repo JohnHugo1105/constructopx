@@ -40,7 +40,7 @@ function zeroOrOneForSinglePiece(single: () => boolean) {
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, NumberInput, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Count stock" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Count stock" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           <strong>{{ item().description }}</strong>

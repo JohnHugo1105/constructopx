@@ -185,8 +185,12 @@ describe('ProjectChangesTab', () => {
     expect(texts(root, '.co-actions button')).toEqual([
       'Submit for approval',
       'Edit details',
-      'Discard',
+      'Discard this change order',
     ]);
+    // The lines are shown above the decision, and Discard sits on its own line away from Submit.
+    const html = root.innerHTML;
+    expect(html.indexOf('co-lines-heading')).toBeLessThan(html.indexOf('Decision on this change order'));
+    expect(root.querySelector('.co-actions--apart button')!.textContent).toContain('Discard');
     expect(text(root, '#co-heading')).toBe('Draft change order: Basement waterproofing');
     buttonNamed(root, 'Submit for approval').click();
     await settle(harness.fixture);

@@ -31,6 +31,10 @@ public sealed class BudgetLineEndpoints : IEndpointModule
             return Results.Created($"/api/budget-lines/{created.Id}", created);
         }).RequirePermission(Permissions.CostsWrite);
 
+        // The live "Line total" of a line being typed (quantity x unit cost), so the form shows the server's rounding, not its own.
+        api.MapFeature("/costing", "Budget lines").MapGet("/line-total", ([FromQuery] decimal quantity, [FromQuery] long unitCostMinor) =>
+            Results.Ok(LineTotalPreview.Of(quantity, unitCostMinor))).RequirePermission(Permissions.CostsRead);
+
         var line = api.MapFeature("/budget-lines", "Budget lines");
 
         line.MapGet("/{id:guid}", async (Guid id, BudgetLineService lines, CancellationToken ct) => Results.Ok(await lines.GetAsync(id, ct)))

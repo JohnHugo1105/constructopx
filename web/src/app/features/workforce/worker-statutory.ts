@@ -63,7 +63,7 @@ export function statutoryWords(flags: WorkerStatutory): string {
   imports: [ReactiveFormsModule, Dialog, Button, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Contributions and tax" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Contributions and tax" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p class="text-small text-muted">
           Applies to payrolls prepared or recalculated from now on.

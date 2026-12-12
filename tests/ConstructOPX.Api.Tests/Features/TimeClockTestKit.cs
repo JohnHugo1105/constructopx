@@ -50,12 +50,14 @@ internal static class TimeClockTestKit
         new { clientPunchId = id, workerCode = code, punchedAt = at, direction };
 
     /// <summary>Sends scans the way a machine does: the device key in its header, no cookie, no anti-forgery token.</summary>
-    public static async Task<HttpResponseMessage> PushRawAsync(ConstructOpxApiFactory factory, string? key, object body, string? cookie = null)
+    public static async Task<HttpResponseMessage> PushRawAsync(ConstructOpxApiFactory factory, string? key, object body, string? cookie = null, string? fromAddress = null)
     {
         using var http = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = false, AllowAutoRedirect = false });
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/timeclock/punches") { Content = JsonContent.Create(body, options: ApiClient.Json) };
         if (key is not null) request.Headers.Add("X-Device-Key", key);
         if (cookie is not null) request.Headers.Add("Cookie", cookie);
+        // The proxy's header: the test host trusts the loopback connection it arrives on, so this is the machine's source address.
+        if (fromAddress is not null) request.Headers.Add("X-Forwarded-For", fromAddress);
         return await http.SendAsync(request);
     }
 

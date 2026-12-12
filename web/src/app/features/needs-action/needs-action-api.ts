@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { NeedsActionCount, NeedsActionResult } from './needs-action.models';
 
-/** The "Needs your action" endpoints, one method each. Both are reads: nothing is approved or issued from here. */
+/** The "Needs action" endpoints, one method each. Both are reads: nothing is approved or issued from here. */
 @Injectable({ providedIn: 'root' })
 export class NeedsActionApi {
   private readonly http = inject(HttpClient);

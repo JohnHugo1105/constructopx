@@ -56,13 +56,6 @@
   height: var(--touch-target);
   margin: -14px 0;
   cursor: pointer;
-
-  input {
-    width: 20px;
-    height: 20px;
-    margin: 0;
-    accent-color: var(--color-brand);
-  }
 }
 
 // On a card the tick box sits above the stretched name link so it stays tappable.

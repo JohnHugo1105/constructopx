@@ -1,3 +1,4 @@
+import { formatQuantity } from '../../shared/presentation/quantity';
 import { IconName } from '../../shared/ui/icon/icon';
 import { ChipTone } from '../../shared/ui/status-chip/status-chip';
 import { InventoryCategory, InventoryItemStatus, StockBalance } from './inventory.models';
@@ -56,12 +57,8 @@ export const ITEM_STATUS: Record<
   Retired: { label: 'Retired', tone: 'neutral', icon: 'archive' },
 };
 
-const quantityFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
-
-/** 14 gives "14", 2.5 gives "2.5", 1200 gives "1,200". Quantities have at most four decimals. */
-export function formatQuantity(quantity: number): string {
-  return quantityFormat.format(quantity);
-}
+// One quantity format for the whole client (shared/presentation/quantity.ts); re-exported here so the inventory screens keep one import.
+export { formatQuantity };
 
 /** "14 pc". The unit is free text the person chose when registering the item. */
 export function quantityWithUnit(quantity: number, unit: string): string {

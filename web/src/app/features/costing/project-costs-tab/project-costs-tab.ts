@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute, Router } from '@angular/router';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
@@ -21,11 +22,11 @@ import { COST_ORIGINS } from '../list-fields';
 import { presentOrigin } from '../costing-labels';
 import { FilterToggle } from '../ui/filter-toggle';
 import { ExistingInvoice, LineDialog } from '../ui/line-dialog';
-import { ReasonDialog } from '../ui/reason-dialog';
+import { ReasonDialog } from '../../../shared/ui/reason-dialog/reason-dialog';
 import { CostEntriesList } from './cost-entries-list';
 import { CostsState } from './costs-state';
 
-type DialogState = { readonly kind: 'add' } | { readonly kind: 'edit'; readonly entry: CostEntry };
+type DialogState = { readonly kind: 'add'; readonly forOrderId?: string } | { readonly kind: 'edit'; readonly entry: CostEntry };
 
 /**
  * A project's Costs tab: what the project has actually spent, with filters and the totals of everything that matches. Entries
@@ -65,6 +66,8 @@ export class ProjectCostsTab {
   /** Holds costs.write (an archived project still turns writing off, below). */
   private readonly mayWrite = this.session.permit(Permission.costsWrite);
   protected readonly canWrite = computed(() => this.mayWrite() && !this.context.isArchived());
+  /** Says who can record costs, to a person who cannot, so the tab never ends with no button and no reason. */
+  protected readonly readOnlyNote = computed(() => !this.mayWrite());
   /** Says why the buttons are missing, to the people who would otherwise have them. */
   protected readonly archivedNote = computed(() => this.mayWrite() && this.context.isArchived());
 
@@ -113,8 +116,18 @@ export class ProjectCostsTab {
     this.state.entries().some((entry) => entry.status === 'Voided'),
   );
 
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+
   constructor() {
     void this.referenceState.load();
+    // "Record invoice" on a purchase order lands here with the order named: open Record a cost already matched to it, then drop the
+    // address's query so a reload or the back button does not open it again.
+    const orderId = this.route.snapshot.queryParamMap.get('recordInvoiceFor');
+    if (orderId) {
+      if (this.canWrite()) this.dialog.set({ kind: 'add', forOrderId: orderId });
+      void this.router.navigate([], { queryParams: { recordInvoiceFor: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   protected openAdd(): void {
@@ -123,6 +136,11 @@ export class ProjectCostsTab {
 
   protected openEdit(entry: CostEntry): void {
     this.dialog.set({ kind: 'edit', entry });
+  }
+
+  protected forOrder(): string | null {
+    const state = this.dialog();
+    return state?.kind === 'add' ? (state.forOrderId ?? null) : null;
   }
 
   protected editing(): CostEntry | null {

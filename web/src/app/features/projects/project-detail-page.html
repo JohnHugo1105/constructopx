@@ -47,25 +47,36 @@
           @if (canManage()) {
             <div class="summary__actions">
               @if (info.plan.primary; as primary) {
-                <button
-                  appButton
-                  variant="primary"
-                  type="button"
-                  [busy]="busyAction() === primary"
-                  (click)="perform(primary)"
-                >
-                  {{ labels[primary] }}
-                </button>
+                @if (onOverview()) {
+                  <button
+                    appButton
+                    class="summary__primary"
+                    variant="primary"
+                    type="button"
+                    [busy]="busyAction() === primary"
+                    (click)="perform(primary)"
+                  >
+                    {{ labels[primary] }}
+                  </button>
+                }
               }
-              @if (info.plan.more.length > 0) {
-                <app-menu label="More" ariaLabel="More project actions" align="end">
-                  @for (action of info.plan.more; track action) {
-                    <button type="button" class="menu__item" (click)="perform(action)">
-                      {{ labels[action] }}
-                    </button>
-                  }
-                </app-menu>
-              }
+              <app-menu label="More" ariaLabel="More project actions" align="end">
+                @if (info.plan.primary; as primary) {
+                  <button
+                    type="button"
+                    class="menu__item"
+                    [class.menu__item--narrow]="onOverview()"
+                    (click)="perform(primary)"
+                  >
+                    {{ labels[primary] }}
+                  </button>
+                }
+                @for (action of info.plan.more; track action) {
+                  <button type="button" class="menu__item" (click)="perform(action)">
+                    {{ labels[action] }}
+                  </button>
+                }
+              </app-menu>
             </div>
           }
         </div>
@@ -78,6 +89,17 @@
       </div>
     }
   }
+}
+
+@if (completeOpen() && context.status() === 'ready') {
+  <app-confirm-dialog
+    [title]="'Mark ' + context.name() + ' completed?'"
+    message="Costs and bills can still be voided, but nothing new can be recorded."
+    confirmLabel="Mark completed"
+    [busy]="busyAction() === 'complete'"
+    (confirmed)="confirmComplete()"
+    (cancelled)="completeOpen.set(false)"
+  />
 }
 
 @if (archiveOpen() && context.status() === 'ready') {

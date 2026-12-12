@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
@@ -10,7 +10,7 @@ import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
-import { newRequestId } from '../workforce/request-id';
+import { newRequestId } from '../../shared/request-id';
 import { PayrollApi } from './payroll-api';
 
 /** The years offered: this year (an early payout is allowed at any time) and last year (paid in the new year). Never a future year. */
@@ -21,7 +21,7 @@ export function thirteenthMonthYears(today: string): readonly number[] {
 
 /**
  * Prepares the 13th-month pay (`/payroll/thirteenth-month`) for a calendar year. The server works it out from the year's approved
- * payrolls and leaves out workers already in a 13th-month payroll for that year; the result is a payroll draft opened on its own
+ * payrolls, pays workers already paid only the difference, and leaves out workers in a 13th-month payroll still being prepared; the result is a payroll draft opened on its own
  * page, approved and voided like any other. One request id per visit, so pressing twice makes one payroll.
  */
 @Component({
@@ -42,7 +42,8 @@ export function thirteenthMonthYears(today: string): readonly number[] {
         No contributions or tax are taken; enter any deduction by hand.
       </p>
       <p class="text-muted text-small">
-        Workers already in a 13th-month payroll for the year are left out.
+        Workers already paid their 13th-month pay for the year are paid only what approved payrolls
+        added since. Workers in a 13th-month payroll still being prepared are left out.
       </p>
 
       @if (error(); as problem) {
@@ -82,10 +83,13 @@ export class ThirteenthMonthPage {
   private readonly session = inject(SessionState);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly route = inject(ActivatedRoute);
 
   protected readonly years = thirteenthMonthYears(todayIn(this.session.timeZoneId()));
+  /** The run page links here with the year it is owed for (`?year=2026`); any other year falls back to this year. */
+  private readonly firstYear = this.years.find((year) => String(year) === this.route.snapshot.queryParamMap.get('year'));
   protected readonly form = new FormGroup({
-    year: new FormControl<number>(this.years[0] ?? new Date().getFullYear(), {
+    year: new FormControl<number>(this.firstYear ?? this.years[0] ?? Number(todayIn(this.session.timeZoneId()).slice(0, 4)), {
       nonNullable: true,
       validators: [Validators.required],
     }),

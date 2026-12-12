@@ -129,7 +129,8 @@ public sealed class WorkerTests
         worker.ChangeStatus(WorkerStatus.Resigned, new DateOnly(2026, 10, 31), null, TestData.Today, TestData.Now);
 
         Assert.Null(worker.CurrentAssignment);
-        Assert.Equal(new DateOnly(2026, 10, 31), worker.Assignments[0].EndDate);
+        // The end is exclusive: the last day worked (31 Oct) stays posted.
+        Assert.Equal(new DateOnly(2026, 11, 1), worker.Assignments[0].EndDate);
         Assert.Throws<DomainRuleException>(() => worker.ChangeStatus(WorkerStatus.Active, TestData.Today, null, TestData.Today, TestData.Now));
         Assert.Throws<DomainRuleException>(() => worker.ChangeRate(RateChangeCategory.RateAdjustment, "Mason", 99_000, RateUnit.Daily,
             new DateOnly(2026, 11, 1), null, TestData.UserId, TestData.Now));
@@ -147,6 +148,34 @@ public sealed class WorkerTests
         worker.ChangeStatus(WorkerStatus.Terminated, new DateOnly(2026, 5, 1), "Repeated absences", TestData.Today, TestData.Now);
         Assert.Throws<ValidationFailedException>(() => worker.Reinstate(new DateOnly(2026, 6, 1), "", TestData.Today, TestData.Now));
         worker.Reinstate(new DateOnly(2026, 6, 1), "Appeal upheld", TestData.Today, TestData.Now);
+
+        Assert.Equal(WorkerStatus.Active, worker.Status);
+    }
+
+    [Fact]
+    public void A_status_change_can_not_be_dated_before_the_last_one()
+    {
+        var worker = TestData.NewWorker();
+        worker.ChangeStatus(WorkerStatus.Suspended, new DateOnly(2026, 10, 10), "Safety breach", TestData.Today, TestData.Now);
+        worker.ChangeStatus(WorkerStatus.Active, new DateOnly(2026, 10, 20), null, TestData.Today, TestData.Now);
+
+        var ex = Assert.Throws<ValidationFailedException>(() =>
+            worker.ChangeStatus(WorkerStatus.OnLeave, new DateOnly(2026, 10, 15), null, TestData.Today, TestData.Now));
+        Assert.Equal("Choose 20 Oct 2026 or later, the date of the last status change.", Assert.Single(ex.Errors["effectiveDate"]));
+
+        // The same day is still allowed.
+        worker.ChangeStatus(WorkerStatus.OnLeave, new DateOnly(2026, 10, 20), null, TestData.Today, TestData.Now);
+        Assert.Equal(WorkerStatus.OnLeave, worker.Status);
+    }
+
+    [Fact]
+    public void A_worker_can_not_be_reinstated_on_the_last_day_worked()
+    {
+        var worker = TestData.NewWorker();
+        worker.ChangeStatus(WorkerStatus.Resigned, new DateOnly(2026, 10, 31), null, TestData.Today, TestData.Now);
+
+        Assert.Throws<ValidationFailedException>(() => worker.Reinstate(new DateOnly(2026, 10, 31), "Came back", TestData.Today, TestData.Now));
+        worker.Reinstate(new DateOnly(2026, 11, 1), "Came back", TestData.Today, TestData.Now);
 
         Assert.Equal(WorkerStatus.Active, worker.Status);
     }

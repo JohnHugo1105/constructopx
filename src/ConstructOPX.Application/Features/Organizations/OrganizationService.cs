@@ -1,4 +1,5 @@
 using ConstructOPX.Application.Common;
+using ConstructOPX.Application.Features.Payroll;
 using ConstructOPX.Domain.Common;
 using ConstructOPX.Domain.Features.Organizations;
 using ConstructOPX.Domain.Features.TimeClock;
@@ -29,7 +30,8 @@ public sealed record UpdateOrganizationRequest(string? Name, string? CurrencyCod
     int OvertimeMultiplierBps, string? VarianceBasis, int Version, int? PayrollRunsPerMonth = null, int? TimeClockDayStartMinutes = null,
     int? UnpaidBreakMinutes = null, int? PunchRoundingMinutes = null);
 
-public sealed class OrganizationService(IOrganizationRepository organizations, IClock clock, IUnitOfWork unitOfWork, IAuditTrail audit)
+public sealed class OrganizationService(IOrganizationRepository organizations, IAttendanceRepository attendance, IClock clock, IUnitOfWork unitOfWork,
+    IAuditTrail audit)
 {
     public async Task<OrganizationDto> GetAsync(CancellationToken cancellationToken) =>
         ToDto(await organizations.GetCurrentAsync(cancellationToken));
@@ -40,6 +42,18 @@ public sealed class OrganizationService(IOrganizationRepository organizations, I
         ConcurrencyGuard.Ensure(organization.Version, request.Version);
         if (!Enum.TryParse<VarianceBasis>(request.VarianceBasis, ignoreCase: true, out var basis) || !Enum.IsDefined(basis))
             throw new ValidationFailedException("varianceBasis", "Choose whether to compare amounts with or without VAT.");
+
+        // Attendance keeps the hours as typed, and a daily rate is spread over the paid hours per day when it is paid. Changing the day length
+        // while entries wait for pay would re-price them at a rate nobody saw when they were recorded.
+        if (request.HoursPerDay != organization.HoursPerDay)
+        {
+            var waiting = await attendance.AwaitingPayAsync(cancellationToken);
+            if (waiting.Count > 0 && waiting.Earliest is { } earliest)
+                throw new ValidationFailedException("hoursPerDay",
+                    $"Paid hours per day can't change while {waiting.Count} attendance {(waiting.Count == 1 ? "entry" : "entries")} from " +
+                    $"{earliest.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} {(waiting.Count == 1 ? "is" : "are")} not in an approved payroll: " +
+                    $"they were recorded as {organization.HoursPerDay:0.##}-hour days. Approve the payrolls for those days first, then change this setting.");
+        }
 
         var vatBefore = organization.VatRateBps;
         organization.UpdateSettings(request.Name ?? "", request.CurrencyCode ?? "", request.VatRateBps, request.TimeZoneId ?? "", request.HoursPerDay,

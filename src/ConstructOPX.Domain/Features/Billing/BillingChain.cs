@@ -22,6 +22,8 @@ public static class BillingChain
 
         invoice.MarkIssued(project, ledger, terms, sequenceNumber, (head?.ChainIndex ?? 0) + 1, head?.Id, issuedByUserId, now);
         head?.LinkSuccessor(invoice.Id, now);
+        // Issued work raises "billed to date"; touching the project serializes this with a price cut that read the old figure.
+        if (invoice.Kind == ClientInvoiceKind.Progress) project.NoteBillIssued(now);
     }
 
     /// <param name="previous">The issued bill this one follows, or null when it is the project's first.</param>

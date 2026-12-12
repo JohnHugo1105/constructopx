@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Observable, of } from 'rxjs';
+import { Observable, Subject, of } from 'rxjs';
 import type { Mock } from 'vitest';
 import { SessionState } from '../../core/session/session-state';
 import { settle, texts, type } from '../../testing/dom';
@@ -61,6 +61,31 @@ const submit = () => document.body.querySelector<HTMLButtonElement>('button[type
 const pdf = (size: number, name = 'Ground floor plan.pdf') => new File([new Uint8Array(size)], name);
 
 describe('DocumentAddDialog', () => {
+  it('says how much of the file has gone while it uploads, and stops saying so when it is done', async () => {
+    const reply = new Subject<ReturnType<typeof documentOf>>();
+    let report: (percent: number) => void = () => undefined;
+    const createFile = stub((...args: unknown[]) => {
+      report = args[3] as (percent: number) => void;
+      return reply;
+    });
+    const { fixture } = await open({ api: { createFile } });
+    chooseFile(pdf(2048));
+    await settle(fixture);
+
+    submit();
+    await settle(fixture);
+    expect(document.body.querySelector('.upload-progress')).toBeNull();
+
+    report(40);
+    await settle(fixture);
+    expect(document.body.querySelector('.upload-progress')!.textContent).toContain('Uploading the file: 40%');
+
+    reply.next(documentOf(documentItem()));
+    reply.complete();
+    await settle(fixture);
+    expect(document.body.querySelector('.upload-progress')).toBeNull();
+  });
+
   it('uploads a file, using its name as the first title, with the fields the server needs', async () => {
     const createFile = stub(() => of(documentOf(documentItem())));
     const { fixture, saved } = await open({ api: { createFile } });
@@ -89,6 +114,7 @@ describe('DocumentAddDialog', () => {
         file,
       },
       expect.any(String),
+      expect.any(Function),
     );
     expect(saved).toHaveBeenCalled();
   });
@@ -145,6 +171,7 @@ describe('DocumentAddDialog', () => {
       'd-permit',
       { file, url: null, note: 'Renewed for a year', validUntil: '2027-12-15' },
       4,
+      expect.any(Function),
     );
   });
 

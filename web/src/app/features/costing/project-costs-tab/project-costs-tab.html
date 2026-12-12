@@ -29,6 +29,8 @@
           </button>
         } @else if (archivedNote()) {
           <p class="text-muted text-small">Archived: costs can't be recorded, changed or voided.</p>
+        } @else if (readOnlyNote()) {
+          <p class="text-muted text-small">A cost engineer or an accountant can record costs.</p>
         }
       </div>
 
@@ -232,6 +234,7 @@
   <app-line-dialog
     kind="cost"
     [line]="editing()"
+    [forOrderId]="forOrder()"
     (saved)="saved()"
     (refreshed)="state.reload()"
     (findExisting)="showExisting($event)"
@@ -248,7 +251,7 @@
     confirmLabel="Void cost"
     [perform]="performVoid"
     (done)="voided()"
-    (reloadRequested)="voidOutdated()"
+    (reloaded)="voidOutdated()"
     (dismissed)="voiding.set(null)"
   />
 }

@@ -68,6 +68,15 @@ public sealed class TimePunch : AggregateRoot
     public DateTimeOffset? VoidedAtUtc { get; private set; }
     public Guid? VoidedByUserId { get; private set; }
 
+    /// <summary>
+    /// The worker already has attendance for this scan's project and day, so the scan no longer waits for review. The scan itself never
+    /// changes; <c>Settled</c> is a derived marker that lets the "waiting for review" reads skip settled scans through an index. It is set
+    /// when attendance is recorded and cleared, before it is saved, when that attendance is voided. The reads still check the attendance
+    /// itself, so a scan left unmarked is only slower to read; a marked one is skipped, which is why the only path that removes attendance
+    /// clears the mark first
+    /// </summary>
+    public bool Settled { get; private set; }
+
     public bool IsVoided => Status == TimePunchStatus.Voided;
 
     /// <summary>A scan from a machine or an import. The caller has already checked the code, the clock and the duplicates.</summary>

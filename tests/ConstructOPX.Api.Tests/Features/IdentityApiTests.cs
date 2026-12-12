@@ -24,7 +24,7 @@ public sealed class FirstTimeSetupApiTests : IClassFixture<ConstructOpxApiFactor
         Assert.True(before.GetProperty("needsSetup").GetBoolean());
 
         var response = await client.PostAsync("/api/identity/bootstrap",
-            new { companyName = "GSG Builders", username = "owner", displayName = "The Owner", password = TenantSeeder.Password });
+            new { companyName = "GSG Builders", username = "owner", displayName = "The Owner", password = TenantSeeder.Password, setupCode = ConstructOpxApiFactory.SetupCode });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var session = await client.ReadAsync<SessionDto>(response);
         Assert.Equal("GSG Builders", session.OrganizationName);
@@ -33,7 +33,7 @@ public sealed class FirstTimeSetupApiTests : IClassFixture<ConstructOpxApiFactor
 
         Assert.False((await client.GetAsync<JsonElement>("/api/identity/setup-status")).GetProperty("needsSetup").GetBoolean());
         var again = await client.PostAsync("/api/identity/bootstrap",
-            new { companyName = "Another", username = "intruder", displayName = "Intruder", password = TenantSeeder.Password });
+            new { companyName = "Another", username = "intruder", displayName = "Intruder", password = TenantSeeder.Password, setupCode = ConstructOpxApiFactory.SetupCode });
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
         Assert.Contains("already set up", (await ApiClient.ProblemAsync(again)).GetProperty("detail").GetString());
     }
@@ -53,7 +53,7 @@ public sealed class FirstTimeSetupPolicyApiTests : IClassFixture<ConstructOpxApi
         using var client = new ApiClient(_factory);
 
         var response = await client.PostAsync("/api/identity/bootstrap",
-            new { companyName = "X Builders", username = "weak", displayName = "Weak", password = "short" });
+            new { companyName = "X Builders", username = "weak", displayName = "Weak", password = "short", setupCode = ConstructOpxApiFactory.SetupCode });
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
         Assert.True((await ApiClient.ProblemAsync(response)).GetProperty("errors").TryGetProperty("password", out _));
@@ -98,27 +98,6 @@ public sealed class IdentityApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(seeded.Username, session.Username);
         Assert.Equal(seeded.TenantId, session.TenantId);
         Assert.Equal("PHP", session.CurrencyCode);
-    }
-
-    [SqlServerFact]
-    public async Task Five_wrong_passwords_lock_the_account_even_for_the_right_password()
-    {
-        var seeded = await TenantSeeder.CreateTenantAsync(_factory);
-        using var client = new ApiClient(_factory);
-
-        for (var i = 0; i < 5; i++)
-            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync("/api/identity/sign-in", new { username = seeded.Username, password = "wrong password 1" })).StatusCode);
-
-        var locked = await client.PostAsync("/api/identity/sign-in", new { username = seeded.Username, password = seeded.Password });
-
-        Assert.Equal(HttpStatusCode.Unauthorized, locked.StatusCode);
-        var lockedDetail = (await ApiClient.ProblemAsync(locked)).GetProperty("detail").GetString();
-        Assert.Contains("locked", lockedDetail);
-
-        // The same words as a wrong password or an unknown name, so the sign-in page can't be used to find out which accounts exist or
-        // which are being guessed at.
-        var unknown = await client.PostAsync("/api/identity/sign-in", new { username = "nobody-" + Guid.NewGuid().ToString("N"), password = "wrong password 1" });
-        Assert.Equal(lockedDetail, (await ApiClient.ProblemAsync(unknown)).GetProperty("detail").GetString());
     }
 
     [SqlServerFact]
@@ -415,7 +394,7 @@ public sealed class FirstTimeSetupSwitchApiTests : IClassFixture<ConstructOpxApi
 
         var status = await client.GetAsync<JsonElement>("/api/identity/setup-status");
         var attempt = await client.PostAsync("/api/identity/bootstrap",
-            new { companyName = "Hijack Ltd", username = "intruder", displayName = "Intruder", password = TenantSeeder.Password });
+            new { companyName = "Hijack Ltd", username = "intruder", displayName = "Intruder", password = TenantSeeder.Password, setupCode = ConstructOpxApiFactory.SetupCode });
 
         Assert.False(status.GetProperty("needsSetup").GetBoolean());
         Assert.Equal(HttpStatusCode.NotFound, attempt.StatusCode);

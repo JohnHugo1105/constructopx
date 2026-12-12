@@ -35,6 +35,7 @@ public static class ConstructOpxApiExtensions
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<IRequestOrigin, HttpRequestOrigin>();
         services.AddApplicationServices();
         services.AddInfrastructure(configuration);
 
@@ -89,23 +90,30 @@ public static class ConstructOpxApiExtensions
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             var permits = configuration.GetValue("RateLimiting:SignInPerMinute", 10);
             options.AddPolicy("sign-in", context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                HttpRequestOrigin.AddressOf(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             var devicePermits = configuration.GetValue("RateLimiting:DeviceRequestsPerMinute", DeviceKeyAuthentication.DefaultRequestsPerMinute);
             options.AddPolicy(DeviceKeyAuthentication.RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 DeviceKeyAuthentication.PartitionOf(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = devicePermits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // In front of the per-device limit, on the machine route only: one address gets one allowance however many keys it sends, so a
+            // stream of made-up keys is refused here, before the key lookup (authentication runs after the rate limiter). Sized so a real
+            // site with several clocks behind one address is not throttled.
+            var addressPermits = configuration.GetValue("RateLimiting:DeviceAddressRequestsPerMinute", DeviceKeyAuthentication.DefaultRequestsPerMinutePerAddress);
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName == DeviceKeyAuthentication.RateLimitPolicy
+                    ? RateLimitPartition.GetFixedWindowLimiter("device-address:" + HttpRequestOrigin.AddressOf(context),
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = addressPermits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+                    : RateLimitPartition.GetNoLimiter("none"));
             options.OnRejected = (context, _) => new ValueTask(ApiProblems.WriteAsync(context.HttpContext, StatusCodes.Status429TooManyRequests,
                 "Too many attempts", "Wait a minute, then try again.", "rate_limited"));
         });
 
-        services.Configure<ForwardedHeadersOptions>(options =>
-        {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            // The API runs behind the reverse proxy in its own network, so the proxy's address is not known in advance.
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
-        });
+        // Forwarded headers are believed only from the networks in Proxy:TrustedNetworks (the compose network in a standard install) and are
+        // ignored when none are listed. A bad entry throws here, so the API refuses to start.
+        var trustedNetworks = configuration[ProxyTrust.Setting];
+        ProxyTrust.Parse(trustedNetworks);
+        services.Configure<ForwardedHeadersOptions>(options => ProxyTrust.Apply(options, trustedNetworks));
 
         services.AddOpenApi();
         return services;
@@ -140,7 +148,10 @@ public static class ConstructOpxApiExtensions
             };
             await ApiProblems.WriteAsync(http, status, title, detail, code);
         });
-        app.UseForwardedHeaders();
+        BootstrapGate.WarnIfNotConfigured(app);
+        // The middleware refuses to be built with no headers enabled, so it is added only when Proxy:TrustedNetworks lists a network.
+        if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ForwardedHeadersOptions>>().Value.ForwardedHeaders != ForwardedHeaders.None)
+            app.UseForwardedHeaders();
         if (!app.Environment.IsDevelopment()) app.UseHsts();
 
         app.Use(async (context, next) =>
@@ -190,8 +201,16 @@ public static class ConstructOpxApiExtensions
         if (db.Database.GetMigrations().Any()) await db.Database.MigrateAsync();
         else await db.Database.EnsureCreatedAsync();
 
-        // Demo data: development only, only when asked for, and only into an empty database.
+        // Demo data: development only, only when asked for, and only into an empty database. The documented demo password is used only
+        // when every address the API listens on is this machine; otherwise Seeding:DemoPassword must be set, or nothing is seeded.
         if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Seeding:Enabled", false))
-            await scope.ServiceProvider.GetRequiredService<ConstructOPX.Infrastructure.Seeding.DevelopmentSeeder>().SeedAsync();
+        {
+            var listening = app.Urls.Concat(app.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Select(endpoint => endpoint["Url"]).OfType<string>());
+            var password = DemoSeedPolicy.Resolve(app.Configuration[DemoSeedPolicy.PasswordSetting], listening, ConstructOPX.Infrastructure.Seeding.DevelopmentSeeder.DemoPassword);
+            if (password is null)
+                app.Logger.LogWarning("Demo data was not added: the API listens on more than this machine and {Setting} is not set. Set it to seed demo data.", DemoSeedPolicy.PasswordSetting);
+            else
+                await scope.ServiceProvider.GetRequiredService<ConstructOPX.Infrastructure.Seeding.DevelopmentSeeder>().SeedAsync(password);
+        }
     }
 }

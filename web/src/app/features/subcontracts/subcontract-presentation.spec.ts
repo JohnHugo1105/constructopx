@@ -73,6 +73,14 @@ describe('subcontractActions', () => {
     expect(subcontractActions(released, approver).releaseRetention).toBe(false);
   });
 
+  it('reopens a completed subcontract only for an approver and only while no retention has been released', () => {
+    const completed = subcontract({ status: 'Completed' });
+    expect(subcontractActions(completed, approver).reopen).toBe(true);
+    expect(subcontractActions(completed, { manage: true, approve: false }).reopen).toBe(false);
+    expect(subcontractActions(subcontract({ status: 'Completed', retentionReleasedMinor: 1_00 }), approver).reopen).toBe(false);
+    expect(subcontractActions(subcontract({ status: 'Active' }), approver).reopen).toBe(false);
+  });
+
   it('offers nothing on an archived project and says why', () => {
     const archived = subcontract({ projectArchived: true, payments: [payment()] });
     const actions = subcontractActions(archived, { manage: true, approve: true });

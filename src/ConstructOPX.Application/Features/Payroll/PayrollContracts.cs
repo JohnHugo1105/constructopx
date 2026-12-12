@@ -53,6 +53,9 @@ public interface IPayRulesRepository
 
     Task<bool> HolidayExistsOnAsync(DateOnly date, CancellationToken cancellationToken);
 
+    /// <summary>The holiday an earlier add with this request id made, or null.</summary>
+    Task<Guid?> FindHolidayIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
+
     /// <summary>The holidays from <paramref name="from"/> to <paramref name="to"/> (both included), one statement.</summary>
     Task<IReadOnlyDictionary<DateOnly, HolidayType>> HolidaysBetweenAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
@@ -84,7 +87,7 @@ public sealed record CompanyHolidayDto(Guid Id, DateOnly Date, string Name, stri
 
 public sealed record HolidayCalendarDto(int Year, IReadOnlyList<CompanyHolidayDto> Holidays);
 
-public sealed record AddHolidayRequest(DateOnly Date, string? Name, string? Type);
+public sealed record AddHolidayRequest(DateOnly Date, string? Name, string? Type, string? ClientRequestId = null);
 
 public sealed record ChangeHolidayRequest(string? Name, string? Type, int Version);
 
@@ -122,13 +125,15 @@ public sealed record PayrollAllocationDto(Guid ProjectId, string ProjectName, Gu
 /// One worker's pay. The gross is the sum of <c>RegularPayMinor</c> (the plain-rate pay for the regular hours), <c>PremiumPayMinor</c> (what
 /// rest days and holidays add to them), <c>OvertimePayMinor</c> (including the premium on overtime on those days), <c>NightPayMinor</c> (the
 /// night differential), <c>HolidayPayMinor</c> (regular holidays paid without being worked, on <c>HolidayDates</c>) and
-/// <c>ThirteenthMonthPayMinor</c> (a 13th-month payroll only, a twelfth of <c>ThirteenthMonthBasisMinor</c>).
+/// <c>ThirteenthMonthPayMinor</c> (a 13th-month payroll only: a twelfth of <c>ThirteenthMonthBasisMinor</c>, less
+/// <c>ThirteenthMonthEarlierMinor</c>, what an earlier approved 13th-month payroll of the year already paid the worker).
 /// </summary>
 public sealed record PayrollLineDto(Guid WorkerId, string WorkerName, string EmployeeNumber, string Designation, decimal RegularHours,
     decimal OvertimeHours, long RegularPayMinor, long OvertimePayMinor, long GrossPayMinor, long DeductionsMinor, long NetPayMinor,
     IReadOnlyList<PayrollDeductionDto> Deductions, IReadOnlyList<PayrollAllocationDto> Allocations, long EmployerSharesMinor = 0,
     bool StatutoryLimited = false, decimal NightHours = 0m, long PremiumPayMinor = 0, long NightPayMinor = 0, long HolidayPayMinor = 0,
-    long ThirteenthMonthPayMinor = 0, long ThirteenthMonthBasisMinor = 0, IReadOnlyList<DateOnly>? HolidayDates = null);
+    long ThirteenthMonthPayMinor = 0, long ThirteenthMonthBasisMinor = 0, IReadOnlyList<DateOnly>? HolidayDates = null,
+    long ThirteenthMonthEarlierMinor = 0);
 
 /// <param name="RunsPerMonth">The company's pay runs per month when the contributions and tax were last worked out.</param>
 /// <param name="TotalEmployerSharesMinor">What the employer adds to the contributions. Recorded and exported, not part of net pay or project cost.</param>
@@ -141,11 +146,15 @@ public sealed record PayrollLineDto(Guid WorkerId, string WorkerName, string Emp
 /// On a draft regular payroll: how many workers paid by the day were posted to an archived project or sub-project on a regular holiday in
 /// the period that they did not work, and so were left out of holiday pay (6.12). Worked out when read; zero otherwise.
 /// </param>
+/// <param name="ThirteenthMonthDifferenceWorkers">
+/// On an approved regular payroll: how many of its workers were already paid 13th-month pay for the year that this payroll (approved later)
+/// adds to, and are not in a 13th-month payroll being prepared. Preparing the 13th-month pay again pays them the difference. Zero otherwise.
+/// </param>
 public sealed record PayrollRunDto(Guid Id, DateOnly PeriodStart, DateOnly PeriodEnd, string Status, int WorkerCount, long TotalGrossMinor,
     long TotalDeductionsMinor, long TotalNetMinor, decimal HoursPerDay, int OvertimeMultiplierBps, string? CreatedByName, DateTimeOffset CreatedAtUtc,
     string? ApprovedByName, DateTimeOffset? ApprovedAtUtc, string? VoidedByName, DateTimeOffset? VoidedAtUtc, string? VoidReason,
     IReadOnlyList<PayrollLineDto> Lines, int Version, int RunsPerMonth = 2, long TotalEmployerSharesMinor = 0, string Kind = "Regular",
-    int? Year = null, int? HolidaysMissingForYear = null, int WorkersOnArchivedProjectsLeftOut = 0);
+    int? Year = null, int? HolidaysMissingForYear = null, int WorkersOnArchivedProjectsLeftOut = 0, int ThirteenthMonthDifferenceWorkers = 0);
 
 public sealed record CreatePayrollRunRequest(DateOnly PeriodStart, DateOnly PeriodEnd, string? ClientRequestId);
 

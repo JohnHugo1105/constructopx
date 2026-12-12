@@ -130,4 +130,27 @@ describe('The cost dialog "Against a purchase order" choice', () => {
 
     expect(updateCostEntry.mock.calls[0]![1]).toMatchObject({ purchaseOrderLineId: 'line-old' });
   });
+
+  it('says so when an edit removes the match, and leaves the field out when there was none to remove', async () => {
+    const removed = await open({
+      lines: [],
+      line: costEntryFixture({ purchaseOrderLineId: 'line-old', purchaseOrderNumber: 'PO-0001' }),
+    });
+    const choice = select(removed.root)!;
+    choice.value = '';
+    choice.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(removed.fixture);
+    buttonNamed(removed.root, 'Save cost').click();
+    await settle(removed.fixture);
+    expect(removed.updateCostEntry.mock.calls[0]![1]).toMatchObject({ clearPurchaseOrderLine: true });
+    expect(removed.updateCostEntry.mock.calls[0]![1]).not.toHaveProperty('purchaseOrderLineId');
+  });
+
+  it('does not send a clear flag when an edited cost never had a match', async () => {
+    const { fixture, root, updateCostEntry } = await open({ lines: [], line: costEntryFixture() });
+    buttonNamed(root, 'Save cost').click();
+    await settle(fixture);
+    expect(updateCostEntry.mock.calls[0]![1]).not.toHaveProperty('clearPurchaseOrderLine');
+    expect(updateCostEntry.mock.calls[0]![1]).not.toHaveProperty('purchaseOrderLineId');
+  });
 });

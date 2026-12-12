@@ -141,7 +141,11 @@ export function payBreakdown(line: PayrollLine, money: (minor: number) => string
     rows.push({
       label: '13th-month pay',
       amount: money(thirteenth),
-      note: `A twelfth of ${money(line.thirteenthMonthBasisMinor ?? 0)} basic pay`,
+      note:
+        `A twelfth of ${money(line.thirteenthMonthBasisMinor ?? 0)} basic pay` +
+        ((line.thirteenthMonthEarlierMinor ?? 0) > 0
+          ? `. Already paid ${money(line.thirteenthMonthEarlierMinor ?? 0)}`
+          : ''),
     });
     return rows;
   }
@@ -164,4 +168,20 @@ export function payBreakdown(line: PayrollLine, money: (minor: number) => string
       note: `Not worked: ${(line.holidayDates ?? []).map((date) => formatDate(date)).join(', ')}`,
     });
   return rows;
+}
+
+/**
+ * On an approved regular payroll, when some of its workers were paid their 13th-month pay before it was approved: says how many, and
+ * the year to prepare again. Null when nobody is owed anything (the server counts).
+ */
+export function thirteenthMonthDifferenceNote(
+  run: PayrollRun,
+): { readonly text: string; readonly year: number } | null {
+  const count = run.thirteenthMonthDifferenceWorkers ?? 0;
+  if (count <= 0 || run.status !== 'Approved') return null;
+  const year = Number(run.periodEnd.slice(0, 4));
+  return {
+    year,
+    text: `The 13th-month pay for ${year} was paid before this payroll for ${count === 1 ? '1' : count} of its workers. Prepare the 13th-month pay for ${year} again to pay them the difference.`,
+  };
 }

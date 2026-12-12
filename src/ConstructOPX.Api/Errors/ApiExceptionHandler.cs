@@ -39,6 +39,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 await ApiProblems.WriteAsync(context, StatusCodes.Status400BadRequest, "That request couldn't be read",
                     "Something in the request isn't in the expected form. Reload the page and try again.", "bad_request");
                 return true;
+            case AccessRefusedException refused:
+                await ApiProblems.WriteAsync(context, StatusCodes.Status403Forbidden, "Not allowed from here", refused.Message, "forbidden");
+                return true;
             case UnauthorizedAccessException:
                 await ApiProblems.WriteAsync(context, StatusCodes.Status403Forbidden, "Not allowed", "You don't have access to do that.", "forbidden");
                 return true;

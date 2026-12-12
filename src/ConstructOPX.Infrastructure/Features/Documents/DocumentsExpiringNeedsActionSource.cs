@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ConstructOPX.Infrastructure.Features.Documents;
 
 /// <summary>
-/// The "Needs your action" group <c>documents-expiring</c>: Active documents on projects that are not archived whose valid-until date has
+/// The "Needs action" group <c>documents-expiring</c>: Active documents on projects that are not archived whose valid-until date has
 /// passed or comes within 30 days (the bond rule), for people who manage documents. Expired ones first, then the soonest. One statement for
 /// the count and one for the rows. A row never carries an amount; Contract and Insurance documents are left out for anyone who may not read
 /// costs (every role that manages documents may, today).

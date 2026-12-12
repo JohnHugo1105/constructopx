@@ -123,7 +123,7 @@ public sealed record Colleague(Guid Id, string DisplayName, bool IsActive, Acces
 public sealed record ColleagueDto(Guid Id, string DisplayName);
 
 /// <param name="IsOverdue">Open with a due date before the company's today.</param>
-/// <param name="DueDetail">The due date in words for an Open task, as the "Needs your action" page says it ("2 days overdue, due 30 Oct 2026",
+/// <param name="DueDetail">The due date in words for an Open task, as the "Needs action" page says it ("2 days overdue, due 30 Oct 2026",
 /// "Due today", "No due date"); null once the task is done or cancelled.</param>
 public sealed record WorkTaskListItemDto(Guid Id, string Title, string Status, DateOnly? DueDate, bool IsOverdue, string? DueDetail, Guid AssigneeUserId,
     string? AssigneeName, Guid CreatedByUserId, string? CreatedByName, Guid? ProjectId, string? ProjectName, DateTimeOffset CreatedAtUtc, int Version);

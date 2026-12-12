@@ -5,7 +5,6 @@ import {
   effect,
   inject,
   input,
-  numberAttribute,
   signal,
   untracked,
 } from '@angular/core';
@@ -16,15 +15,18 @@ import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
+import { injectListQuery, listField } from '../../shared/list-query/list-query';
 import { formatDate, todayIn } from '../../shared/presentation/business-time';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
+import { Control } from '../../shared/ui/form-field/control';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
+import { latestValue } from '../costing/resource-helpers';
 import { TimeClockApi } from './timeclock-api';
 import { AddScanDialog, ImportScansDialog, RemoveScanDialog } from './timeclock-dialogs';
 import {
@@ -48,7 +50,7 @@ import {
 /**
  * Reviewing the time clock (`/time-clock`, timeclock.review): pick a project and a day (by default the earliest day still waiting), see each worker's
  * day worked out from the scans, approve overtime row by row, fix a missing or wrong scan, and confirm. Confirming records the attendance; nothing is
- * confirmed by itself. "Confirm all clean rows" is the one primary action. Hours only: pay is never shown here.
+ * confirmed by itself. "Confirm all matching rows" is the one primary action. Hours only: pay is never shown here.
  */
 @Component({
   selector: 'app-time-clock-review-page',
@@ -58,6 +60,7 @@ import {
     Alert,
     ApiErrorAlert,
     Button,
+    Control,
     EmptyState,
     Pager,
     Skeleton,
@@ -77,7 +80,7 @@ import {
       }
       @if (canManage() && day()) {
         <button appButton type="button" (click)="importing.set(true)">
-          Import a machine's file
+          Import a file from the time clock
         </button>
       }
     </app-page-header>
@@ -101,7 +104,7 @@ import {
           <label class="field">
             <span class="field__label">Day</span>
             <input
-              class="input"
+              appControl
               type="date"
               [max]="today()"
               [value]="day()?.workDate ?? date() ?? ''"
@@ -114,8 +117,8 @@ import {
       @if (!projectId()) {
         <app-empty-state
           icon="clock"
-          title="Choose a project"
-          message="See the scans of its crew a day at a time, and confirm them as attendance."
+          title="No scans to show yet"
+          message="Choose a project above to see the scans of its crew a day at a time, and confirm them as attendance."
         />
       } @else if (loadError(); as problem) {
         <app-api-error-alert
@@ -181,6 +184,13 @@ import {
                   <p>{{ scanLine(row) }}</p>
                 }
                 <p class="review-row__hours">{{ hoursLine(row) }}</p>
+                @if ((row.regularRecordedElsewhereHours ?? 0) > 0 && !row.alreadyRecorded) {
+                  <p class="review-muted">
+                    {{ row.regularRecordedElsewhereHours }} regular
+                    {{ (row.regularRecordedElsewhereHours ?? 0) === 1 ? 'hour is' : 'hours are' }}
+                    already recorded on other projects that day.
+                  </p>
+                }
                 @if (row.exceptions.length > 0 && !row.alreadyRecorded) {
                   <p class="review-muted">{{ chips[row.exceptions[0]!].help }}</p>
                 }
@@ -273,7 +283,7 @@ import {
                 [busy]="confirming() === 'all'"
                 (click)="confirmAll()"
               >
-                Confirm all clean rows
+                Confirm all matching rows
               </button>
             </div>
           }
@@ -395,7 +405,7 @@ import {
       gap: var(--space-2);
     }
 
-    @media (min-width: 640px) {
+    @media (min-width: 40rem) {
       .review-bar {
         grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
         align-items: end;
@@ -406,8 +416,11 @@ import {
 export class TimeClockReviewPage {
   /** From the address: `/time-clock/<project>` or `?projectId=`. */
   readonly projectId = input<string | undefined>(undefined);
-  readonly date = input<string | undefined>(undefined);
-  readonly page = input(1, { transform: (value: unknown) => numberAttribute(value, 1) });
+
+  /** The day and the page live in the address (`?date=2026-11-03&page=2`), like every other list. */
+  protected readonly query = injectListQuery({ date: listField.date() });
+  protected readonly date = computed(() => this.query.values().date || null);
+  protected readonly page = computed(() => this.query.values().page);
 
   private readonly api = inject(TimeClockApi);
   private readonly router = inject(Router);
@@ -431,9 +444,20 @@ export class TimeClockReviewPage {
     this.projectList.hasValue() ? this.projectList.value() : [],
   );
 
-  protected readonly day = signal<TimeClockDayList | null>(null);
-  protected readonly loading = signal(false);
-  protected readonly loadError = signal<ApiError | null>(null);
+  private readonly dayResource = rxResource({
+    params: () => {
+      const projectId = this.projectId();
+      return projectId ? { projectId, date: this.date(), page: this.page() } : undefined;
+    },
+    stream: ({ params }) => this.api.days(params.projectId, params.date, params.page),
+  });
+  /** The day as last read; it stays (dimmed) while the next page or day loads. */
+  protected readonly day = latestValue<TimeClockDayList>(this.dayResource);
+  protected readonly loading = computed(() => this.dayResource.isLoading());
+  protected readonly loadError = computed(() => {
+    const failure = this.dayResource.error();
+    return failure ? asApiError(failure) : null;
+  });
   protected readonly actionError = signal<ApiError | null>(null);
   protected readonly skipped = signal<ConfirmResult['skipped']>([]);
   protected readonly approved = signal<Readonly<Record<string, boolean>>>({});
@@ -442,7 +466,7 @@ export class TimeClockReviewPage {
   protected readonly removing = signal<{ punch: TimeClockPunch; name: string } | null>(null);
   protected readonly importing = signal(false);
 
-  /** The rows on the page that "Confirm all clean rows" takes: no exception, and any overtime approved. The server decides again when it confirms. */
+  /** The rows on the page that "Confirm all matching rows" takes: no exception, and any overtime approved. The server decides again when it confirms. */
   private readonly cleanRows = computed(() =>
     (this.day()?.items ?? []).filter(
       (row) =>
@@ -468,23 +492,20 @@ export class TimeClockReviewPage {
   });
 
   constructor() {
+    // A different project, day or page starts with nothing approved and nothing skipped.
     effect(() => {
-      const projectId = this.projectId();
-      const date = this.date() ?? null;
-      const page = this.page();
+      this.projectId();
+      this.date();
+      this.page();
       untracked(() => {
         this.approved.set({});
         this.skipped.set([]);
-        if (projectId) void this.load(projectId, date, page);
-        else this.day.set(null);
       });
     });
   }
 
   protected reload(): void {
-    const projectId = this.projectId();
-    if (projectId)
-      void this.load(projectId, this.date() ?? this.day()?.workDate ?? null, this.page());
+    this.dayResource.reload();
   }
 
   protected chooseProject(event: Event): void {
@@ -498,14 +519,11 @@ export class TimeClockReviewPage {
   }
 
   protected goTo(date: string): void {
-    void this.router.navigate([], {
-      queryParams: { date, page: null },
-      queryParamsHandling: 'merge',
-    });
+    this.query.set({ date });
   }
 
   protected goToPage(page: number): void {
-    void this.router.navigate([], { queryParams: { page }, queryParamsHandling: 'merge' });
+    this.query.setPage(page);
   }
 
   protected approve(workerId: string, event: Event): void {
@@ -585,19 +603,6 @@ export class TimeClockReviewPage {
       this.actionError.set(asApiError(failure));
     } finally {
       this.confirming.set(null);
-    }
-  }
-
-  private async load(projectId: string, date: string | null, page: number): Promise<void> {
-    this.loading.set(true);
-    this.loadError.set(null);
-    try {
-      this.day.set(await firstValueFrom(this.api.days(projectId, date, page)));
-    } catch (failure) {
-      this.day.set(null);
-      this.loadError.set(asApiError(failure));
-    } finally {
-      this.loading.set(false);
     }
   }
 }

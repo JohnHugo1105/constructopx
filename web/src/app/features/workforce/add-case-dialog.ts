@@ -19,7 +19,7 @@ import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
-import { describeFormFailure } from './form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { injectProjectChoices } from './project-choices';
 import { WorkforceApi } from './workforce-api';
 import { WorkerDetail } from './workforce.models';
@@ -30,7 +30,7 @@ import { WorkerDetail } from './workforce.models';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Add a case" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Add a case" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           A case is a note about an incident for {{ worker().fullName }}. Once added it can't be

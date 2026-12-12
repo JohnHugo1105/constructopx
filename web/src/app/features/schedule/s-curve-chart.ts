@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { formatDate } from '../../shared/presentation/business-time';
 import { formatMoney } from '../../shared/presentation/money';
 import { injectMinWidth } from '../costing/ui/container-width';
-import { ScrollRegion } from '../costing/ui/scroll-region';
+import { ScrollRegion } from '../../shared/ui/scroll-region/scroll-region';
 import { curveGeometry, curveSummary } from './schedule-presentation';
 import { ScheduleCurve, ScheduleCurvePoint } from './schedule.models';
 

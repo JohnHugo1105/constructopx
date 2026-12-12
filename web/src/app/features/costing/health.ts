@@ -1,6 +1,7 @@
 import { ChipTone, BUDGET_HEALTH } from '../../shared/ui/status-chip/status-chip';
 import { IconName } from '../../shared/ui/icon/icon';
-import { Health } from './costing.models';
+import { formatMoney } from '../../shared/presentation/money';
+import { Health, HealthSignal } from './costing.models';
 
 /** How a health looks and how urgent it is, in one place: the dashboard, the budget breakdown and every chip agree. */
 export interface HealthPresentation {
@@ -60,6 +61,28 @@ export function healthOf(value: string | null | undefined): Health {
 
 export function presentHealth(value: string | null | undefined): HealthPresentation {
   return HEALTH_PRESENTATION[healthOf(value)];
+}
+
+/**
+ * The chip for a project: the server's worst-of-all-signals verdict, worded for what it is about. Money spent keeps the plain words
+ * ("Over budget"); a forecast says so ("Forecast: over budget by ₱10,839,293.29"), so a project is never "On track" beside a forecast
+ * that finishes over budget. Without a status the plain health is shown.
+ */
+export function presentStatus(
+  status: HealthSignal | null | undefined,
+  fallbackHealth: string,
+  currency: string,
+): HealthPresentation {
+  if (!status) return presentHealth(fallbackHealth);
+  const base = presentHealth(status.health);
+  if (status.source === 'Spent') return base;
+  const words: Partial<Record<Health, string>> = {
+    OverBudget: `Forecast: over budget by ${formatMoney(status.overBudgetMinor, currency)}`,
+    Unbudgeted: 'Forecast: not budgeted',
+    NearLimit: 'Forecast: near the limit',
+    OnTrack: 'Forecast: on track',
+  };
+  return { ...base, label: words[healthOf(status.health)] ?? base.label };
 }
 
 /** Rows ordered worst first (over budget, unbudgeted, near limit, on track, no activity), then by name. */

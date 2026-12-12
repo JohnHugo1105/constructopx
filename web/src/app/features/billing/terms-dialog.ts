@@ -19,7 +19,7 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { NumberInput } from '../../shared/ui/inputs/number-input';
 import { PercentInput } from '../../shared/ui/inputs/percent-input';
-import { describeFormFailure } from '../workforce/form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { BillingApi } from './billing-api';
 import { BillingTerms } from './billing.models';
 
@@ -41,7 +41,7 @@ import { BillingTerms } from './billing.models';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Billing terms" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Billing terms" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p class="text-muted text-small">
           These apply to bills prepared from now on. Bills already prepared keep the terms they were

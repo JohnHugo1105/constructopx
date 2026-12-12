@@ -17,7 +17,7 @@ namespace ConstructOPX.Application.Features.TimeClock;
 /// </summary>
 public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClockDeviceRepository devices, ITimeClockReader reader,
     IWorkerRepository workers, IProjectRepository projects, IOrganizationRepository organizations, ICurrentUser currentUser, IClock clock,
-    IUnitOfWork unitOfWork, IAuditTrail audit)
+    IUnitOfWork unitOfWork, IAuditTrail audit, IRequestOrigin origin)
 {
     private const string UnreadableRow = "This row couldn't be read. Each row needs a badge code and a time, like ABCD-EFGH-JKMN,2026-11-02 07:02.";
 
@@ -37,7 +37,11 @@ public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClo
         var device = await devices.GetAsync(deviceId, cancellationToken);
         if (device is not { IsActive: true }) throw new UnauthorizedAccessException("This time clock was revoked.");
         var now = clock.UtcNow;
-        await devices.TouchLastSeenAsync(device.Id, now, cancellationToken);
+        // A machine with a list of allowed networks is refused from anywhere else, before anything it sent is read or kept.
+        if (!device.MaySendFrom(origin.Address))
+            throw new AccessRefusedException($"This time clock sent scans from {origin.Address}, which is not one of the networks it is allowed to use, so nothing was kept. " +
+                "Ask your administrator to check its allowed networks under Administration, Time clocks.");
+        await devices.TouchLastSeenAsync(device.Id, now, origin.Address == RequestOrigins.Unknown ? null : origin.Address, cancellationToken);
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var project = await reader.ProjectAsync(device.ProjectId, cancellationToken) ?? throw new NotFoundException("that project");
 
@@ -149,7 +153,10 @@ public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClo
 
     // ---- A supervisor's scan, and removing a scan ---------------------------------------------------------------------------------
 
-    public async Task<TimeClockPunchDto> AddManualAsync(AddManualPunchRequest request, CancellationToken cancellationToken)
+    public Task<TimeClockPunchDto> AddManualAsync(AddManualPunchRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(ct => AddManualInTransactionAsync(request, ct), cancellationToken);
+
+    private async Task<TimeClockPunchDto> AddManualInTransactionAsync(AddManualPunchRequest request, CancellationToken cancellationToken)
     {
         var requestId = string.IsNullOrWhiteSpace(request.ClientRequestId) ? null : request.ClientRequestId.Trim();
         if (requestId is not null &&
@@ -206,7 +213,10 @@ public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClo
         return ToDto(punch, settings.TimeZone);
     }
 
-    public async Task<TimeClockPunchDto> VoidAsync(Guid id, VoidPunchRequest request, CancellationToken cancellationToken)
+    public Task<TimeClockPunchDto> VoidAsync(Guid id, VoidPunchRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(ct => VoidInTransactionAsync(id, request, ct), cancellationToken);
+
+    private async Task<TimeClockPunchDto> VoidInTransactionAsync(Guid id, VoidPunchRequest request, CancellationToken cancellationToken)
     {
         var punch = await punches.GetAsync(id, cancellationToken) ?? throw new NotFoundException("that scan");
         ConcurrencyGuard.Ensure(punch.Version, request.Version);

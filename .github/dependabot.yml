@@ -1,0 +1,52 @@
+# Weekly update proposals, grouped so one pull request carries each ecosystem's routine bumps. Security updates are raised separately by GitHub.
+# Each pull request runs the full CI (vulnerability gates, tests, the compose stack smoke check) before anyone merges it.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      nuget:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+    # Angular moves one major release at a time, on purpose and tested, never by an automatic pull request.
+    ignore:
+      - dependency-name: "@angular/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@angular/cli"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories:
+      - /src/ConstructOPX.Api
+      - /deploy/web
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]
+
+  # The SQL Server image is named in the compose file and in CI rather than in a Dockerfile.
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    groups:
+      docker-compose:
+        patterns: ["*"]

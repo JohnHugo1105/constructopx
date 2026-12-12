@@ -61,7 +61,9 @@ public static class TimeClockDay
     private static readonly TimeSpan NightStart = TimeSpan.FromHours(22);
     private static readonly TimeSpan NightEnd = TimeSpan.FromHours(6);
 
-    public static TimeClockDayResult Work(IEnumerable<PunchMoment> punches, TimeClockSettings settings, bool notPostedHere)
+    /// <param name="regularAlreadyRecorded">The regular hours the worker already has on other projects that day: they use up part of the paid hours per day.</param>
+    public static TimeClockDayResult Work(IEnumerable<PunchMoment> punches, TimeClockSettings settings, bool notPostedHere,
+        decimal regularAlreadyRecorded = 0m)
     {
         var ordered = punches.OrderBy(punch => punch.At).ThenBy(punch => punch.Direction).ToArray();
         var exceptions = notPostedHere ? TimeClockException.NotPostedHere : TimeClockException.None;
@@ -112,7 +114,8 @@ public static class TimeClockDay
 
         var workedMinutes = RoundMinutes(paidSeconds, settings.RoundingMinutes);
         var totalHours = Hours(workedMinutes);
-        var regular = Math.Min(totalHours, settings.HoursPerDay);
+        // Regular hours recorded on another project that day use up part of the paid day: only what is left can be regular here.
+        var regular = Math.Min(totalHours, Math.Max(0m, settings.HoursPerDay - regularAlreadyRecorded));
         var overtime = totalHours - regular;
 
         var zone = settings.TimeZone;

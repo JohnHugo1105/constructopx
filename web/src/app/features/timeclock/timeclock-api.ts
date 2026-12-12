@@ -101,6 +101,18 @@ export class TimeClockApi {
     return this.http.post<DeviceWithKey>(`/api/timeclock/devices/${id}/rotate-key`, { version });
   }
 
+  /** Sets the networks a machine may send from; empty text clears the list (anywhere). */
+  setAllowedNetworks(
+    id: string,
+    allowedNetworks: string,
+    version: number,
+  ): Observable<TimeClockDevice> {
+    return this.http.put<TimeClockDevice>(`/api/timeclock/devices/${id}/allowed-networks`, {
+      allowedNetworks,
+      version,
+    });
+  }
+
   revoke(id: string, version: number): Observable<TimeClockDevice> {
     return this.http.post<TimeClockDevice>(`/api/timeclock/devices/${id}/revoke`, { version });
   }

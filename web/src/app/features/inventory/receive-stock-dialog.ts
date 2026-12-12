@@ -18,7 +18,7 @@ import { dateNotAfter, dateNotBefore, greaterThanZero } from './stock-validators
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, NumberInput, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Receive more stock" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Receive more stock" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           <strong>{{ item().description }}</strong>

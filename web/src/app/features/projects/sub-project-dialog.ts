@@ -35,7 +35,7 @@ import { SubProject } from './projects.models';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (error(); as problem) {
           <app-api-error-alert [error]="problem" reloadLabel="Reload project" (reload)="reload()" />

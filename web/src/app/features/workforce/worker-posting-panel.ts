@@ -4,6 +4,7 @@ import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { formatDate } from '../../shared/presentation/business-time';
 import { Button } from '../../shared/ui/button/button';
+import { Menu } from '../../shared/ui/menu/menu';
 import { AssignDialog } from './assign-dialog';
 import { ReleaseDialog } from './release-dialog';
 import { WorkerDetailState } from './worker-detail-state';
@@ -21,7 +22,7 @@ function placeOf(assignment: WorkerAssignment): string {
  */
 @Component({
   selector: 'app-worker-posting-panel',
-  imports: [Button, AssignDialog, ReleaseDialog],
+  imports: [Button, Menu, AssignDialog, ReleaseDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card" aria-labelledby="posting-heading">
@@ -50,9 +51,11 @@ function placeOf(assignment: WorkerAssignment): string {
               {{ current() ? 'Move to another project' : 'Assign to a project' }}
             </button>
             @if (current()) {
-              <button appButton type="button" (click)="releasing.set(true)">
-                Release from the project
-              </button>
+              <app-menu label="More" ariaLabel="More project actions" align="end">
+                <button type="button" class="menu__item" (click)="releasing.set(true)">
+                  Release from the project
+                </button>
+              </app-menu>
             }
           </div>
         }
@@ -107,7 +110,7 @@ function placeOf(assignment: WorkerAssignment): string {
       margin-top: var(--space-4);
     }
 
-    .posting__actions .btn {
+    .posting__actions > .btn {
       flex: 1 1 14rem;
     }
 

@@ -27,7 +27,7 @@ internal sealed class AuditReader(ConstructOpxDbContext db) : IAuditReader
         var total = await entries.CountAsync(cancellationToken);
         var items = await entries.OrderByDescending(entry => entry.OccurredAtUtc).ThenByDescending(entry => entry.Id)
             .Skip(page.Skip).Take(page.SafePageSize)
-            .Select(entry => new AuditEntryDto(entry.Id, entry.OccurredAtUtc, entry.UserName, entry.Action, entry.EntityType, entry.EntityId, entry.Summary))
+            .Select(entry => new AuditEntryDto(entry.Id, entry.OccurredAtUtc, entry.UserName, entry.Action, entry.EntityType, entry.EntityId, entry.Summary, entry.SourceAddress))
             .ToListAsync(cancellationToken);
         return PagedResult<AuditEntryDto>.Of(items, total, page);
     }

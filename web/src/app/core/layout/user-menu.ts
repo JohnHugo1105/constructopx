@@ -2,8 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { Router, RouterLink } from '@angular/router';
 import { Icon } from '../../shared/ui/icon/icon';
 import { Menu } from '../../shared/ui/menu/menu';
+import { navigateAfterSessionEnded } from '../navigation/leave-guard';
+import { LeavePrompt } from '../navigation/leave-prompt';
 import { ToastService } from '../notifications/toast-service';
-import { SIGN_IN_URL } from '../session/auth-guards';
 import { SessionState } from '../session/session-state';
 
 /** Who is signed in, with their roles and the two things they can do about it: change their password, or sign out. */
@@ -76,6 +77,7 @@ import { SessionState } from '../session/session-state';
 export class UserMenu {
   protected readonly session = inject(SessionState);
   private readonly router = inject(Router);
+  private readonly leave = inject(LeavePrompt);
   private readonly toast = inject(ToastService);
 
   /** While true only "Sign out" is offered: the person must choose a new password first. */
@@ -97,10 +99,15 @@ export class UserMenu {
     if (this.signingOut()) return;
     this.signingOut.set(true);
     try {
-      await this.session.signOut();
-      await this.router.navigateByUrl(SIGN_IN_URL);
-    } catch {
-      this.toast.error("We couldn't sign you out. Check your connection and try again.");
+      if (!(await this.leave.confirmSignOut())) return;
+      try {
+        await this.session.signOut();
+      } catch {
+        this.toast.error("We couldn't sign you out. Check your connection and try again.");
+        return;
+      }
+      this.leave.answer(false);
+      await navigateAfterSessionEnded(this.router, { reason: 'signed-out' });
     } finally {
       this.signingOut.set(false);
     }

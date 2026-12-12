@@ -30,7 +30,7 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
-import { describeFormFailure } from './form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { WORKER_STATUS, nextStatusChoices, statusNeedsReason } from './worker-status';
 import { WorkforceApi } from './workforce-api';
 import { WorkerDetail, WorkerStatus } from './workforce.models';
@@ -57,7 +57,7 @@ function reasonRequiredForStatus(control: AbstractControl): ValidationErrors | n
   imports: [ReactiveFormsModule, Dialog, Button, FieldGroup, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Change status" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Change status" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           {{ worker().fullName }} is now <strong>{{ currentLabel() }}</strong

@@ -3,24 +3,26 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  ComponentRef,
+  ViewContainerRef,
   computed,
   effect,
   inject,
-  signal,
   untracked,
   viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { distinctUntilChanged, filter, map } from 'rxjs';
-import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Icon } from '../../shared/ui/icon/icon';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { ToastHost } from '../../shared/ui/toast-host/toast-host';
 import { NeedsActionState } from '../../features/needs-action/needs-action-state';
 import { NotificationBell } from '../../features/collaboration/notification-bell';
 import { SessionState } from '../session/session-state';
-import { NAV_ITEMS, NavItem, splitForBottomBar, visibleNavItems } from './navigation';
+import { mainJobLinks } from '../session/roles';
+import { NAV_ITEMS, NavItem, sectionsOf, splitForBottomBar, visibleNavItems } from './navigation';
+import type { MoreSheet } from './more-sheet';
 import { PageTitleState } from './page-title-state';
 import { UserMenu } from './user-menu';
 
@@ -37,7 +39,6 @@ import { UserMenu } from './user-menu';
     RouterLink,
     RouterLinkActive,
     Icon,
-    Dialog,
     UserMenu,
     ToastHost,
     NotificationBell,
@@ -59,15 +60,23 @@ export class Shell {
   protected readonly items = computed(() =>
     visibleNavItems(NAV_ITEMS, (...p) => this.session.hasAnyPermission(...p)),
   );
-  protected readonly bottomBar = computed(() => splitForBottomBar(this.items()));
-  protected readonly moreOpen = signal(false);
+  protected readonly sections = computed(() => sectionsOf(this.items()));
+  protected readonly bottomBar = computed(() =>
+    splitForBottomBar(this.items(), 5, mainJobLinks(this.session.roles())),
+  );
+  protected readonly moreSections = computed(() => sectionsOf(this.bottomBar().overflow));
+  private readonly container = inject(ViewContainerRef);
+  private sheet: ComponentRef<MoreSheet> | null = null;
+  private gone = false;
 
   constructor() {
     // The badge's first read, once the navigation shows (not while a new password is required).
     effect(() => {
       if (!this.minimal() && this.waiting.applies()) untracked(() => this.waiting.refresh());
     });
-    this.waiting.refreshWhenVisible(inject(DestroyRef));
+    const destroyRef = inject(DestroyRef);
+    destroyRef.onDestroy(() => (this.gone = true));
+    this.waiting.refreshWhenVisible(destroyRef);
 
     // After moving to another page, start the page at its content so keyboard and screen reader users are not left behind.
     this.router.events
@@ -84,6 +93,20 @@ export class Shell {
   protected accessibleName(item: NavItem): string | null {
     const count = this.waiting.count();
     return item.showsWaitingCount && count > 0 ? `${item.label}, ${count} waiting` : null;
+  }
+
+  /** Opens the sheet of everything that is not on the bottom bar; its code is fetched on the first tap. */
+  protected async openMore(): Promise<void> {
+    if (this.sheet) return;
+    const { MoreSheet } = await import('./more-sheet');
+    if (this.sheet || this.gone) return;
+    const sheet = this.container.createComponent(MoreSheet);
+    sheet.setInput('sections', this.moreSections());
+    this.sheet = sheet;
+    sheet.instance.closed.subscribe(() => {
+      sheet.destroy();
+      this.sheet = null;
+    });
   }
 
   protected skipToContent(event: Event): void {

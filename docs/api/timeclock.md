@@ -24,6 +24,7 @@ ISO 8601 with an offset. Hours are decimals with two places. No response here ca
 | `GET /api/timeclock/devices` | `settings.manage` | The registered machines and the capability line. |
 | `POST /api/timeclock/devices` | `settings.manage` | Register a machine; the answer carries its key, once. |
 | `POST /api/timeclock/devices/{id}/rotate-key` | `settings.manage` | A new key; the old one stops working at once. |
+| `PUT /api/timeclock/devices/{id}/allowed-networks` | `settings.manage` | Sets (or clears) the networks the machine may send from. |
 | `POST /api/timeclock/devices/{id}/revoke` | `settings.manage` | Stops the machine for good. |
 
 Roles: `timeclock.review` is Administrator, Project Manager and HR Officer; `timeclock.manage` is Administrator and HR Officer;
@@ -40,8 +41,14 @@ request belongs to the company that registered the device and to nothing else: t
 The scans count for the project the device was registered for.
 
 * A missing, malformed, unknown, rotated-out or revoked key is `401` with the same body every time (no detail about why).
+* **Allowed networks (optional).** A device may carry a list of networks it is allowed to send from. When it does, a push from any other
+  source address is refused with `403` (`code: "forbidden"`) and a plain message that names the address; nothing is read or kept, and the
+  device's last-seen address does not move. With no list the machine may send from anywhere. The address is the real client address as
+  given by the trusted proxy (`Proxy__TrustedNetworks`, see `docs/operations/deployment.md`); an address the API cannot determine is refused
+  when a list is set.
 * The route takes no cookie: a person's session can't reach it, and the key opens no other route (`401` everywhere else).
-* **Rate limit: 120 requests a minute per key** (fixed one-minute window). Over it the answer is `429`; wait and send again. Batch scans
+* **Rate limit: 120 requests a minute per key, and 600 a minute per source address across all keys** (fixed one-minute windows; the address
+  limit is checked first, before the key is looked up, and is `RateLimiting__DeviceAddressRequestsPerMinute`). Over it the answer is `429`; wait and send again. Batch scans
   rather than sending one request per scan when catching up.
 * The body is at most 256 KB.
 
@@ -137,19 +144,26 @@ and `summary`. Each item is one worker's day:
 | `canConfirm` | No missing scan, hours above zero, not recorded, project open. |
 | `isClean` | No exception and no overtime waiting: "Confirm all clean rows" takes it. |
 | `punches` | The scans (`localTime`, `direction`, `source` Kiosk/Terminal/Import/Manual, `deviceName`, a manual scan's `reason`, `version`). |
-| `scanStamp` | A short stamp of the scans the row was worked out from; send it back when confirming (below). |
+| `scanStamp` | A short stamp of the scans the row was worked out from (and of the regular hours recorded elsewhere, when there are any); send it back when confirming (below). |
+| `regularRecordedElsewhereHours` | Regular hours the worker already has on other projects that day. They use up the paid day: `regularHours` is the rest, and the remainder of the worked time is proposed as overtime. 0 when none. |
 
 `summary`: `daysWaiting`, `rowsWaiting` (worker-days), `rowsWithExceptions` (a day whose In and Out counts differ, or a scan of a worker not
 posted there) and `earliestDate`, counting days before today with scans not yet recorded as attendance.
 
 `POST /api/timeclock/days/confirm` takes `{ "projectId", "workDate", "rows": [{ "workerId", "approveOvertime", "scanStamp" }], "allClean": false }`.
 Without `allClean`, exactly the listed rows are confirmed; a row's overtime is recorded only when `approveOvertime` is true. When a row
-carries the `scanStamp` it was read with and the worker's scans have changed since, the row is skipped ("The scans changed after you opened
-this day", nothing recorded); the review page always sends it, and sends only the clean rows it shows rather than `allClean`. With
+carries the `scanStamp` it was read with and the worker's scans, or their regular hours on another project, have changed since, the row is
+skipped ("The scans or this worker's other attendance changed after you opened this day. Reload it and look at this worker again.",
+nothing recorded); a row whose every hour is overtime because regular hours were already recorded elsewhere is skipped unless its
+overtime is approved ("Every hour of this day is overtime because regular hours were already recorded on another project. Approve the
+overtime to record it."); the review page always sends it, and sends only the clean rows it shows rather than `allClean`. With
 `allClean: true`, every row with no exception and no unapproved overtime is confirmed (approvals in `rows` count). A row with a missing scan
 is never confirmed; a row already recorded is left as it is. Each confirmed row becomes an attendance entry (whole project, no sub-project)
 through the attendance rules, marked `source: "TimeClock"` with `clockFirstIn`, `clockLastOut` and `clockBreakMinutes`. The answer is
-`{ "confirmed": [workerIds], "skipped": [{ "workerId", "workerName", "reason" }] }`. Confirming again records nothing new.
+`{ "confirmed": [workerIds], "skipped": [{ "workerId", "workerName", "reason" }] }`. Confirming again records nothing new. A worker's
+scans on a project and date return to review when the last live attendance entry for that project and date is removed.
+Confirmation checks the review stamp and recalculates the proposed hours in the same transaction that records attendance. If a
+database failure requires retrying, the current scans and regular hours elsewhere are checked again before any hours are saved.
 
 `POST /api/timeclock/punches/manual` takes `{ "projectId", "workerId", "at": "2026-11-01T17:00", "direction": "Out", "reason", "clientRequestId" }`.
 `at` is the company's wall clock. Refused (`422`) without a direction or reason, in the future, within 60 seconds of another scan of the
@@ -166,7 +180,12 @@ stops working at once. Only an active worker gets a code. The audit says a code 
 
 `POST /api/timeclock/devices` takes `{ "name", "projectId", "kind": "Kiosk" | "Terminal", "clientRequestId" }` and answers
 `{ "device": {...}, "key": "..." }`. The key is in this answer and in a rotate answer only. A repeated `clientRequestId` is refused (`409`),
-because the key can't be shown again. `GET /api/timeclock/devices` answers `{ "items": [...], "capability": { "status": "Available" | "NeedsSetup",
+because the key can't be shown again. A device in the list also carries `lastSeenAddress` (the source address of its last accepted push, null
+before the first) and `allowedNetworks` (the networks it may send from, comma separated, null for anywhere).
+`PUT /api/timeclock/devices/{id}/allowed-networks` takes `{ "allowedNetworks", "version" }`: networks are written as `203.0.113.0/24` or a single
+address, separated by commas (at most 20, 500 characters); entries are normalised (a single address becomes `/32`) and de-duplicated; empty or
+blank clears the list. A malformed entry is `422` on `allowedNetworks`, a revoked device `409`, a stale `version` `409`. The audit records that the
+list changed, never its content. `GET /api/timeclock/devices` answers `{ "items": [...], "capability": { "status": "Available" | "NeedsSetup",
 "message" } }`: Available once an active device has sent scans.
 
 The company settings (`PUT /api/organization`) take `timeClockDayStartMinutes` (0 to 720, default 240 = 04:00), `unpaidBreakMinutes` (0 to

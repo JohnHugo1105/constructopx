@@ -2,6 +2,7 @@ using System.Globalization;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Organizations;
 using ConstructOPX.Application.Features.Projects;
+using ConstructOPX.Application.Features.TimeClock;
 using ConstructOPX.Application.Features.Workforce;
 using ConstructOPX.Domain.Common;
 using ConstructOPX.Domain.Features.Payroll;
@@ -16,8 +17,8 @@ namespace ConstructOPX.Application.Features.Payroll;
 /// An entry that a payroll run has taken is locked: the domain refuses to change it until the run is voided.
 /// </summary>
 public sealed class AttendanceService(IAttendanceRepository attendance, IAttendanceReader reader, IWorkerRepository workers,
-    IProjectRepository projects, IOrganizationRepository organizations, ICurrentUser currentUser, IClock clock, IUnitOfWork unitOfWork,
-    IAuditTrail audit)
+    IProjectRepository projects, IOrganizationRepository organizations, ITimePunchRepository punches, ICurrentUser currentUser, IClock clock,
+    IUnitOfWork unitOfWork, IAuditTrail audit)
 {
     private const int MaximumBatchLines = 200;
 
@@ -41,7 +42,8 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
 
         try
         {
-            return await RecordNewAsync(request, requestId, cancellationToken);
+            var id = await unitOfWork.ExecuteSerializableAsync(ct => RecordNewAsync(request, requestId, ct), cancellationToken);
+            return await ReadAsync(id, cancellationToken);
         }
         catch (Exception ex) when (requestId is not null && ex is DomainRuleException or ValidationFailedException)
         {
@@ -60,7 +62,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
             ? original
             : throw new DomainRuleException("That request id was already used for a different entry. Reload the page and try again.");
 
-    private async Task<AttendanceEntryDto> RecordNewAsync(RecordAttendanceRequest request, string? requestId, CancellationToken cancellationToken)
+    private async Task<Guid> RecordNewAsync(RecordAttendanceRequest request, string? requestId, CancellationToken cancellationToken)
     {
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var today = organization.TodayLocal(clock.UtcNow);
@@ -71,12 +73,13 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
             request.RegularHours, request.OvertimeHours, request.Remarks, organization.HoursPerDay, currentUser.UserId, requestId, today, clock.UtcNow,
             request.NightHours);
         var day = await LoadDayAsync(project.Id, request.WorkDate, [worker.Id], excludeEntryId: null, cancellationToken);
-        if (CheckDay(worker, project, entry, day, excludeEntryId: null) is { } problem) throw new ValidationFailedException(problem.Field, problem.Message);
+        if (CheckDay(worker, project, entry, day, excludeEntryId: null, organization.HoursPerDay) is { } problem) throw new ValidationFailedException(problem.Field, problem.Message);
 
         attendance.Add(entry);
         audit.Record("Attendance.Recorded", nameof(AttendanceEntry), entry.Id, RecordedSummary(worker, project, entry));
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await ReadAsync(entry.Id, cancellationToken);
+        await punches.SetSettledAsync(project.Id, entry.WorkDate, [worker.Id], settled: true, cancellationToken);
+        return entry.Id;
     }
 
     /// <summary>A crew's day on one project, recorded all together or not at all.</summary>
@@ -100,6 +103,23 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
             if (recorded.Count > 0) return await reader.GetManyAsync(recorded, cancellationToken);
         }
 
+        IReadOnlyList<Guid> entryIds;
+        try
+        {
+            entryIds = await unitOfWork.ExecuteSerializableAsync(ct => RecordNewBatchAsync(request, lines, requestId, ct), cancellationToken);
+        }
+        catch (Exception ex) when (requestId is not null && ex is DomainRuleException or ValidationFailedException)
+        {
+            var recorded = await attendance.ListIdsByBatchAsync(requestId, cancellationToken);
+            if (recorded.Count == 0) throw;
+            entryIds = recorded;
+        }
+        return await reader.GetManyAsync(entryIds, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<Guid>> RecordNewBatchAsync(RecordAttendanceBatchRequest request, IReadOnlyList<AttendanceBatchLine> lines,
+        string? requestId, CancellationToken cancellationToken)
+    {
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var today = organization.TodayLocal(clock.UtcNow);
         var project = await LoadProjectAsync(request.ProjectId, cancellationToken);
@@ -112,6 +132,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         var day = await LoadDayAsync(project.Id, request.WorkDate, ids, excludeEntryId: null, cancellationToken);
 
         var now = clock.UtcNow;
+        var errors = new ValidationErrors();
         var entries = new List<(AttendanceEntry Entry, Worker Worker)>(lines.Count);
         for (var index = 0; index < lines.Count; index++)
         {
@@ -122,7 +143,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
                 var entry = AttendanceEntry.Record(Guid.NewGuid(), currentUser.TenantId, worker, project, request.SubProjectId, request.WorkDate,
                     line.RegularHours, line.OvertimeHours, line.Remarks, organization.HoursPerDay, currentUser.UserId,
                     requestId is null ? null : $"{requestId}#{worker.Id:N}", today, now, line.NightHours);
-                if (CheckDay(worker, project, entry, day, excludeEntryId: null) is { } problem) errors.Add($"entries[{index}].{problem.Field}", problem.Message);
+                if (CheckDay(worker, project, entry, day, excludeEntryId: null, organization.HoursPerDay) is { } problem) errors.Add($"entries[{index}].{problem.Field}", problem.Message);
                 else entries.Add((entry, worker));
             }
             catch (ValidationFailedException ex)
@@ -140,16 +161,18 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await reader.GetManyAsync(entries.Select(item => item.Entry.Id).ToArray(), cancellationToken);
+        await punches.SetSettledAsync(project.Id, request.WorkDate, entries.Select(item => item.Worker.Id).ToArray(), settled: true, cancellationToken);
+        return entries.Select(item => item.Entry.Id).ToArray();
     }
 
     /// <summary>
     /// Records confirmed time-clock days on one project and date through the same rules as a typed entry (an active worker on the day, the project
     /// open, one entry per worker, project and day, 24 hours across projects, a holiday already paid as not worked). A worker who already has
     /// attendance on the project that day, on any sub-project, is never overwritten. Each worker is decided on their own: those that pass are saved
-    /// together, the rest come back with the reason. Each entry carries the first in, the last out and the break taken, for explanation.
+    /// together, the rest come back with the reason. The caller's transaction covers the reads that produced these lines and their save.
     /// </summary>
-    public async Task<TimeClockAttendanceOutcome> RecordFromTimeClockAsync(Guid projectId, DateOnly workDate, IReadOnlyList<TimeClockAttendanceLine> lines,
+    internal async Task<TimeClockAttendanceOutcome> RecordClockDaysInTransactionAsync(Guid projectId, DateOnly workDate,
+        IReadOnlyList<TimeClockAttendanceLine> lines,
         CancellationToken cancellationToken)
     {
         var refused = new Dictionary<Guid, string>();
@@ -184,7 +207,7 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
                 // always records against the whole project), and that index steps aside for a voided entry, so a voided day can be confirmed again.
                 var entry = AttendanceEntry.Record(Guid.NewGuid(), currentUser.TenantId, worker, project, null, workDate, line.RegularHours, line.OvertimeHours,
                     null, organization.HoursPerDay, currentUser.UserId, null, today, now, line.NightHours, line.Evidence);
-                if (CheckDay(worker, project, entry, day, excludeEntryId: null) is { } problem)
+                if (CheckDay(worker, project, entry, day, excludeEntryId: null, organization.HoursPerDay) is { } problem)
                 {
                     refused[worker.Id] = problem.Message;
                     continue;
@@ -210,12 +233,19 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
             {
                 throw new DomainRuleException("Someone confirmed some of these workers at the same moment. Reload the day to see what is recorded.");
             }
+            await punches.SetSettledAsync(project.Id, workDate, recorded, settled: true, cancellationToken);
         }
 
         return new TimeClockAttendanceOutcome(recorded, refused);
     }
 
     public async Task<AttendanceEntryDto> ReviseAsync(Guid id, ReviseAttendanceRequest request, CancellationToken cancellationToken)
+    {
+        await unitOfWork.ExecuteSerializableAsync(ct => ReviseEntryAsync(id, request, ct), cancellationToken);
+        return await ReadAsync(id, cancellationToken);
+    }
+
+    private async Task<Guid> ReviseEntryAsync(Guid id, ReviseAttendanceRequest request, CancellationToken cancellationToken)
     {
         var entry = await LoadAsync(id, cancellationToken);
         ConcurrencyGuard.Ensure(entry.Version, request.Version);
@@ -226,15 +256,21 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         entry.Revise(worker, project, request.SubProjectId, request.RegularHours, request.OvertimeHours, request.Remarks, organization.HoursPerDay,
             organization.TodayLocal(clock.UtcNow), clock.UtcNow, request.NightHours);
         var day = await LoadDayAsync(project.Id, entry.WorkDate, [worker.Id], entry.Id, cancellationToken);
-        if (CheckDay(worker, project, entry, day, excludeEntryId: entry.Id) is { } problem) throw new ValidationFailedException(problem.Field, problem.Message);
+        if (CheckDay(worker, project, entry, day, excludeEntryId: entry.Id, organization.HoursPerDay) is { } problem) throw new ValidationFailedException(problem.Field, problem.Message);
 
         audit.Record("Attendance.Revised", nameof(AttendanceEntry), entry.Id, $"Changed attendance for {worker.FullName} on {project.Name} for {Format(entry.WorkDate)}: " +
             $"{Hours(entry.RegularHours)} h regular, {Hours(entry.OvertimeHours)} h overtime.");
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await ReadAsync(entry.Id, cancellationToken);
+        return entry.Id;
     }
 
     public async Task<AttendanceEntryDto> VoidAsync(Guid id, VoidAttendanceRequest request, CancellationToken cancellationToken)
+    {
+        await unitOfWork.ExecuteSerializableAsync(ct => VoidEntryAsync(id, request, ct), cancellationToken);
+        return await ReadAsync(id, cancellationToken);
+    }
+
+    private async Task<Guid> VoidEntryAsync(Guid id, VoidAttendanceRequest request, CancellationToken cancellationToken)
     {
         var entry = await LoadAsync(id, cancellationToken);
         ConcurrencyGuard.Ensure(entry.Version, request.Version);
@@ -245,20 +281,22 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         audit.Record("Attendance.Voided", nameof(AttendanceEntry), entry.Id,
             $"Removed an attendance entry for {Format(entry.WorkDate)}: {entry.VoidReason}");
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return await ReadAsync(entry.Id, cancellationToken);
+        await punches.SetSettledAsync(entry.ProjectId, entry.WorkDate, [entry.WorkerId], settled: false, cancellationToken);
+        return entry.Id;
     }
 
-    private sealed record DayFacts(IReadOnlyList<ExistingAttendance> Existing, IReadOnlyDictionary<Guid, decimal> OtherHours,
+    private sealed record DayFacts(IReadOnlyList<ExistingAttendance> Existing, IReadOnlyDictionary<Guid, DayHours> OtherHours,
         IReadOnlySet<Guid> PaidAsUnworkedHoliday);
 
     private async Task<DayFacts> LoadDayAsync(Guid projectId, DateOnly workDate, IReadOnlyCollection<Guid> workerIds, Guid? excludeEntryId,
         CancellationToken cancellationToken) =>
         new(await attendance.ListActiveAsync(projectId, workDate, workerIds, cancellationToken),
-            await attendance.TotalHoursAsync(workDate, workerIds, excludeEntryId, cancellationToken),
+            await attendance.DayHoursAsync(workDate, workerIds, excludeEntryId, cancellationToken),
             excludeEntryId is null ? await attendance.WorkersPaidForUnworkedHolidayAsync(workDate, workerIds, cancellationToken) : new HashSet<Guid>());
 
     /// <summary>The rules the domain can't see because they depend on other records. Returns the first problem as a field and a message.</summary>
-    private static (string Field, string Message)? CheckDay(Worker worker, Project project, AttendanceEntry entry, DayFacts day, Guid? excludeEntryId)
+    private static (string Field, string Message)? CheckDay(Worker worker, Project project, AttendanceEntry entry, DayFacts day, Guid? excludeEntryId,
+        decimal hoursPerDay)
     {
         if (day.Existing.Any(item => item.WorkerId == worker.Id && item.SubProjectId == entry.SubProjectId && item.EntryId != excludeEntryId))
             return ("workerId", $"{worker.FullName} already has attendance on {project.Name} for {Format(entry.WorkDate)}. Open that entry to change the hours.");
@@ -267,11 +305,21 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
         if (day.PaidAsUnworkedHoliday.Contains(worker.Id))
             return ("workDate", $"{worker.FullName} was paid for {Format(entry.WorkDate)} as a regular holiday not worked. If the day is no longer a holiday, recalculate that payroll; otherwise void it. Then record the work.");
 
-        var others = day.OtherHours.GetValueOrDefault(worker.Id);
-        var total = others + entry.RegularHours + entry.OvertimeHours;
+        var others = day.OtherHours.GetValueOrDefault(worker.Id) ?? new DayHours(0m, 0m);
+        var total = others.Total + entry.RegularHours + entry.OvertimeHours;
         if (total > AttendanceEntry.MaximumHoursPerDay)
             return ("overtimeHours", $"{worker.FullName} would have {Hours(total)} hours on {Format(entry.WorkDate)} across all projects, but a day has " +
-                $"{Hours(AttendanceEntry.MaximumHoursPerDay)}. {Hours(others)} hours are already recorded on other entries that day.");
+                $"{Hours(AttendanceEntry.MaximumHoursPerDay)}. {Hours(others.Total)} hours are already recorded on other entries that day.");
+
+        // The paid regular hours of a day are shared by all of a worker's entries: the domain caps one entry, this caps the day, so a worker
+        // split across projects is not paid more than a day of regular pay. The rest of the hours belong in overtime.
+        if (others.Regular + entry.RegularHours > hoursPerDay)
+        {
+            var remaining = hoursPerDay - others.Regular;
+            return ("regularHours", remaining <= 0m
+                ? $"{worker.FullName} already has {Hours(others.Regular)} regular hours on {Format(entry.WorkDate)} on other entries, the most for one day. Enter these hours as overtime."
+                : $"{worker.FullName} already has {Hours(others.Regular)} regular hours on {Format(entry.WorkDate)} on other entries, so at most {Hours(remaining)} more can be regular. Enter the rest as overtime.");
+        }
         return null;
     }
 

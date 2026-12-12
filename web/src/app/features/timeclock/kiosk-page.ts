@@ -322,7 +322,7 @@ export const RESEND_MS = 30_000;
       gap: var(--space-2);
     }
 
-    @media (min-width: 768px) {
+    @media (min-width: 48rem) {
       .kiosk__typed {
         grid-template-columns: 1fr auto;
         align-items: end;

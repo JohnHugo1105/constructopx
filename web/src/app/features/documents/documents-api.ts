@@ -1,6 +1,6 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpEventType, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, filter, map, tap } from 'rxjs';
 import {
   DocumentCategory,
   DocumentDetailsInput,
@@ -49,6 +49,7 @@ export class DocumentsApi {
     projectId: string,
     input: NewDocumentFileInput,
     clientRequestId: string,
+    onProgress?: UploadProgress,
   ): Observable<ProjectDocument> {
     const form = fields({
       title: input.title,
@@ -59,11 +60,16 @@ export class DocumentsApi {
       clientRequestId,
     });
     form.append('file', input.file, input.file.name);
-    return this.http.post<ProjectDocument>(`/api/projects/${projectId}/documents`, form);
+    return this.upload(`/api/projects/${projectId}/documents`, form, onProgress);
   }
 
   /** A newer version, a file or a link; `version` is the document's version the person opened. */
-  addVersion(id: string, input: NewVersionInput, version: number): Observable<ProjectDocument> {
+  addVersion(
+    id: string,
+    input: NewVersionInput,
+    version: number,
+    onProgress?: UploadProgress,
+  ): Observable<ProjectDocument> {
     const url = `/api/documents/${id}/versions`;
     if (input.file) {
       const form = fields({
@@ -72,7 +78,7 @@ export class DocumentsApi {
         version: String(version),
       });
       form.append('file', input.file, input.file.name);
-      return this.http.post<ProjectDocument>(url, form);
+      return this.upload(url, form, onProgress);
     }
     return this.http.post<ProjectDocument>(url, {
       url: input.url,
@@ -90,11 +96,26 @@ export class DocumentsApi {
     return this.http.post<ProjectDocument>(`/api/documents/${id}/void`, { reason, version });
   }
 
+  /** A file upload that reports how much has been sent (0 to 100) while it goes, and then answers with the document. */
+  private upload(url: string, form: FormData, onProgress?: UploadProgress): Observable<ProjectDocument> {
+    return this.http.post<ProjectDocument>(url, form, { observe: 'events', reportProgress: true }).pipe(
+      tap((event: HttpEvent<ProjectDocument>) => {
+        if (event.type === HttpEventType.UploadProgress && event.total)
+          onProgress?.(Math.min(100, Math.floor((event.loaded / event.total) * 100)));
+      }),
+      filter((event): event is Extract<HttpEvent<ProjectDocument>, { type: HttpEventType.Response }> => event.type === HttpEventType.Response),
+      map((event) => event.body as ProjectDocument),
+    );
+  }
+
   /** Where a version's file downloads from: a plain link, so the browser streams it to disk with the session cookie. */
   fileUrl(id: string, versionNumber: number): string {
     return `/api/documents/${id}/versions/${versionNumber}/file`;
   }
 }
+
+/** Called with the percentage of a file sent so far. */
+export type UploadProgress = (percent: number) => void;
 
 /** The text fields of an upload, empty ones left out, in a fixed order before the file. */
 function fields(values: Record<string, string | null>): FormData {

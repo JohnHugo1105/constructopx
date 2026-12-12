@@ -71,7 +71,7 @@ describe('BondFormDialog', () => {
         'Valid until',
       ]),
     );
-    expect(document.body.textContent).toContain('Whose bond is it?');
+    expect(document.body.textContent).toContain('Posted or received?');
     expect(texts(document.body, 'select[formcontrolname="projectId"] option')).toEqual([
       'Choose a project',
       'Riverside Residences',
@@ -108,7 +108,7 @@ describe('BondFormDialog', () => {
     project.dispatchEvent(new Event('change'));
     const received = Array.from(
       document.body.querySelectorAll<HTMLLabelElement>('label.choice'),
-    ).find((label) => label.textContent?.includes('Received from a firm'))!;
+    ).find((label) => label.textContent?.includes('Received from a supplier'))!;
     received.querySelector('input')!.click();
     await settle(fixture);
     fillRequired();
@@ -161,7 +161,7 @@ describe('BondFormDialog', () => {
     const update = vi.fn(() => of(bond({ version: 1 })));
     const { fixture, saved } = await open({ bond: bond({ version: 3 }), api: { update } });
 
-    expect(document.body.textContent).not.toContain('Whose bond is it?');
+    expect(document.body.textContent).not.toContain('Posted or received?');
     expect(document.body.querySelector('select[formcontrolname="projectId"]')).toBeNull();
     expect(
       document.body.querySelector<HTMLInputElement>('input[formcontrolname="issuerName"]')!.value,

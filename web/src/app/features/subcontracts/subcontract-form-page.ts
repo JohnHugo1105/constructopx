@@ -1,3 +1,4 @@
+import { dirtyOf, protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -27,9 +28,9 @@ import { MoneyInput } from '../../shared/ui/inputs/money-input';
 import { PercentInput } from '../../shared/ui/inputs/percent-input';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
-import { ClientRequestId } from '../costing/client-request-id';
+import { ClientRequestId } from '../../shared/request-id';
 import { VatTreatment } from '../costing/costing.models';
-import { describeFormFailure } from '../workforce/form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { VAT_CHOICES } from './subcontract-presentation';
 import { SubcontractsApi } from './subcontracts-api';
 import { Subcontract, SubcontractTerms } from './subcontracts.models';
@@ -68,7 +69,7 @@ import { Subcontract, SubcontractTerms } from './subcontracts.models';
       <app-empty-state
         icon="contract"
         title="Add the subcontractor first"
-        message="No firm is set up as a subcontractor yet. Add the firm under Suppliers and tick Subcontractor, then come back here."
+        message="No supplier is set up as a subcontractor yet. Add the supplier under Suppliers and tick Subcontractor, then come back here."
       >
         <a appButton routerLink="/subcontracts">Back to subcontracts</a>
       </app-empty-state>
@@ -87,10 +88,10 @@ import { Subcontract, SubcontractTerms } from './subcontracts.models';
         <app-form-field
           label="Subcontractor"
           [control]="form.controls.subcontractorId"
-          requiredMessage="Choose the firm doing the work."
+          requiredMessage="Choose the supplier doing the work."
         >
           <select appControl formControlName="subcontractorId">
-            <option value="" disabled>Choose a firm</option>
+            <option value="" disabled>Choose a supplier</option>
             @for (firm of firms(); track firm.id) {
               <option [value]="firm.id">{{ firm.name }}</option>
             }
@@ -168,7 +169,7 @@ import { Subcontract, SubcontractTerms } from './subcontracts.models';
           [control]="form.controls.wbsCode"
         >
           <select appControl formControlName="wbsCode">
-            <option value="">Not placed in the work breakdown</option>
+            <option value="">Not assigned to a division</option>
             @for (division of workItems(); track division.number) {
               <optgroup [label]="division.mainScope">
                 @for (scope of division.scopes; track scope.code) {
@@ -275,6 +276,9 @@ export class SubcontractFormPage {
       (!!this.id() && !this.existingLoaded()),
   );
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extra = signal<readonly string[]>([]);
 
@@ -327,6 +331,7 @@ export class SubcontractFormPage {
       this.toast.success(
         current ? 'Draft subcontract saved.' : `Subcontract ${saved.number} drafted.`,
       );
+      this.form.markAsPristine();
       await this.router.navigate(['/subcontracts', saved.id]);
     } catch (failure) {
       const outcome = describeFormFailure(this.form, asApiError(failure));

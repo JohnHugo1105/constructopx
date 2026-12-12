@@ -23,12 +23,14 @@ internal sealed class SupplierConfiguration : IEntityTypeConfiguration<Supplier>
         builder.Property(item => item.Email).HasMaxLength(254);
         builder.Property(item => item.Address).HasMaxLength(250);
         builder.Property(item => item.Notes).HasMaxLength(500);
+        builder.Property(item => item.ClientRequestId).HasMaxLength(80);
         builder.Ignore(item => item.IsSupplier);
         builder.Ignore(item => item.IsSubcontractor);
 
         // A firm is entered once per company; the service checks first to give a friendly message and this index is the backstop.
         builder.HasIndex(item => new { item.TenantId, item.NormalizedName }).IsUnique();
         builder.HasIndex(item => new { item.TenantId, item.IsArchived, item.Kind });
+        builder.HasIndex(item => new { item.TenantId, item.ClientRequestId }).IsUnique().HasFilter("[ClientRequestId] IS NOT NULL");
     }
 }
 
@@ -39,6 +41,10 @@ internal sealed class SupplierRepository(ConstructOpxDbContext db) : ISupplierRe
 
     public Task<bool> NameExistsAsync(string normalizedName, Guid? excludeSupplierId, CancellationToken cancellationToken) =>
         db.Set<Supplier>().AnyAsync(supplier => supplier.NormalizedName == normalizedName && supplier.Id != excludeSupplierId, cancellationToken);
+
+    public async Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken) =>
+        await db.Set<Supplier>().AsNoTracking().Where(supplier => supplier.ClientRequestId == clientRequestId).Select(supplier => (Guid?)supplier.Id)
+            .SingleOrDefaultAsync(cancellationToken);
 
     public void Add(Supplier supplier) => db.Set<Supplier>().Add(supplier);
 }

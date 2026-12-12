@@ -22,8 +22,8 @@ import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { CollaborationApi } from './collaboration-api';
 import { WorkTask } from './collaboration.models';
 import { PersonPicker } from './person-picker';
@@ -37,7 +37,7 @@ import { PersonPicker } from './person-picker';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert, PersonPicker],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Add task" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Add task" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (error(); as problem) {
           <app-api-error-alert [error]="problem" [extra]="extra()" />

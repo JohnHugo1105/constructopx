@@ -53,6 +53,10 @@ export class SubcontractsApi {
     return this.http.post<Subcontract>(`${this.base}/${id}/complete`, { version });
   }
 
+  reopen(id: string, reason: string, version: number): Observable<Subcontract> {
+    return this.http.post<Subcontract>(`${this.base}/${id}/reopen`, { reason, version });
+  }
+
   cancel(id: string, reason: string, version: number): Observable<Subcontract> {
     return this.http.post<Subcontract>(`${this.base}/${id}/cancel`, { reason, version });
   }

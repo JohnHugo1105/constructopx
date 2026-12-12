@@ -52,7 +52,7 @@ public static class CollaborationAccess
     }
 }
 
-/// <summary>How a task's due date reads in a list or the "Needs your action" queue, judged on the company's calendar day.</summary>
+/// <summary>How a task's due date reads in a list or the "Needs action" queue, judged on the company's calendar day.</summary>
 public static class TaskWords
 {
     /// <summary>"3 days overdue, due 30 Oct 2026", "Due today", "Due tomorrow", "Due 5 Nov 2026" or "No due date".</summary>

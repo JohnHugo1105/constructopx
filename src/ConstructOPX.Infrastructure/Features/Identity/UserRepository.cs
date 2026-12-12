@@ -16,6 +16,10 @@ internal sealed class UserRepository(ConstructOpxDbContext db) : IUserRepository
     public async Task<IReadOnlyList<User>> ListAsync(CancellationToken cancellationToken) =>
         await db.Set<User>().OrderBy(user => user.DisplayName).ToListAsync(cancellationToken);
 
+    public async Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken) =>
+        await db.Set<User>().AsNoTracking().Where(user => user.ClientRequestId == clientRequestId).Select(user => (Guid?)user.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<bool> UsernameExistsAsync(string normalizedUsername, CancellationToken cancellationToken) =>
         db.Set<User>().IgnoreQueryFilters().AnyAsync(user => user.Username == normalizedUsername, cancellationToken);
 

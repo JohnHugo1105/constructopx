@@ -17,7 +17,7 @@ import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
-import { describeFormFailure } from '../workforce/form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { CollaborationApi } from './collaboration-api';
 import { DiscussionComment } from './collaboration.models';
 
@@ -30,7 +30,7 @@ import { DiscussionComment } from './collaboration.models';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Remove this comment?" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Remove this comment?" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           The comment will no longer be shown. The discussion says who removed it, and the reason

@@ -37,12 +37,16 @@ public sealed class Supplier : AggregateRoot
     public bool IsSubcontractor => Kind.HasFlag(SupplierKind.Subcontractor);
     public bool IsSupplier => Kind.HasFlag(SupplierKind.Supplier);
 
+    /// <summary>The id the form sent when it created this firm, so a retried create returns this firm instead of making a second.</summary>
+    public string? ClientRequestId { get; private set; }
+
     public static Supplier Create(Guid id, Guid tenantId, string? name, SupplierKind kind, string? tin, string? contactPerson, string? phone,
-        string? email, string? address, string? notes, DateTimeOffset now)
+        string? email, string? address, string? notes, DateTimeOffset now, string? clientRequestId = null)
     {
         var supplier = new Supplier();
         supplier.Initialize(id, tenantId, now);
         supplier.Apply(name, kind, tin, contactPerson, phone, email, address, notes);
+        supplier.ClientRequestId = Guard.OptionalText(clientRequestId, "clientRequestId", "the request id", 80);
         return supplier;
     }
 

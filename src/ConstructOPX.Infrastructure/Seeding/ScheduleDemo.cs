@@ -9,7 +9,7 @@ namespace ConstructOPX.Infrastructure.Seeding;
 /// <summary>
 /// A demo schedule for Riverside Residences (fictional): five activities linked to its budget lines (found by work-breakdown code), with a
 /// baseline set and then two activities moved later, so the timeline shows slip, the S-curve shows a baseline, and the masonry walls are past
-/// their planned finish while still open (one "Needs your action" row). Call it after the seeder's budget lines and progress have been saved;
+/// their planned finish while still open (one "Needs action" row). Call it after the seeder's budget lines and progress have been saved;
 /// it skips itself when the project already has a schedule, and links only the lines it finds. Saves what it adds.
 /// </summary>
 public static class ScheduleDemo

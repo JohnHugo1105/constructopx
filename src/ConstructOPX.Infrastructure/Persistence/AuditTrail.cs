@@ -9,7 +9,8 @@ public sealed class AuditTrail(ConstructOpxDbContext db, ICurrentUser currentUse
         db.Set<AuditEntry>().Add(AuditEntry.Record(currentUser.TenantId, currentUser.UserId, currentUser.UserName, action, entityType, entityId,
             summary, currentUser.CorrelationId, clock.UtcNow));
 
-    public void RecordAs(Guid tenantId, Guid? userId, string userName, string action, string entityType, Guid entityId, string summary) =>
+    public void RecordAs(Guid tenantId, Guid? userId, string userName, string action, string entityType, Guid entityId, string summary,
+        string? sourceAddress = null) =>
         db.Set<AuditEntry>().Add(AuditEntry.Record(tenantId, userId, userName, action, entityType, entityId, summary, currentUser.CorrelationId,
-            clock.UtcNow));
+            clock.UtcNow, sourceAddress));
 }

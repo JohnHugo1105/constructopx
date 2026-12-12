@@ -1,3 +1,5 @@
+import { FormDraft } from '../../core/drafts/form-draft';
+import { DraftBanner } from '../../shared/ui/draft-banner/draft-banner';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -30,8 +32,8 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { DiaryFilledInPanels } from './diary-filled-in';
 import { SiteDiaryApi } from './site-diary-api';
 import { WEATHER_CHOICES, reportDayLabel } from './site-diary-presentation';
@@ -57,6 +59,7 @@ function workerCount(control: AbstractControl): ValidationErrors | null {
 @Component({
   selector: 'app-diary-form-dialog',
   imports: [
+    DraftBanner,
     ReactiveFormsModule,
     Dialog,
     Button,
@@ -68,7 +71,7 @@ function workerCount(control: AbstractControl): ValidationErrors | null {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog
+    <app-dialog [hasChanges]="form.dirty"
       [title]="entry() ? 'Correct the report' : 'Write a site report'"
       variant="sheet"
       [locked]="saving()"
@@ -83,6 +86,9 @@ function workerCount(control: AbstractControl): ValidationErrors | null {
             reloadLabel="Reload reports"
             (reload)="reloaded.emit()"
           />
+        }
+        @if (draft.offer(); as offered) {
+          <app-draft-banner [savedAt]="offered.savedAt" (restore)="restoreDraft()" (discard)="draft.discard()" />
         }
         <form id="diary-form" class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
           @if (entry(); as current) {
@@ -319,6 +325,13 @@ export class DiaryFormDialog implements OnInit {
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extra = signal<readonly string[]>([]);
 
+  /** What was typed and not saved, kept in this browser: one draft for a new report, one per report being corrected. */
+  protected readonly draft = new FormDraft(
+    this.form,
+    'site-diary',
+    () => `${this.projectId()}.${this.entry()?.reportDate ?? 'new'}`,
+  );
+
   ngOnInit(): void {
     const current = this.entry();
     if (current) {
@@ -343,6 +356,20 @@ export class DiaryFormDialog implements OnInit {
     } else {
       this.form.controls.reportDate.setValue(this.initialDate() ?? this.today());
     }
+    this.draft.look();
+  }
+
+  protected restoreDraft(): void {
+    this.draft.restore();
+    this.moreOpen.set(
+      this.moreOpen() ||
+        !!(
+          this.form.controls.issuesAndDelays.value ||
+          this.form.controls.visitorsAndInspections.value ||
+          this.form.controls.safetyNotes.value ||
+          this.form.controls.weatherNote.value
+        ),
+    );
   }
 
   protected chooseWeather(value: DiaryWeather): void {
@@ -381,6 +408,7 @@ export class DiaryFormDialog implements OnInit {
             this.api.create(this.projectId(), value.reportDate, details, this.requestId.current),
           );
       this.requestId.renew();
+      this.draft.clear();
       this.saved.emit(saved);
     } catch (failure) {
       const outcome = describeFormFailure(this.form, asApiError(failure));

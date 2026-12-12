@@ -3,9 +3,9 @@ using ConstructOPX.Domain.Features.Identity;
 
 namespace ConstructOPX.Application.Features.NeedsAction;
 
-// "Needs your action": a per-person queue of the work waiting on the signed-in person, read from statuses that already exist. Nothing is
+// "Needs action": a per-person queue of the work waiting on the signed-in person, read from statuses that already exist. Nothing is
 // stored, sent or scheduled. Which groups a person receives is decided on the server from their own permissions: see docs/business-rules.md,
-// "Needs your action", and docs/api/needs-action.md.
+// "Needs action", and docs/api/needs-action.md.
 
 // ---- Groups -----------------------------------------------------------------------------------------------------------------
 

@@ -18,6 +18,7 @@ import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { Icon } from '../../shared/ui/icon/icon';
+import { Menu } from '../../shared/ui/menu/menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
@@ -27,7 +28,13 @@ import { ApproveRunDialog } from './approve-run-dialog';
 import { DeductionsDialog } from './deductions-dialog';
 import { payrollExportUrl } from './payroll-api';
 import { PAYROLL_STATUS, runActions } from './payroll-rules';
-import { archivedPostingsNote, holidayNote, payBreakdown, runTitle } from './premium-rules';
+import {
+  archivedPostingsNote,
+  holidayNote,
+  payBreakdown,
+  runTitle,
+  thirteenthMonthDifferenceNote,
+} from './premium-rules';
 import { PayrollRunState } from './payroll-run-state';
 import { LineView, PayrollLineDetail } from './payroll-line-detail';
 import { PayrollDeduction, PayrollLine, PayrollRun } from './payroll.models';
@@ -54,6 +61,7 @@ import { firstValueFrom } from 'rxjs';
     ApiErrorAlert,
     Button,
     Icon,
+    Menu,
     Skeleton,
     StatusChip,
     ApproveRunDialog,
@@ -100,6 +108,11 @@ export class PayrollRunPage {
   /** One quiet line when the company has no holiday entered for the payroll's year (the API decides). */
   protected readonly holidayNote = computed(() =>
     this.state.status() === 'ready' ? holidayNote(this.state.run()) : null,
+  );
+
+  /** On an approved payroll: workers whose 13th-month pay was paid before it and who are owed the difference. */
+  protected readonly differenceNote = computed(() =>
+    this.state.status() === 'ready' ? thirteenthMonthDifferenceNote(this.state.run()) : null,
   );
 
   /** One quiet line when the server left workers posted to archived projects out of holiday pay. */
@@ -231,12 +244,27 @@ export class PayrollRunPage {
 
   private async loadStatutory(run: PayrollRun): Promise<void> {
     try {
-      if (run.status === 'Draft' && this.statutoryStatus() === null)
-        this.statutoryStatus.set(await firstValueFrom(this.statutoryApi.status(run.periodEnd)));
-      this.statutory.set(await firstValueFrom(this.statutoryApi.runStatutory(run.id)));
+      // The two answers do not depend on each other, so they are asked for together: one wait after the run arrives, not two.
+      const needsStatus = run.status === 'Draft' && this.statutoryStatus() === null;
+      const [status, figures] = await Promise.all([
+        needsStatus ? firstValueFrom(this.statutoryApi.status(run.periodEnd)) : null,
+        firstValueFrom(this.statutoryApi.runStatutory(run.id)),
+      ]);
+      if (status) this.statutoryStatus.set(status);
+      this.statutory.set(figures);
     } catch {
       // The contributions summary is extra: the run and its deductions are already on screen, so a failure here stays quiet.
       this.statutory.set(null);
+    }
+  }
+
+  /** The person who prepared the payroll cannot approve it: give them the address to send to someone who can. */
+  protected async copyLinkForAccountant(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      this.toast.success('Link copied. Send it to an accountant to approve this payroll.');
+    } catch {
+      this.toast.info('Copy the address from your browser and send it to an accountant.');
     }
   }
 

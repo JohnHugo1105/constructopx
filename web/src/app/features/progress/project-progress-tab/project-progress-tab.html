@@ -120,13 +120,23 @@
                   <span class="division__figure">{{ whole(item.division.percentBps) }}</span>
                   <span class="division__sub text-muted text-small">
                     {{ money(item.division.earnedMinor) }} worth of {{ money(item.division.budgetMinor) }}
-                    · {{ item.division.lines.length }}
-                    {{ item.division.lines.length === 1 ? 'line' : 'lines' }}
+                    · {{ item.division.lineCount }}
+                    {{ item.division.lineCount === 1 ? 'line' : 'lines' }}
                   </span>
                 </button>
               </h3>
 
               @if (item.open) {
+                @if (item.failure; as problem) {
+                  <app-api-error-alert
+                    [error]="problem"
+                    [allowRetry]="true"
+                    reloadLabel="Try again"
+                    (reload)="retry(item.division)"
+                  />
+                } @else if (item.loading && item.shown.length === 0) {
+                  <app-skeleton variant="card" [lines]="2" label="Loading lines" />
+                }
                 <ul class="lines" [id]="'lines-' + item.key">
                   @for (line of item.shown; track line.budgetLineId) {
                     <li class="line" [class.line--edited]="edited(line)">
@@ -216,7 +226,7 @@
                   }
                 </ul>
                 @if (item.hidden > 0) {
-                  <button appButton type="button" class="division__more" (click)="showMore(item.key, item.shown.length)">
+                  <button appButton type="button" class="division__more" [busy]="item.loading" (click)="showMore(item.division)">
                     Show more lines ({{ item.hidden }} left)
                   </button>
                 }

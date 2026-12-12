@@ -86,6 +86,8 @@ export interface PayrollLine {
   readonly holidayPayMinor?: number;
   readonly thirteenthMonthPayMinor?: number;
   readonly thirteenthMonthBasisMinor?: number;
+  /** On a 13th-month line: what the worker was already paid as 13th-month pay for the year; this line pays only the difference. */
+  readonly thirteenthMonthEarlierMinor?: number;
   readonly holidayDates?: readonly string[] | null;
 }
 
@@ -120,6 +122,11 @@ export interface PayrollRun {
   readonly holidaysMissingForYear?: number | null;
   /** On a draft: workers posted to an archived project on a holiday in the period, left out of holiday pay (the server counts them). */
   readonly workersOnArchivedProjectsLeftOut?: number;
+  /**
+   * On an approved regular payroll: how many of its workers were paid their 13th-month pay for the year before this payroll was
+   * approved, so this payroll added pay the 13th-month pay did not count (the server counts them). 0 or absent: nothing is owed.
+   */
+  readonly thirteenthMonthDifferenceWorkers?: number;
 }
 
 /**

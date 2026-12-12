@@ -25,7 +25,7 @@ describe('NEEDS_ACTION_PERMISSIONS', () => {
     'timeclock.review',
   ];
 
-  it('is the permissions that put work on the Needs your action page, in the server’s order', () => {
+  it('is the permissions that put work on the Needs action page, in the server’s order', () => {
     expect([...NEEDS_ACTION_PERMISSIONS]).toEqual(PINNED);
   });
 });

@@ -95,6 +95,12 @@ public sealed class Subcontract : AggregateRoot
     public Guid? CancelledByUserId { get; private set; }
     public DateTimeOffset? CancelledAtUtc { get; private set; }
     public string? CancelReason { get; private set; }
+
+    /// <summary>Why the subcontract was last reopened after completion. Kept on the record; the activity log never holds typed reasons.</summary>
+    public string? ReopenReason { get; private set; }
+
+    public Guid? ReopenedByUserId { get; private set; }
+    public DateTimeOffset? ReopenedAtUtc { get; private set; }
     public string? ClientRequestId { get; private set; }
 
     public IReadOnlyList<SubcontractClaim> Claims => _claims;
@@ -189,6 +195,25 @@ public sealed class Subcontract : AggregateRoot
         Status = SubcontractStatus.Completed;
         CompletedByUserId = userId;
         CompletedAtUtc = now;
+        Touch(now);
+    }
+
+    /// <summary>
+    /// Takes a completed subcontract back to active, so a claim voided after completion can be certified again. Only while no retention has
+    /// been released: released retention was paid against the completed state.
+    /// </summary>
+    public void Reopen(string? reason, Guid userId, DateTimeOffset now)
+    {
+        if (Status != SubcontractStatus.Completed) throw new DomainRuleException("Only a completed subcontract can be reopened.");
+        if (RetentionReleasedMinor > 0)
+            throw new DomainRuleException("Retention has already been released on this subcontract, so it can't be reopened. Void the retention release first.");
+        var cleanReason = Guard.RequiredText(reason, "reason", "the reason for reopening the subcontract", 300);
+        Status = SubcontractStatus.Active;
+        CompletedByUserId = null;
+        CompletedAtUtc = null;
+        ReopenReason = cleanReason;
+        ReopenedByUserId = userId;
+        ReopenedAtUtc = now;
         Touch(now);
     }
 

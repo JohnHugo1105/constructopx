@@ -63,21 +63,15 @@ export class UserListPage {
   protected readonly rows = computed(() => {
     const zone = this.session.timeZoneId();
     const me = this.session.session()?.userId;
-    const now = Date.now();
-    return (this.users.hasValue() ? this.users.value() : []).map((user) => {
-      const locked = user.lockedUntilUtc !== null && Date.parse(user.lockedUntilUtc) > now;
-      return {
-        user,
-        roles: user.roles.map(roleLabel),
-        status: !user.isActive
-          ? ({ label: 'Turned off', tone: 'neutral', icon: 'minus-circle' } as const)
-          : locked
-            ? ({ label: 'Locked for now', tone: 'warning', icon: 'lock' } as const)
-            : ({ label: 'Active', tone: 'success', icon: 'check-circle' } as const),
-        lastSignIn: user.lastSignInUtc ? formatDateTime(user.lastSignInUtc, zone) : 'Never',
-        isSelf: user.id === me,
-      };
-    });
+    return (this.users.hasValue() ? this.users.value() : []).map((user) => ({
+      user,
+      roles: user.roles.map(roleLabel),
+      status: !user.isActive
+        ? ({ label: 'Turned off', tone: 'neutral', icon: 'minus-circle' } as const)
+        : ({ label: 'Active', tone: 'success', icon: 'check-circle' } as const),
+      lastSignIn: user.lastSignInUtc ? formatDateTime(user.lastSignInUtc, zone) : 'Never',
+      isSelf: user.id === me,
+    }));
   });
 
   protected reload(): void {

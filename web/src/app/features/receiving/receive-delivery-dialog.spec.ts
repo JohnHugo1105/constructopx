@@ -5,7 +5,7 @@ import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { ApiError } from '../../core/api/api-error';
 import { SessionState } from '../../core/session/session-state';
-import { settle, text, texts, type } from '../../testing/dom';
+import { buttonNamed, settle, text, texts, type } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { ruleViolation, validationError } from '../workforce/workforce.fixtures';
 import { ReceiveDeliveryDialog } from './receive-delivery-dialog';
@@ -73,17 +73,20 @@ const enter = (input: HTMLInputElement, value: string) => {
 };
 
 describe('ReceiveDeliveryDialog', () => {
-  it('starts every item that still has something to come at what is left, and leaves out an item that has all arrived', async () => {
-    const { root } = await open({});
+  it('starts every item empty with what is still to come as the hint, fills them with Receive all, and leaves out an item that has all arrived', async () => {
+    const { root, fixture } = await open({});
 
     expect(texts(root, '.input-group__affix')).toEqual(['pc', 'kg']);
+    expect(quantities(root)).toEqual(['', '']);
+    buttonNamed(root, 'Receive all').click();
+    await settle(fixture);
     expect(quantities(root)).toEqual(['6', '3']);
     expect(texts(root, '.field__label').filter((label) => /^\d\./.test(label))).toEqual([
       '1. Rebar 16 mm',
       '2. Tie wire',
     ]);
-    expect(texts(root, '.field__hint')).toContain('Ordered 10, received 4, 6 left.');
-    expect(texts(root, '.field__hint')).toContain('Ordered 3.');
+    expect(texts(root, '.field__hint')).toContain('Ordered 10, received 4. 6 still to come.');
+    expect(texts(root, '.field__hint')).toContain('Ordered 3. All still to come.');
     expect(root.textContent).not.toContain('Cement');
     expect(text(root, 'button[type="submit"]')).toBe('Record delivery');
   });
@@ -140,21 +143,15 @@ describe('ReceiveDeliveryDialog', () => {
     expect(text(root, 'app-alert')).toContain('Enter how much arrived for at least one item.');
   });
 
-  it('asks for a date and refuses a missing quantity in plain words, without calling the server', async () => {
+  it('asks for a date and refuses a delivery where nothing was entered, in plain words, without calling the server', async () => {
     const recordDelivery = stub(() => of(partlyDelivered()));
     const { root, submit } = await open({ recordDelivery });
     type(root, 'input[type="date"]', '');
-    enter(root.querySelector<HTMLInputElement>('app-number-input input')!, '');
 
     await submit();
 
     expect(recordDelivery).not.toHaveBeenCalled();
-    expect(texts(root, '.field__error')).toEqual(
-      expect.arrayContaining([
-        'Choose the day the delivery arrived.',
-        'Enter a quantity, or 0 if none came.',
-      ]),
-    );
+    expect(texts(root, '.field__error')).toEqual(expect.arrayContaining(['Choose the day the delivery arrived.']));
   });
 
   it('shows the server’s refusal of an item and of the number in words, keeps what was typed, and retries under the same request id', async () => {
@@ -166,7 +163,9 @@ describe('ReceiveDeliveryDialog', () => {
         }),
       ),
     );
-    const { root, submit } = await open({ recordDelivery });
+    const { root, fixture, submit } = await open({ recordDelivery });
+    buttonNamed(root, 'Receive all').click();
+    await settle(fixture);
     type(root, 'input[formcontrolname="deliveryReceiptNumber"]', 'DR-0001');
     type(root, 'textarea[formcontrolname="note"]', 'Gate 2');
 
@@ -197,6 +196,8 @@ describe('ReceiveDeliveryDialog', () => {
     const { root, fixture, submit } = await open({ recordDelivery });
     const reloaded = vi.fn();
     fixture.componentInstance.reloaded.subscribe(reloaded);
+    buttonNamed(root, 'Receive all').click();
+    await settle(fixture);
 
     await submit();
     expect(text(root, 'app-api-error-alert')).toContain('This order is closed.');

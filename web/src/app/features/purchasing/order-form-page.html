@@ -30,11 +30,14 @@
 
     @if (noSuppliers()) {
       <app-alert tone="warning" title="There is no supplier to order from yet">
-        Add the firm first, then come back to raise the order.
+        Add the supplier first, then come back to raise the order.
         <a appButton routerLink="/purchasing/suppliers/new">Add a supplier</a>
       </app-alert>
     }
 
+    @if (draft.offer(); as offered) {
+      <app-draft-banner [savedAt]="offered.savedAt" (restore)="draft.restore()" (discard)="draft.discard()" />
+    }
     <form class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
       <div class="form__row">
         <app-form-field label="Supplier" [control]="form.controls.supplierId" requiredMessage="Choose the supplier this order is for.">

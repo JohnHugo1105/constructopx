@@ -333,7 +333,7 @@
 }
 
 @if (retiring()) {
-  <app-dialog title="Retire this table?" [locked]="saving()" (closed)="retiring.set(false)">
+  <app-dialog [hasChanges]="form.dirty" title="Retire this table?" [locked]="saving()" (closed)="retiring.set(false)">
     <div class="stack">
       <p>
         Payrolls prepared from now on stop using it. Payrolls already worked out keep their amounts;

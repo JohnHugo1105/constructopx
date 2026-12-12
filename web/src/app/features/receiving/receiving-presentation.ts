@@ -1,3 +1,4 @@
+import { formatQuantity } from '../../shared/presentation/quantity';
 import { formatDate } from '../../shared/presentation/business-time';
 import { ChipTone } from '../../shared/ui/status-chip/status-chip';
 import { IconName } from '../../shared/ui/icon/icon';
@@ -22,10 +23,8 @@ export function presentDelivery(state: string): Chip {
     : { label: state, tone: 'neutral', icon: 'info' };
 }
 
-/** A quantity as a person says it: no trailing zeros, at most four decimals ("2.5", "10"). */
-export function formatQuantity(quantity: number): string {
-  return quantity.toLocaleString('en-US', { maximumFractionDigits: 4 });
-}
+// One quantity format for the whole client (shared/presentation/quantity.ts); re-exported here so the receiving screens keep one import.
+export { formatQuantity };
 
 /** Where a project's order is going: "Riverside Residences" or "Riverside Residences, Tower A". */
 export function placeOf(order: { projectName: string; subProjectName: string | null }): string {

@@ -7,7 +7,7 @@ fallback when a machine is down.
 
 Read first: `AGENTS.md`, `docs/development/philippine-practice-spec.md` section 1 (ground rules, environment, report format),
 `docs/development/commercial-control-spec.md` sections 1, 3 and 4 (conventions), `docs/development/coordination-spec.md` sections 4 (the
-capability model) and 9 (how a feature adds a group to Needs your action), `docs/business-rules.md` section 6 (attendance, pay, day types,
+capability model) and 9 (how a feature adds a group to Needs action), `docs/business-rules.md` section 6 (attendance, pay, day types,
 night hours) and the access section. Study the attendance code (`ConstructOPX.Domain/Features/Payroll/AttendanceEntry.cs`, the attendance
 service and endpoints, the project Team tab and its attendance sheet in `web/src/app/features/workforce`) and the **bonds register** for the
 new-feature patterns.
@@ -93,7 +93,7 @@ be added), and a native app.
 * **Admin > Time clocks** (`settings.manage`): register a device (shows the key once with a copy button), rotate, revoke, last seen, and the capability line "Time clock: Available / Needs setup (no device has
   connected yet)"; add the capability to the capability registry from the coordination slice **only if it exists in your tree; otherwise show the status on this page and the lead will register it**.
 
-## 6. Needs your action
+## 6. Needs action
 
 A group `time-clock-to-review` for `timeclock.review` holders (Administrator, Project Manager, HR Officer), implemented as `TimeClockNeedsActionSource` (class name ends `NeedsActionSource`, in your
 Infrastructure folder, implementing `INeedsActionSource`): one row per project with work dates before today that have unconfirmed punches ("12 workers to review for 1 Nov"), exceptions first/urgent, no

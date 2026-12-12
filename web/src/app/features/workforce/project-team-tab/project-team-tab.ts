@@ -8,6 +8,8 @@ import {
   signal,
   Injector,
 } from '@angular/core';
+import { protectUnsavedWork } from '../../../core/navigation/unsaved-work';
+import { DraftBanner } from '../../../shared/ui/draft-banner/draft-banner';
 import { RouterLink } from '@angular/router';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
@@ -16,6 +18,7 @@ import { formatDate } from '../../../shared/presentation/business-time';
 import { Alert } from '../../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../../shared/ui/button/button';
+import { Control } from '../../../shared/ui/form-field/control';
 import { ConfirmDialog } from '../../../shared/ui/dialog/confirm-dialog';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
 import { Icon } from '../../../shared/ui/icon/icon';
@@ -43,6 +46,7 @@ import { AttendanceEntry } from '../workforce.models';
     Alert,
     ApiErrorAlert,
     Button,
+    Control,
     ConfirmDialog,
     EmptyState,
     HoursField,
@@ -52,6 +56,7 @@ import { AttendanceEntry } from '../workforce.models';
     StatusChip,
     VoidAttendanceDialog,
     TeamTimeClockNotice,
+    DraftBanner,
   ],
   providers: [AttendanceSheetState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,6 +65,9 @@ import { AttendanceEntry } from '../workforce.models';
 })
 export class ProjectTeamTab {
   protected readonly state = inject(AttendanceSheetState);
+  /** Hours typed and not saved, or a saved entry being changed: leaving the tab asks first. */
+  private readonly unsaved = computed(() => this.state.edited() || this.state.editing() !== null);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly context = inject(ProjectContext);
   protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
@@ -107,6 +115,8 @@ export class ProjectTeamTab {
   protected readonly anyLocked = computed(() => this.entries().some((item) => item.entry.isLocked));
 
   protected readonly crewLabel = computed(() => {
+    // A person who cannot record is told once that nothing is recorded; the names below are the crew, not a list of jobs.
+    if (!this.canRecord()) return 'No attendance recorded for this day yet';
     const count = this.state.rows().length;
     return count === 1 ? '1 worker not recorded yet' : `${count} workers not recorded yet`;
   });
@@ -183,7 +193,7 @@ export class ProjectTeamTab {
   protected removed(): void {
     this.removing.set(null);
     this.state.reload();
-    this.toast.success('Entry removed.');
+    this.toast.success('Entry voided.');
   }
 
   protected checked(event: Event): boolean {

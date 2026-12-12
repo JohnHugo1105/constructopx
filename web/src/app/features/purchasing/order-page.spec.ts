@@ -66,7 +66,14 @@ describe('OrderPage', () => {
   it('shows what the server says is allowed: an approved order can be closed, and one with invoices cannot be cancelled', async () => {
     const { root } = await open(approvedOrder({ canCancel: false, invoiceCount: 1, canReceive: false }));
 
-    expect(texts(root, '.summary__actions .btn')).toEqual(['Close order']);
+    expect(texts(root, '.summary__actions .btn')).toEqual(['Record invoice', 'Close order']);
+  });
+
+  it('offers Record invoice on an approved order, leading to the project’s costs with the order named', async () => {
+    const { root } = await open(approvedOrder({ canReceive: false }));
+
+    const link = buttonNamed(root, 'Record invoice');
+    expect(link.getAttribute('href')).toContain('/costs?recordInvoiceFor=');
   });
 
   it('shows the lines with what has been invoiced against each, and an overrun in plain words', async () => {
@@ -141,7 +148,7 @@ describe('OrderPage', () => {
 
       expect(text(root, '.summary__actions .btn--primary')).toBe('Record delivery');
       expect(texts(root, '.summary__actions .btn--primary')).toHaveLength(1);
-      expect(texts(root, '.summary__actions .btn')).toEqual(['Record delivery', 'Close order', 'Cancel order']);
+      expect(texts(root, '.summary__actions .btn')).toEqual(['Record delivery', 'Record invoice', 'Close order', 'Cancel order']);
     });
 
     it('offers no delivery to someone who may not receive, and none when the server says nothing is left or the project is archived', async () => {
@@ -150,7 +157,7 @@ describe('OrderPage', () => {
       TestBed.resetTestingModule();
 
       const complete = await open(approvedOrder({ canReceive: false }));
-      expect(texts(complete.root, '.summary__actions .btn')).toEqual(['Close order', 'Cancel order']);
+      expect(texts(complete.root, '.summary__actions .btn')).toEqual(['Record invoice', 'Close order', 'Cancel order']);
       TestBed.resetTestingModule();
 
       const archived = await open(approvedOrder({ canReceive: false, projectArchived: true, canClose: false, canCancel: false }));
@@ -227,6 +234,8 @@ describe('OrderPage', () => {
       buttonNamed(root, 'Record delivery').click();
       await settle(harness.fixture);
       expect(document.body.textContent).toContain('Record a delivery');
+      buttonNamed(document.body, 'Receive all').click();
+      await settle(harness.fixture);
       const submit = Array.from(document.querySelectorAll<HTMLButtonElement>('app-record-delivery-dialog button[type="submit"]'))[0]!;
       submit.click();
       await settle(harness.fixture);

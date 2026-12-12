@@ -2,13 +2,15 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Title } from '@angular/platform-browser';
+import { By, Title } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { buttonNamed, flushMicrotasks, settle, text, texts } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
+import { leaveGuard } from '../navigation/leave-guard';
+import { LeavePrompt, protectUnsavedWork } from '../navigation/unsaved-work';
 import { Permission } from '../session/permissions';
 import { SessionState } from '../session/session-state';
 import { Shell } from './shell';
@@ -18,7 +20,10 @@ import { Shell } from './shell';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: '<app-page-header title="Projects" /><p>Project list</p>',
 })
-class ProjectsPage {}
+class ProjectsPage {
+  readonly unsaved = signal(false);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
+}
 
 @Component({
   imports: [PageHeader],
@@ -44,7 +49,7 @@ async function open(options: Options = {}) {
           path: '',
           component: Shell,
           children: [
-            { path: 'projects', component: ProjectsPage },
+            { path: 'projects', component: ProjectsPage, canDeactivate: [leaveGuard] },
             { path: 'admin', component: UsersPage },
             { path: 'stock', component: Blank },
             { path: 'change-password', component: Blank },
@@ -91,16 +96,24 @@ describe('Shell on a wide screen', () => {
       'Needs action',
       'Tasks',
       'Projects',
-      'Workers',
-      'Payroll',
-      'Stock',
-      'Receiving',
       'Purchasing',
       'Subcontracts',
       'Billing',
+      'Bonds',
+      'Workers',
+      'Time clock',
+      'Payroll',
+      'Stock',
+      'Receiving',
       'Admin',
     ]);
     expect(text(root, '.rail__brand')).toBe('Acme Builders');
+  });
+
+  it('files the rail under Money, People and Site headings', async () => {
+    const { root } = await open();
+
+    expect(texts(mainNav(root)!, '.nav-heading')).toEqual(['Money', 'People', 'Site']);
   });
 
   it('marks the current section for assistive technology', async () => {
@@ -121,10 +134,10 @@ describe('Shell on a wide screen', () => {
     ).toHaveLength(0);
   });
 
-  it('shows Admin to someone who can only read the activity log', async () => {
+  it('shows an Activity log entry to someone who can only read it', async () => {
     const { root } = await open({ permissions: [Permission.projectsRead, Permission.auditRead] });
 
-    expect(texts(mainNav(root)!, 'a')).toEqual(['Projects', 'Admin']);
+    expect(texts(mainNav(root)!, 'a')).toEqual(['Projects', 'Activity log']);
   });
 
   it('puts the page title in the header and in the browser tab, and follows the person to the next page', async () => {
@@ -161,11 +174,12 @@ describe('Shell on a phone', () => {
     const { root } = await open({ desktop: false });
 
     expect(root.querySelector('.rail')).toBeNull();
+    // An administrator's main jobs lead; every other page is under More.
     expect(texts(mainNav(root)!, 'a, button')).toEqual([
       'Dashboard',
       'Needs action',
-      'Tasks',
       'Projects',
+      'Payroll',
       'More',
     ]);
     expect(mainNav(root)!.querySelectorAll('li')).toHaveLength(5);
@@ -175,19 +189,24 @@ describe('Shell on a phone', () => {
     const { harness, root, router } = await open({ desktop: false });
 
     buttonNamed(mainNav(root)!, 'More').click();
+    // The sheet's code is fetched on the first tap.
+    await new Promise((resolve) => setTimeout(resolve, 50));
     await settle(harness.fixture);
     const sheet = root.querySelector<HTMLDialogElement>('dialog')!;
     expect(sheet.hasAttribute('open')).toBe(true);
     expect(texts(sheet, '.more-list__link')).toEqual([
-      'Workers',
-      'Payroll',
-      'Stock',
-      'Receiving',
+      'Tasks',
       'Purchasing',
       'Subcontracts',
       'Billing',
+      'Bonds',
+      'Workers',
+      'Time clock',
+      'Stock',
+      'Receiving',
       'Admin',
     ]);
+    expect(texts(sheet, '.nav-heading')).toEqual(['Money', 'People', 'Site']);
 
     buttonNamed(sheet, 'Stock').click();
     await settle(harness.fixture);
@@ -351,7 +370,39 @@ describe('Shell user menu', () => {
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(SessionState).isSignedIn()).toBe(false);
-    expect(router.url).toBe('/sign-in');
+    expect(router.url).toBe('/sign-in?reason=signed-out');
+  });
+
+  it('allows Stay before sign-out and skips the leave guard only after confirmed sign-out', async () => {
+    const { harness, backend, root, router } = await open();
+    const prompt = TestBed.inject(LeavePrompt);
+    const protectedPage = harness.fixture.debugElement.query(By.directive(ProjectsPage)).componentInstance as ProjectsPage;
+    protectedPage.unsaved.set(true);
+    const clickSignOut = async () => {
+      const trigger = root.querySelector<HTMLButtonElement>('app-user-menu button')!;
+      if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+      await settle(harness.fixture);
+      buttonNamed(root, 'Sign out').click();
+      await settle(harness.fixture);
+    };
+
+    await clickSignOut();
+    expect(prompt.reason()).toBe('sign-out');
+    prompt.answer(false);
+    await settle(harness.fixture);
+    backend.expectNone('/api/identity/sign-out');
+    expect(TestBed.inject(SessionState).isSignedIn()).toBe(true);
+    expect(router.url).toBe('/projects');
+
+    await clickSignOut();
+    prompt.answer(true);
+    await settle(harness.fixture);
+    backend.expectOne('/api/identity/sign-out').flush(null, { status: 204, statusText: 'No Content' });
+    await flushMicrotasks(8);
+    await harness.fixture.whenStable();
+
+    expect(router.url).toBe('/sign-in?reason=signed-out');
+    expect(prompt.open()).toBe(false);
   });
 
   it('stays signed in and says so when sign-out could not reach the server', async () => {

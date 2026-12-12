@@ -143,3 +143,17 @@ function zoneOffsetMs(instant: number, timeZone: string): number {
   );
   return asUtc - Math.floor(instant / 1000) * 1000;
 }
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/**
+ * "2026-12-12" gives "Sat, 12 Dec 2026": a business date written out with its weekday, so a person who typed it sees it was read the
+ * way they meant. The weekday comes from the calendar date alone, never the browser's time zone. Malformed input gives "".
+ */
+export function formatDateWithWeekday(value: string | null | undefined): string {
+  const text = formatDate(value);
+  const match = value ? DATE_ONLY.exec(value) : null;
+  if (!text || !match) return '';
+  const weekday = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay();
+  return `${WEEKDAYS[weekday]}, ${text}`;
+}

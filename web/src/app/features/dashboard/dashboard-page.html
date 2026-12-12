@@ -42,7 +42,11 @@
             <h2 id="band-heading" class="card__title">All projects</h2>
             <p class="text-muted text-small">{{ basisLine() }}</p>
           </div>
-          <app-cost-position [figures]="data.totals" [commitments]="data.totals.commitments" />
+          <app-cost-position
+            [figures]="data.totals"
+            [commitments]="data.totals.commitments"
+            [status]="data.totals.healthSignal"
+          />
         </section>
       }
 
@@ -89,9 +93,6 @@
                 <th scope="col">Used</th>
                 <th scope="col" class="num">Budget</th>
                 <th scope="col" class="num">Spent</th>
-                @if (showMargin()) {
-                  <th scope="col" class="num">Margin so far</th>
-                }
               </tr>
             </thead>
             <tbody>
@@ -101,7 +102,7 @@
                     <a class="row-link" [routerLink]="item.link">{{ item.row.name }}</a>
                     <span class="cell-sub">{{ item.status }}</span>
                     <app-commitment-line [commitments]="item.row.commitments" />
-                    @if (item.forecastOver !== null) {
+                    @if (item.forecastOver !== null && !item.forecastHealth) {
                       <app-forecast-chip
                         [projectId]="item.row.id"
                         [overMinor]="item.forecastOver"
@@ -110,11 +111,15 @@
                   </th>
                   <td>
                     <div class="flags">
-                      <app-status-chip
-                        [label]="item.health.label"
-                        [tone]="item.health.tone"
-                        [icon]="item.health.icon"
-                      />
+                      @if (item.forecastHealth && item.forecastOver !== null) {
+                        <app-forecast-chip [projectId]="item.row.id" [overMinor]="item.forecastOver" />
+                      } @else {
+                        <app-status-chip
+                          [label]="item.health.label"
+                          [tone]="item.health.tone"
+                          [icon]="item.health.icon"
+                        />
+                      }
                     </div>
                   </td>
                   @if (item.idle) {
@@ -132,11 +137,6 @@
                     <td class="num">{{ item.budget }}</td>
                     <td class="num">{{ item.spent }}</td>
                   }
-                  @if (showMargin()) {
-                    <td class="num" [class.over]="item.margin?.negative">
-                      {{ item.margin ? item.margin.text : '' }}
-                    </td>
-                  }
                 </tr>
               }
             </tbody>
@@ -150,13 +150,17 @@
                 <a class="row-card__title row-link row-link--stretch" [routerLink]="item.link">{{
                   item.row.name
                 }}</a>
-                <app-status-chip
-                  [label]="item.health.label"
-                  [tone]="item.health.tone"
-                  [icon]="item.health.icon"
-                />
+                @if (item.forecastHealth && item.forecastOver !== null) {
+                  <app-forecast-chip [projectId]="item.row.id" [overMinor]="item.forecastOver" />
+                } @else {
+                  <app-status-chip
+                    [label]="item.health.label"
+                    [tone]="item.health.tone"
+                    [icon]="item.health.icon"
+                  />
+                }
               </div>
-              @if (item.forecastOver !== null) {
+              @if (item.forecastOver !== null && !item.forecastHealth) {
                 <app-forecast-chip [projectId]="item.row.id" [overMinor]="item.forecastOver" />
               }
               <p class="text-muted text-small">{{ item.status }}</p>
@@ -182,16 +186,17 @@
                 </p>
               }
               <app-commitment-line [commitments]="item.row.commitments" />
-              @if (item.margin) {
-                <p class="text-small" [class.over]="item.margin.negative">
-                  <span class="text-muted">Margin so far</span>
-                  <span class="money"> {{ item.margin.text }}</span>
-                </p>
-              }
             </li>
           }
         </ul>
       }
+      <app-pager
+        [page]="data.page"
+        [pageSize]="data.pageSize"
+        [total]="data.totals.projectCount"
+        noun="projects"
+        (pageChange)="state.setPage($event)"
+      />
     </div>
   }
 </div>

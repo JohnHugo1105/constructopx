@@ -443,6 +443,48 @@ public sealed class WorkforceApiTests : IClassFixture<ConstructOpxApiFactory>
     }
 
     [SqlServerFact]
+    public async Task Sensitive_personal_details_and_cases_are_visible_only_to_workforce_managers_and_people_who_may_see_pay()
+    {
+        var (admin, adminUser) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var worker = await HireAsync(admin, "W-001");
+        worker = await admin.PutAsync<WorkerDetailDto>($"/api/workers/{worker.Id}", new
+        {
+            firstName = "Juan", lastName = "Dela Cruz", dateOfBirth = "1990-04-02", maritalStatus = "Married", spouseName = "Maria Dela Cruz",
+            religion = "Catholic", educationalAttainment = "High school", presentAddress = "Mandaue City", provincialAddress = "Bohol",
+            contactNumber = "0917 000 0000", version = worker.Version
+        });
+        await admin.PostAsync<WorkerDetailDto>($"/api/workers/{worker.Id}/cases",
+            new { title = "Absent without notice", caseDate = "2026-10-12", version = worker.Version });
+
+        foreach (var role in new[] { AccessRole.ProjectManager, AccessRole.Viewer })
+        {
+            var (reader, _) = await SignedInAsync(_factory, role, adminUser.TenantId);
+            using var _r = reader;
+            var seen = await reader.GetAsync<WorkerDetailDto>($"/api/workers/{worker.Id}");
+            Assert.Equal(("Juan Dela Cruz", "High school", "0917 000 0000"), (seen.FullName, seen.EducationalAttainment, seen.ContactNumber));
+            Assert.Null(seen.DateOfBirth);
+            Assert.Null(seen.MaritalStatus);
+            Assert.Null(seen.SpouseName);
+            Assert.Null(seen.Religion);
+            Assert.Null(seen.PresentAddress);
+            Assert.Null(seen.ProvincialAddress);
+            Assert.Empty(seen.Cases);
+        }
+
+        foreach (var role in new[] { AccessRole.Administrator, AccessRole.HrOfficer, AccessRole.Accountant })
+        {
+            var (reader, _) = await SignedInAsync(_factory, role, adminUser.TenantId);
+            using var _r = reader;
+            var seen = await reader.GetAsync<WorkerDetailDto>($"/api/workers/{worker.Id}");
+            Assert.Equal(new DateOnly(1990, 4, 2), seen.DateOfBirth);
+            Assert.Equal(("Married", "Maria Dela Cruz", "Catholic"), (seen.MaritalStatus, seen.SpouseName, seen.Religion));
+            Assert.Equal(("Mandaue City", "Bohol"), (seen.PresentAddress, seen.ProvincialAddress));
+            Assert.Equal("Absent without notice", Assert.Single(seen.Cases).Title);
+        }
+    }
+
+    [SqlServerFact]
     public async Task Hiring_and_pay_changes_need_workforce_manage_and_reading_needs_workforce_read()
     {
         var (admin, adminUser) = await SignedInAsync(_factory);

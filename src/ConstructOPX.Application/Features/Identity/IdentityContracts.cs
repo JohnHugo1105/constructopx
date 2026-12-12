@@ -13,6 +13,9 @@ public interface IUserRepository
     /// <summary>Usernames are unique across the whole system, because sign-in has no organization field.</summary>
     Task<bool> UsernameExistsAsync(string normalizedUsername, CancellationToken cancellationToken);
 
+    /// <summary>The user an earlier create with this request id made in this organization, or null.</summary>
+    Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
+
     Task<bool> AnyUserAsync(CancellationToken cancellationToken);
     Task<int> CountActiveAdministratorsAsync(CancellationToken cancellationToken);
     void Add(User user);
@@ -20,9 +23,11 @@ public interface IUserRepository
 
 public sealed record SignInRequest(string? Username, string? Password);
 
-public sealed record BootstrapRequest(string? CompanyName, string? Username, string? DisplayName, string? Password);
+/// <param name="SetupCode">The setup code the operator set at install (<c>Bootstrap:Token</c>). The API checks it before the use case runs.</param>
+public sealed record BootstrapRequest(string? CompanyName, string? Username, string? DisplayName, string? Password, string? SetupCode = null);
 
-public sealed record CreateUserRequest(string? Username, string? DisplayName, string? Email, string? Password, IReadOnlyList<string>? Roles);
+public sealed record CreateUserRequest(string? Username, string? DisplayName, string? Email, string? Password, IReadOnlyList<string>? Roles,
+    string? ClientRequestId = null);
 
 public sealed record UpdateUserRequest(string? DisplayName, string? Email, IReadOnlyList<string>? Roles, int Version);
 
@@ -31,7 +36,7 @@ public sealed record ResetPasswordRequest(string? NewPassword);
 public sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
 
 public sealed record UserDto(Guid Id, string Username, string DisplayName, string? Email, IReadOnlyList<string> Roles, bool IsActive,
-    bool MustChangePassword, DateTimeOffset? LastSignInUtc, DateTimeOffset? LockedUntilUtc, int Version);
+    bool MustChangePassword, DateTimeOffset? LastSignInUtc, int Version);
 
 public sealed record SessionDto(Guid UserId, Guid TenantId, string Username, string DisplayName, IReadOnlyList<string> Roles,
     IReadOnlyList<string> Permissions, bool MustChangePassword, string OrganizationName, string CurrencyCode, string TimeZoneId,
@@ -47,7 +52,7 @@ public static class IdentityMapper
 {
     public static UserDto ToDto(User user) => new(user.Id, user.Username, user.DisplayName, user.Email,
         AccessRoles.Split(user.Roles).Select(role => role.ToString()).ToArray(), user.IsActive, user.MustChangePassword, user.LastSignInUtc,
-        user.LockedUntilUtc, user.Version);
+        user.Version);
 }
 
 public static class AccessRoleParser

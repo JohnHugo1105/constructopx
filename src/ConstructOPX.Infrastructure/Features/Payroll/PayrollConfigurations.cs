@@ -107,9 +107,13 @@ internal sealed class PayrollLineConfiguration : IEntityTypeConfiguration<Payrol
 
         builder.HasIndex(item => new { item.PayrollRunId, item.WorkerId }).IsUnique();
         builder.HasIndex(item => new { item.TenantId, item.WorkerId });
-        // One standing 13th-month line per worker and year: the year is cleared when the payroll is voided, so it can be paid again.
-        builder.HasIndex(item => new { item.TenantId, item.WorkerId, item.ThirteenthMonthYear }).IsUnique()
-            .HasFilter("[ThirteenthMonthYear] IS NOT NULL");
+        // A worker can have a 13th-month line for a year in each approved payroll (the difference is paid in a second one), so this lookup is
+        // not unique. The year is cleared when the payroll is voided.
+        builder.HasIndex(item => new { item.TenantId, item.WorkerId, item.ThirteenthMonthYear }).HasFilter("[ThirteenthMonthYear] IS NOT NULL");
+        // One 13th-month line still being prepared per worker and year, so two draft payrolls never pay the same worker twice. Cleared when
+        // the payroll is approved or voided.
+        builder.HasIndex(item => new { item.TenantId, item.WorkerId, item.ThirteenthMonthDraftYear }).IsUnique()
+            .HasFilter("[ThirteenthMonthDraftYear] IS NOT NULL");
     }
 }
 
@@ -153,9 +157,11 @@ internal sealed class CompanyHolidayConfiguration : IEntityTypeConfiguration<Com
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Name).HasMaxLength(CompanyHoliday.MaximumNameLength).IsRequired();
         builder.Property(item => item.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(item => item.ClientRequestId).HasMaxLength(80);
 
         // One holiday per date.
         builder.HasIndex(item => new { item.TenantId, item.Date }).IsUnique();
+        builder.HasIndex(item => new { item.TenantId, item.ClientRequestId }).IsUnique().HasFilter("[ClientRequestId] IS NOT NULL");
     }
 }
 

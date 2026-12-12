@@ -184,6 +184,8 @@ describe('ReceivingOrderPage', () => {
     buttonNamed(root, 'Record delivery').click();
     await settle(harness.fixture);
     expect(document.body.textContent).toContain('What the supplier brought for PO-0001');
+    buttonNamed(document.body, 'Receive all').click();
+    await settle(harness.fixture);
     const submit = document.querySelector<HTMLButtonElement>(
       'app-receive-delivery-dialog button[type="submit"]',
     )!;
@@ -216,6 +218,8 @@ describe('ReceivingOrderPage', () => {
     buttonNamed(root, 'Record delivery').click();
     await settle(harness.fixture);
     const dialog = document.querySelector('app-receive-delivery-dialog')!;
+    buttonNamed(dialog, 'Receive all').click();
+    await settle(harness.fixture);
     type(dialog, 'input[formcontrolname="deliveryReceiptNumber"]', 'DR-0001');
     (dialog.querySelector('button[type="submit"]') as HTMLButtonElement).click();
     await settle(harness.fixture);

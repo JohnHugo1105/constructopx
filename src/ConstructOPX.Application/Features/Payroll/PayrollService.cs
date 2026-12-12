@@ -7,6 +7,7 @@ using ConstructOPX.Application.Features.Statutory;
 using ConstructOPX.Application.Features.Workforce;
 using ConstructOPX.Domain.Common;
 using ConstructOPX.Domain.Features.Costing;
+using ConstructOPX.Domain.Features.Organizations;
 using ConstructOPX.Domain.Features.Payroll;
 using ConstructOPX.Domain.Features.Projects;
 using ConstructOPX.Domain.Features.Statutory;
@@ -296,23 +297,21 @@ public sealed class PayrollService(IPayrollRepository runs, IPayrollReader reade
     {
         var run = await LoadAsync(runId, cancellationToken);
         ConcurrencyGuard.Ensure(run.Version, request.Version);
-        if (run.Status == PayrollRunStatus.Draft)
+        // The organization is read before the check and marked after it, so a holiday added at the same moment (which marks it too) and this
+        // approval can't both be saved: the second fails as a stale save instead of leaving a payroll that disagrees with the calendar.
+        Organization? organization = null;
+        var wasDraft = run.Status == PayrollRunStatus.Draft;
+        if (wasDraft)
         {
-            // The year's 13th-month pay counts only the payrolls approved before it, so a payroll approved after it would be left out of it.
-            if (!run.IsThirteenthMonth && await ThirteenthMonthClaimsAsync(run, cancellationToken) is { Count: > 0 } claims)
-            {
-                var year = run.PeriodEnd.Year;
-                throw new DomainRuleException(claims.Any(claim => claim.Approved)
-                    ? $"The 13th-month pay for {year} was already approved for {claims.Count} of this payroll's workers, so it would not count this payroll. Void the 13th-month pay first, then approve this payroll."
-                    : $"The 13th-month pay for {year} is being prepared for {claims.Count} of this payroll's workers. Void the 13th-month pay first, then approve this payroll.");
-            }
+            organization = await organizations.GetCurrentAsync(cancellationToken);
             await EnsureStillCalculatedAsync(run, cancellationToken);
         }
         var now = clock.UtcNow;
         run.Approve(currentUser.UserId, now);
+        if (wasDraft) organization!.MarkPayCalendarChanged(now);
         // A 13th-month payroll's cost is dated the year's last day, or today when it is paid early in the year itself.
         var costDate = run.IsThirteenthMonth
-            ? DateOnlyMin((await organizations.GetCurrentAsync(cancellationToken)).TodayLocal(now), run.PeriodEnd)
+            ? DateOnlyMin((organization ??= await organizations.GetCurrentAsync(cancellationToken)).TodayLocal(now), run.PeriodEnd)
             : run.PeriodEnd;
 
         var shares = run.Lines.SelectMany(line => line.Allocations)

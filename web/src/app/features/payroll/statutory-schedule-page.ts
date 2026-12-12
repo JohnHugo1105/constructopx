@@ -35,8 +35,8 @@ import { PercentInput } from '../../shared/ui/inputs/percent-input';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { describeFormFailure } from '../workforce/form-failure';
-import { newRequestId } from '../workforce/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
+import { newRequestId } from '../../shared/request-id';
 import { StatutoryAgency } from './payroll.models';
 import { StatutoryApi } from './statutory-api';
 import {

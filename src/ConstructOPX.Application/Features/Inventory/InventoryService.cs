@@ -22,6 +22,12 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
 {
     private const string WarehouseName = "Warehouse";
 
+    /// <summary>
+    /// Unit costs and charged amounts are the company's costs. Whoever may not read costs (the Warehouse Keeper, who is also kept away from prices
+    /// on the receiving screen) gets 0 in those fields, which the web app shows as nothing, and cannot overwrite a cost they cannot see.
+    /// </summary>
+    private bool CanSeeCosts => Permissions.IsAllowed(currentUser.Roles, Permissions.CostsRead);
+
     public async Task<PagedResult<InventoryListItemDto>> ListAsync(InventoryListRequest request, PageRequest page, CancellationToken cancellationToken)
     {
         var errors = new ValidationErrors();
@@ -40,14 +46,18 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
         }
 
         errors.ThrowIfAny();
-        return await reader.ListAsync(new InventoryListQuery(request.Search, category, status, request.ProjectId, request.InWarehouse ?? false), page,
+        var list = await reader.ListAsync(new InventoryListQuery(request.Search, category, status, request.ProjectId, request.InWarehouse ?? false), page,
             cancellationToken);
+        return CanSeeCosts ? list : list with { Items = list.Items.Select(item => item with { UnitCostMinor = 0 }).ToArray() };
     }
 
     public Task<InventoryItemDto> GetAsync(Guid id, CancellationToken cancellationToken) => ReadAsync(id, cancellationToken);
 
-    public async Task<PagedResult<StockMovementDto>> ListMovementsAsync(Guid itemId, PageRequest page, CancellationToken cancellationToken) =>
-        await reader.ListMovementsAsync(itemId, page, cancellationToken) ?? throw new NotFoundException("that item");
+    public async Task<PagedResult<StockMovementDto>> ListMovementsAsync(Guid itemId, PageRequest page, CancellationToken cancellationToken)
+    {
+        var movements = await reader.ListMovementsAsync(itemId, page, cancellationToken) ?? throw new NotFoundException("that item");
+        return CanSeeCosts ? movements : movements with { Items = movements.Items.Select(item => item with { ChargedAmountMinor = 0 }).ToArray() };
+    }
 
     public async Task<PagedResult<ProjectStockDto>> ListForProjectAsync(Guid projectId, PageRequest page, CancellationToken cancellationToken) =>
         await reader.ListForProjectAsync(projectId, page, cancellationToken) ?? throw new NotFoundException("that project");
@@ -88,7 +98,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
             var item = step.Item;
             var before = item.Description;
             item.UpdateDetails(request.Description, request.Brand, request.SerialNumber, request.Unit, request.SourceDealer, request.InvoiceNumber,
-                request.PurchaseDate, request.UnitCostMinor, request.Remarks, step.Today, step.Now);
+                request.PurchaseDate, CanSeeCosts ? request.UnitCostMinor : item.UnitCostMinor, request.Remarks, step.Today, step.Now);
             await EnsureSerialIsFreeAsync(item, item.Id, cancellationToken);
             return new Outcome("Inventory.Updated", before == item.Description
                 ? $"Updated {Describe(item)}."
@@ -233,12 +243,27 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
 
         var outcome = await change(new Step(item, organization, organization.TodayLocal(now), now, requestId));
         audit.Record(outcome.Action, nameof(InventoryItem), item.Id, outcome.Summary);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (requestId is not null && ex is ConcurrencyConflictException or DomainRuleException)
+        {
+            // The same tap sent twice at once: the first request saved after this one looked for it and before this one saved, so this one is
+            // stale (or hits the unique request id). Answer it with what the first did, not with a "reload" message. Without such a move
+            // for this item the refusal is a real one and is reported as it is.
+            if (await inventory.FindItemIdByRequestIdAsync(requestId, cancellationToken) is { } original && original == itemId)
+                return await ReadAsync(itemId, cancellationToken);
+            throw;
+        }
         return await ReadAsync(item.Id, cancellationToken);
     }
 
-    private async Task<InventoryItemDto> ReadAsync(Guid id, CancellationToken cancellationToken) =>
-        await reader.GetAsync(id, cancellationToken) ?? throw new NotFoundException("that item");
+    private async Task<InventoryItemDto> ReadAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var item = await reader.GetAsync(id, cancellationToken) ?? throw new NotFoundException("that item");
+        return CanSeeCosts ? item : item with { UnitCostMinor = 0 };
+    }
 
     private async Task EnsureSerialIsFreeAsync(InventoryItem item, Guid? excludeItemId, CancellationToken cancellationToken)
     {
@@ -311,7 +336,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
 
     private static string Qty(decimal quantity) => quantity.ToString("0.####", CultureInfo.InvariantCulture);
 
-    private static string Money(long minor, string currencyCode) => $"{currencyCode} {(minor / 100m).ToString("N2", CultureInfo.InvariantCulture)}";
+    private static string Money(long minor, string currencyCode) => CostingInput.MoneyText(minor, currencyCode);
 
     /// <summary>Keeps a name short enough that an audit summary or a cost description can't outgrow its column.</summary>
     private static string Short(string text, int maximum) => text.Length <= maximum ? text : text[..(maximum - 1)].TrimEnd() + "…";

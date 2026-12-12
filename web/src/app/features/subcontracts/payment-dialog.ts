@@ -23,8 +23,8 @@ import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { PAYMENT_METHODS, claimName } from './subcontract-presentation';
 import { SubcontractsApi } from './subcontracts-api';
 import { PaymentMethod, Subcontract, SubcontractClaim } from './subcontracts.models';
@@ -39,7 +39,7 @@ import { PaymentMethod, Subcontract, SubcontractClaim } from './subcontracts.mod
   imports: [ReactiveFormsModule, Dialog, Button, FormField, FieldGroup, Control, MoneyInput, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p class="text-small text-muted">{{ owedLine() }} This only records the payment; nothing is paid from here.</p>
         @if (error(); as problem) {

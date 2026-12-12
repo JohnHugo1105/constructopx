@@ -1,20 +1,26 @@
+using System.Data.Common;
 using System.Net;
 using System.Text.Json;
 using ConstructOPX.Api.Tests.Infrastructure;
 using ConstructOPX.Application.Features.NeedsAction;
 using ConstructOPX.Application.Features.Organizations;
 using ConstructOPX.Application.Features.Payroll;
+using ConstructOPX.Application.Features.Projects;
 using ConstructOPX.Application.Features.TimeClock;
 using ConstructOPX.Application.Features.Workforce;
 using ConstructOPX.Domain.Features.Identity;
 using ConstructOPX.TestSupport;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 using static ConstructOPX.Api.Tests.Features.TimeClockTestKit;
 using static ConstructOPX.Api.Tests.Features.WorkforceTestKit;
 
 namespace ConstructOPX.Api.Tests.Features;
 
-/// <summary>Reviewing a day of scans and confirming it into attendance, badges, the company settings and the Needs your action group.</summary>
+/// <summary>Reviewing a day of scans and confirming it into attendance, badges, the company settings and the Needs action group.</summary>
 public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITestOutputHelper output) : IClassFixture<ConstructOpxApiFactory>
 {
     private readonly ConstructOpxApiFactory _factory = factory;
@@ -137,11 +143,90 @@ public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITes
         Assert.Equal([crew[1].Worker.Id], result.Confirmed);
         var skipped = Assert.Single(result.Skipped);
         Assert.Equal(crew[0].Worker.Id, skipped.WorkerId);
-        Assert.Contains("scans changed after you opened this day", skipped.Reason);
+        Assert.Contains("changed after you opened this day", skipped.Reason);
 
         // Only the worker whose scans were unchanged has attendance.
         var entry = Assert.Single((await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries);
         Assert.Equal(crew[1].Worker.Id, entry.WorkerId);
+    }
+
+    [SqlServerTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_confirm_retry_rechecks_the_reviewers_stamp_after_attendance_or_scans_change(bool removeScan)
+    {
+        var (admin, user) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 1);
+        var worker = crew[0];
+        var date = Today.AddDays(-1);
+        var other = await NewProjectAsync(admin, "Other project");
+        var elsewhere = await RecordAsync(admin, worker.Worker.Id, other.Id, Iso(date), 8m);
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        await PushAsync(_factory, key, Scan("retry-in", worker.Code, At(1, 7, 0)), Scan("retry-out", worker.Code, At(1, 16, 0)));
+        var day = Assert.Single((await DayAsync(admin, project.Id, date)).Items);
+        Assert.Equal((0m, 8m), (day.RegularHours, day.ProposedOvertimeHours));
+
+        var gate = new PauseConfirmationRetry();
+        using var host = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IInterceptor>(gate)));
+        using var reviewer = new ApiClient(host);
+        await reviewer.SignInAsync(user.Username, user.Password);
+        gate.Arm();
+        var confirmation = ConfirmSeenAsync(reviewer, project.Id, date, (worker.Worker.Id, true, day.ScanStamp));
+        try
+        {
+            await gate.RetryReady.WaitAsync(TimeSpan.FromSeconds(20));
+            if (removeScan)
+            {
+                var scan = day.Punches.Single(punch => punch.Direction == "Out");
+                await admin.PostAsync<TimeClockPunchDto>($"/api/timeclock/punches/{scan.Id}/void", new { reason = "Wrong scan", version = scan.Version });
+            }
+            else
+            {
+                await admin.PutAsync<AttendanceEntryDto>($"/api/attendance/{elsewhere.Id}",
+                    new { regularHours = 0m, overtimeHours = 1m, version = elsewhere.Version });
+            }
+        }
+        finally
+        {
+            gate.Continue();
+        }
+
+        var result = await confirmation;
+        Assert.Empty(result.Confirmed);
+        Assert.Contains("changed after you opened this day", Assert.Single(result.Skipped).Reason);
+        Assert.Empty((await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries);
+    }
+
+    /// <summary>Fails the first commit and holds the retry after rollback so a separate request can change the reviewed facts.</summary>
+    private sealed class PauseConfirmationRetry : DbTransactionInterceptor
+    {
+        private readonly TaskCompletionSource _retryReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _armed;
+        private int _attempts;
+
+        public Task RetryReady => _retryReady.Task;
+        public void Arm() => _armed = true;
+        public void Continue() => _continue.TrySetResult();
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
+            TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (_armed && Interlocked.Increment(ref _attempts) == 2)
+            {
+                _retryReady.TrySetResult();
+                await _continue.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+            }
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
+            InterceptionResult result, CancellationToken cancellationToken = default) =>
+            _armed && _attempts == 1
+                ? throw new TimeoutException("Test timeout before committing attendance.")
+                : ValueTask.FromResult(result);
     }
 
     [SqlServerFact]
@@ -180,6 +265,162 @@ public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITes
         // Nothing chosen and not "all clean": refused.
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await admin.PostAsync("/api/timeclock/days/confirm", new { projectId = project.Id, workDate = Iso(date), allClean = false, rows = Array.Empty<object>() })).StatusCode);
+    }
+
+    [SqlServerFact]
+    public async Task Regular_hours_recorded_on_another_project_use_up_the_paid_day_and_the_rest_is_proposed_as_overtime()
+    {
+        var (admin, _) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 3);
+        var other = await NewProjectAsync(admin, "Warehouse B");
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        var date = Today.AddDays(-1);
+        var (a, b, c) = (crew[0].Worker.Id, crew[1].Worker.Id, crew[2].Worker.Id);
+        await RecordAsync(admin, a, other.Id, Iso(date), 6m);
+        await RecordAsync(admin, b, other.Id, Iso(date), 8m);
+        await PushAsync(_factory, key,
+            Scan("a1", crew[0].Code, At(1, 7, 0)), Scan("a2", crew[0].Code, At(1, 18, 0)),   // 11 h less the break: 10 h
+            Scan("b1", crew[1].Code, At(1, 7, 0)), Scan("b2", crew[1].Code, At(1, 16, 0)),   // 8 h
+            Scan("c1", crew[2].Code, At(1, 7, 0)), Scan("c2", crew[2].Code, At(1, 16, 0)));  // 8 h
+
+        var day = await DayAsync(admin, project.Id, date);
+        var rowA = day.Items.Single(row => row.WorkerId == a);
+        Assert.Equal((2m, 8m, 6m), (rowA.RegularHours, rowA.ProposedOvertimeHours, rowA.RegularRecordedElsewhereHours));
+        Assert.Equal((0m, 8m, 8m), (day.Items.Single(row => row.WorkerId == b).RegularHours, day.Items.Single(row => row.WorkerId == b).ProposedOvertimeHours,
+            day.Items.Single(row => row.WorkerId == b).RegularRecordedElsewhereHours));
+        Assert.Equal(0m, day.Items.Single(row => row.WorkerId == c).RegularRecordedElsewhereHours);
+
+        // Typing regular hours for the third worker on the other project after the day was read changes what the row would record.
+        var stamps = day.Items.ToDictionary(row => row.WorkerId, row => row.ScanStamp);
+        await RecordAsync(admin, c, other.Id, Iso(date), 4m);
+
+        var result = await ConfirmSeenAsync(admin, project.Id, date, (a, true, stamps[a]), (b, false, stamps[b]), (c, false, stamps[c]));
+
+        Assert.Equal([a], result.Confirmed);
+        var skipped = result.Skipped.ToDictionary(item => item.WorkerId, item => item.Reason);
+        Assert.Equal("Every hour of this day is overtime because regular hours were already recorded on another project. Approve the overtime to record it.", skipped[b]);
+        Assert.Contains("other attendance changed after you opened this day", skipped[c]);
+        var entry = (await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries.Single();
+        Assert.Equal((a, 2m, 8m), (entry.WorkerId, entry.RegularHours, entry.OvertimeHours));
+    }
+
+    [SqlServerFact]
+    public async Task A_confirmed_day_settles_its_scans_a_voided_entry_brings_them_back_and_typed_hours_settle_them_too()
+    {
+        var (admin, _) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 3);
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        var date = Today.AddDays(-1);
+        await PushAsync(_factory, key,
+            Scan("a1", crew[0].Code, At(1, 7, 0)), Scan("a2", crew[0].Code, At(1, 16, 0)),
+            Scan("b1", crew[1].Code, At(1, 7, 0)), Scan("b2", crew[1].Code, At(1, 16, 0)),
+            Scan("c1", crew[2].Code, At(1, 7, 0)), Scan("c2", crew[2].Code, At(1, 16, 0)));
+        Assert.Equal(3, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.Equal(6, SettledScans(_factory, project.Id).Count(settled => !settled));
+
+        var confirmed = await ConfirmAsync(admin, project.Id, date, false, (crew[0].Worker.Id, false), (crew[1].Worker.Id, false));
+        Assert.Equal(2, confirmed.Confirmed.Count);
+
+        Assert.Equal(1, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.Equal(4, SettledScans(_factory, project.Id).Count(settled => settled));
+
+        // Removing the first worker's entry makes the day wait again: their two scans are unmarked, the other worker's stay marked.
+        var entry = (await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries.Single(item => item.WorkerId == crew[0].Worker.Id);
+        await admin.PostAsync<AttendanceEntryDto>($"/api/attendance/{entry.Id}/void", new { reason = "Entered by mistake", version = entry.Version });
+        Assert.Equal(2, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => settled));
+
+        Assert.Single((await ConfirmAsync(admin, project.Id, date, false, (crew[0].Worker.Id, false))).Confirmed);
+        Assert.Equal(1, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+
+        // Hours typed on the attendance sheet for the third worker settle that worker's scans as well.
+        await RecordAsync(admin, crew[2].Worker.Id, project.Id, Iso(date), 8m);
+        Assert.Equal(0, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.All(SettledScans(_factory, project.Id), Assert.True);
+    }
+
+    private static List<bool> SettledScans(ConstructOpxApiFactory factory, Guid projectId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConstructOPX.Infrastructure.Persistence.ConstructOpxDbContext>();
+        return db.Set<ConstructOPX.Domain.Features.TimeClock.TimePunch>().IgnoreQueryFilters().Where(punch => punch.ProjectId == projectId)
+            .Select(punch => punch.Settled).ToList();
+    }
+
+    [SqlServerFact]
+    public async Task Removing_one_sub_project_entry_keeps_scans_settled_until_the_last_entry_is_removed()
+    {
+        var (admin, _) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 1);
+        var worker = crew[0];
+        var date = Today.AddDays(-1);
+        foreach (var name in new[] { "Building 1", "Building 2" })
+        {
+            project = await admin.PostAsync<ProjectDto>($"/api/projects/{project.Id}/sub-projects",
+                new { name, startDate = Iso(date), version = project.Version });
+        }
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        await PushAsync(_factory, key, Scan("split-1", worker.Code, At(1, 7, 0)), Scan("split-2", worker.Code, At(1, 16, 0)));
+        var entries = new List<AttendanceEntryDto>();
+        foreach (var sub in project.SubProjects)
+            entries.Add(await RecordAsync(admin, worker.Worker.Id, project.Id, Iso(date), 4m, subProjectId: sub.Id));
+
+        await admin.PostAsync<AttendanceEntryDto>($"/api/attendance/{entries[0].Id}/void", new { reason = "Wrong building", version = entries[0].Version });
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => settled));
+        Assert.Equal(0, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+
+        await admin.PostAsync<AttendanceEntryDto>($"/api/attendance/{entries[1].Id}/void", new { reason = "Check the hours again", version = entries[1].Version });
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => !settled));
+        Assert.Equal(1, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+    }
+
+    [SqlServerFact]
+    public async Task A_failed_scan_settlement_rolls_back_attendance_and_its_audit_entry()
+    {
+        var (admin, user) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 1);
+        var date = Today.AddDays(-1);
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        await PushAsync(_factory, key, Scan("rollback-1", crew[0].Code, At(1, 7, 0)), Scan("rollback-2", crew[0].Code, At(1, 16, 0)));
+
+        var reject = new RejectScanSettlement();
+        using var host = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IInterceptor>(reject)));
+        using var failing = new ApiClient(host);
+        await failing.SignInAsync(user.Username, user.Password);
+        var before = (await AuditSummariesAsync(_factory, user.TenantId)).Count;
+        using var refused = await failing.PostAsync("/api/attendance", new
+        {
+            workerId = crew[0].Worker.Id, projectId = project.Id, workDate = Iso(date), regularHours = 8m, overtimeHours = 0m
+        });
+
+        Assert.Equal(HttpStatusCode.InternalServerError, refused.StatusCode);
+        Assert.True(reject.Attempted);
+        Assert.Empty((await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries);
+        Assert.Equal(before, (await AuditSummariesAsync(_factory, user.TenantId)).Count);
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => !settled));
+    }
+
+    private sealed class RejectScanSettlement : DbCommandInterceptor
+    {
+        public bool Attempted { get; private set; }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand command, CommandEventData eventData,
+            InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.StartsWith("UPDATE", StringComparison.OrdinalIgnoreCase) &&
+                command.CommandText.Contains("[TimePunches]", StringComparison.Ordinal) &&
+                command.CommandText.Contains("[Settled]", StringComparison.Ordinal))
+            {
+                Attempted = true;
+                throw new InvalidOperationException("Test failure during scan settlement.");
+            }
+            return ValueTask.FromResult(result);
+        }
     }
 
     [SqlServerFact]

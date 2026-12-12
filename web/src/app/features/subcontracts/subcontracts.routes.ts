@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { leaveGuard } from '../../core/navigation/leave-guard';
 import { permissionGuard } from '../../core/session/auth-guards';
 import { Permission } from '../../core/session/permissions';
 
@@ -17,12 +18,14 @@ export const SUBCONTRACT_ROUTES: Routes = [
     path: 'new',
     title: 'New subcontract',
     canActivate: [permissionGuard(Permission.subcontractsManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./subcontract-form-page').then((m) => m.SubcontractFormPage),
   },
   {
     path: ':id/edit',
     title: 'Edit draft subcontract',
     canActivate: [permissionGuard(Permission.subcontractsManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./subcontract-form-page').then((m) => m.SubcontractFormPage),
   },
   {

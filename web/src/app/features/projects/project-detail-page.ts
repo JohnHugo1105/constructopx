@@ -8,8 +8,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { filter, firstValueFrom, map } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
@@ -17,6 +18,7 @@ import { SessionState } from '../../core/session/session-state';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
+import { ConfirmDialog } from '../../shared/ui/dialog/confirm-dialog';
 import { Menu } from '../../shared/ui/menu/menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
@@ -52,6 +54,7 @@ import { Project } from './projects.models';
     StatusChip,
     TabNav,
     ArchiveProjectDialog,
+    ConfirmDialog,
   ],
   providers: [ProjectContext],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -66,9 +69,24 @@ export class ProjectDetailPage {
   private readonly session = inject(SessionState);
   private readonly api = inject(ProjectsApi);
   private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
+
+  /** Whether the Overview tab is open: only there does the project's next step stand out as the page's button (on a wide screen). */
+  private readonly address = toSignal(
+    this.router.events.pipe(
+      filter((event) => event instanceof NavigationEnd),
+      map(() => this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+  protected readonly onOverview = computed(() => {
+    const path = this.address().split(/[?#]/)[0]!.replace(/\/$/, '');
+    return path === `/projects/${this.id()}`;
+  });
 
   protected readonly labels = LIFECYCLE_LABELS;
   protected readonly archiveOpen = signal(false);
+  protected readonly completeOpen = signal(false);
   protected readonly busyAction = signal<LifecycleAction | null>(null);
   protected readonly actionError = signal<ApiError | null>(null);
 
@@ -128,6 +146,21 @@ export class ProjectDetailPage {
       this.archiveOpen.set(true);
       return;
     }
+    if (action === 'complete') {
+      this.completeOpen.set(true);
+      return;
+    }
+    await this.run(action);
+  }
+
+  /** The person confirmed "Mark completed". */
+  protected async confirmComplete(): Promise<void> {
+    await this.run('complete');
+    this.completeOpen.set(false);
+  }
+
+  private async run(action: Exclude<LifecycleAction, 'archive'>): Promise<void> {
+    if (this.busyAction() !== null) return;
 
     const project = this.context.project();
     this.busyAction.set(action);

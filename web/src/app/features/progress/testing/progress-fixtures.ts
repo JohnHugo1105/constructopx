@@ -20,7 +20,7 @@ export function lineFixture(overrides: Partial<ProgressLine> = {}): ProgressLine
 }
 
 export function divisionFixture(overrides: Partial<ProgressDivision> = {}): ProgressDivision {
-  return {
+  const division: ProgressDivision = {
     division: 3,
     name: 'Concrete',
     budgetMinor: 150000000,
@@ -37,8 +37,10 @@ export function divisionFixture(overrides: Partial<ProgressDivision> = {}): Prog
         earnedMinor: 10000000,
       }),
     ],
+    lineCount: overrides.lines?.length ?? 2,
     ...overrides,
   };
+  return division;
 }
 
 export function earnedValueFixture(overrides: Partial<EarnedValue> = {}): EarnedValue {
@@ -79,6 +81,7 @@ export function progressFixture(overrides: Partial<Progress> = {}): Progress {
         budgetMinor: 20000000,
         earnedMinor: 20000000,
         percentBps: 10000,
+        lineCount: 1,
         lines: [
           lineFixture({
             budgetLineId: OFFICE_ID,
@@ -123,6 +126,17 @@ export function untouchedFixture(): Progress {
       lines: division.lines.map(clear),
     })),
   };
+}
+
+/** The report as the server sends it: totals and line counts, with the lines left for the lines endpoint. */
+export function withoutLines(report: Progress): Progress {
+  return { ...report, divisions: report.divisions.map((division) => ({ ...division, lines: [] })) };
+}
+
+/** What the lines endpoint answers for one page of a division of this report. */
+export function linesPage(report: Progress, division: number | null, page: number, pageSize: number) {
+  const all = report.divisions.find((item) => item.division === division)?.lines ?? [];
+  return { items: all.slice((page - 1) * pageSize, page * pageSize), total: all.length, page, pageSize };
 }
 
 /** One division holding this many lines, for the cases about long lists. */

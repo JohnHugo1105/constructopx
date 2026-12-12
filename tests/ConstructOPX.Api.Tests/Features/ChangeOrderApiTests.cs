@@ -629,4 +629,100 @@ public sealed class ChangeOrderApiTests : IClassFixture<ConstructOpxApiFactory>
             new { reason = "Client withdrew it", version = large.Version });
         Assert.Equal(("Voided", new GovernmentLimitDto(true, 5_000_000, 5_000_100, true)), (discarded.Status, discarded.GovernmentLimit));
     }
+
+    // ---- The contract price never goes below what is billed (audit COM-1) ---------------------------------------------------------
+
+    private const long Billed = 200_000_00;
+    private const string BelowBilledMessage = "₱200,000.00 is already billed on this project. The contract price can't go below that.";
+
+    /// <summary>Issues one progress bill for the work completed to date, so the project reads as billed that much.</summary>
+    private static async Task BillAsync(Fixture fixture, long cumulativeMinor)
+    {
+        var draft = await fixture.Client.PostAsync<ClientInvoiceDto>($"/api/projects/{fixture.Project.Id}/billing/invoices",
+            new { kind = "Progress", billingDate = "2026-09-30", description = "Progress billing", cumulativeWorkMinor = cumulativeMinor });
+        await fixture.Client.PostAsync<ClientInvoiceDto>($"/api/client-invoices/{draft.Id}/issue", new { version = draft.Version });
+    }
+
+    private static Task<HttpResponseMessage> PutPriceAsync(Fixture fixture, ProjectDto project, long? price) =>
+        fixture.Client.PutAsync($"/api/projects/{project.Id}", new
+        {
+            name = project.Name, client = project.Client, location = project.Location, contractPriceMinor = price, startDate = project.StartDate,
+            targetEndDate = project.TargetEndDate, version = project.Version
+        });
+
+    private static async Task<ChangeOrderDto> SubmittedPriceOrderAsync(Fixture fixture, long priceDelta, string title) =>
+        await SubmitAsync(fixture, await DraftAsync(fixture, priceDelta, title));
+
+    [SqlServerFact]
+    public async Task A_project_edit_cannot_lower_the_price_below_the_billed_amount_or_clear_it_but_can_land_exactly_on_it()
+    {
+        var fixture = await ProjectWithBudgetAsync(lockIt: false);
+        using var _c = fixture.Client;
+        await BillAsync(fixture, Billed);
+        var project = await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{fixture.Project.Id}");
+
+        var below = await PutPriceAsync(fixture, project, Billed - 1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, below.StatusCode);
+        Assert.Equal(BelowBilledMessage, await ErrorMessageAsync(below, "contractPriceMinor"));
+        var cleared = await PutPriceAsync(fixture, project, null);
+        Assert.Equal(BelowBilledMessage, await ErrorMessageAsync(cleared, "contractPriceMinor"));
+        Assert.Equal(Price, (await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{project.Id}")).ContractPriceMinor);
+
+        var exact = await PutPriceAsync(fixture, project, Billed);
+        Assert.Equal(HttpStatusCode.OK, exact.StatusCode);
+        Assert.Equal(Billed, (await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{project.Id}")).ContractPriceMinor);
+    }
+
+    [SqlServerFact]
+    public async Task Issuing_a_progress_bill_changes_the_project_so_a_price_edit_made_from_an_older_page_is_a_conflict()
+    {
+        var fixture = await ProjectWithBudgetAsync(lockIt: false);
+        using var _c = fixture.Client;
+        var before = await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{fixture.Project.Id}");
+
+        await BillAsync(fixture, Billed);
+
+        var stale = await PutPriceAsync(fixture, before, Billed - 1);
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Equal("concurrency_conflict", await RuleCodeAsync(stale));
+        Assert.True((await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{before.Id}")).Version > before.Version);
+    }
+
+    [SqlServerFact]
+    public async Task Approving_a_change_order_that_cuts_the_price_below_the_billed_amount_is_refused_and_one_landing_on_it_is_allowed()
+    {
+        var fixture = await ProjectWithBudgetAsync();
+        using var _c = fixture.Client;
+        await BillAsync(fixture, Billed);
+
+        var tooDeep = await SubmittedPriceOrderAsync(fixture, -(Price - Billed) - 1, "Descope too far");
+        var refused = await fixture.Client.PostAsync($"/api/change-orders/{tooDeep.Id}/approve", new { note = "x", version = tooDeep.Version });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("rule_violation", await RuleCodeAsync(refused));
+        Assert.Equal(BelowBilledMessage, await DetailAsync(refused));
+        Assert.Equal(Price, (await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{fixture.Project.Id}")).ContractPriceMinor);
+        Assert.Equal("Submitted", (await fixture.Client.GetAsync<ChangeOrderDto>($"/api/change-orders/{tooDeep.Id}")).Status);
+
+        var exact = await SubmittedPriceOrderAsync(fixture, -(Price - Billed), "Descope to the billed amount");
+        var approved = await ApproveAsync(fixture, exact);
+        Assert.Equal("Approved", approved.Status);
+        Assert.Equal(Billed, (await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{fixture.Project.Id}")).ContractPriceMinor);
+    }
+
+    [SqlServerFact]
+    public async Task Voiding_a_price_increase_that_the_billing_already_depends_on_is_refused_and_leaves_the_price_alone()
+    {
+        var fixture = await ProjectWithBudgetAsync();
+        using var _c = fixture.Client;
+        var increase = await ApproveAsync(fixture, await SubmittedPriceOrderAsync(fixture, 100_000_00, "Extra storey"));
+        // Billing goes past the original price, which only the increase made possible.
+        await BillAsync(fixture, Price + 50_000_00);
+
+        var refused = await VoidAsync(fixture.Client, increase);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Equal("₱550,000.00 is already billed on this project. The contract price can't go below that.", await DetailAsync(refused));
+        var project = await fixture.Client.GetAsync<ProjectDto>($"/api/projects/{fixture.Project.Id}");
+        Assert.Equal(Price + 100_000_00, project.ContractPriceMinor);
+        Assert.Equal("Approved", (await fixture.Client.GetAsync<ChangeOrderDto>($"/api/change-orders/{increase.Id}")).Status);
+    }
 }

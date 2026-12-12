@@ -46,6 +46,21 @@ const passwordField = (root: HTMLElement) =>
   root.querySelector<HTMLInputElement>('input[formControlName="password"]')!;
 
 describe('SignInPage', () => {
+  it('tells a locked-out person what to do, under the form', async () => {
+    const { root } = await open();
+
+    expect(text(root, 'form + p')).toBe('Forgot your password? Ask your administrator to reset it.');
+  });
+
+  it('confirms a sign-out, and says nothing of the kind otherwise', async () => {
+    const out = await open('/sign-in?reason=signed-out');
+    expect(text(out.root, 'app-alert')).toBe("You've been signed out.");
+    TestBed.resetTestingModule();
+
+    const plain = await open();
+    expect(plain.root.querySelector('app-alert')).toBeNull();
+  });
+
   it('asks for both fields before sending anything, and puts the keyboard on the first missing one', async () => {
     const { harness, root, backend } = await open();
 
@@ -130,7 +145,7 @@ describe('SignInPage', () => {
       {
         title: "Couldn't sign you in",
         detail:
-          'This account is locked for now after too many wrong passwords. Try again in 14 minutes.',
+          'Too many attempts. Try again in 15 minutes, or ask an administrator to reset your password.',
         code: 'sign_in_failed',
       },
       { status: 401, statusText: 'Unauthorized' },
@@ -138,7 +153,7 @@ describe('SignInPage', () => {
     await flushMicrotasks(6);
     await settle(harness.fixture);
 
-    expect(text(root, '.alert__text')).toContain('Try again in 14 minutes.');
+    expect(text(root, '.alert__text')).toContain('Try again in 15 minutes');
   });
 
   it('keeps server text out of a failure and offers the reference to quote', async () => {

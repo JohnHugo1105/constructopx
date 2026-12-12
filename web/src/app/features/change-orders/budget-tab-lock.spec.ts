@@ -80,15 +80,15 @@ describe('Budget tab with a budget baseline', () => {
     expect(texts(phone, '.line__change-order')).toEqual(['Change order CO-001']);
   });
 
-  it('replaces add, edit and remove with one line pointing to Changes while the budget is locked', async () => {
+  it('replaces add, edit and void with one line pointing to Changes while the budget is locked', async () => {
     const root = await open(true, true);
 
     expect(texts(root, 'button')).not.toContain('Add budget line');
-    expect(texts(root, 'button').filter((label) => label === 'Edit' || label === 'Remove')).toEqual(
+    expect(texts(root, 'button').filter((label) => label === 'Edit' || label === 'Void')).toEqual(
       [],
     );
     expect(texts(root, '.budget-locked')).toEqual([
-      'The budget is locked. Record a change order to change it. Go to Changes',
+      'The budget is locked. Add to it with a change order. Go to Changes',
     ]);
     expect(root.querySelector<HTMLAnchorElement>('.budget-locked a')!.getAttribute('href')).toBe(
       `/projects/${PROJECT_ID}/changes`,

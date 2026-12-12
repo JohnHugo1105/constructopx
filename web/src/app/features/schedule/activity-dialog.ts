@@ -23,7 +23,7 @@ import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { Icon } from '../../shared/ui/icon/icon';
-import { ClientRequestId } from '../costing/client-request-id';
+import { ClientRequestId } from '../../shared/request-id';
 import { ScheduleState } from './schedule-state';
 import { ScheduleActivity, ScheduleBudgetLine } from './schedule.models';
 

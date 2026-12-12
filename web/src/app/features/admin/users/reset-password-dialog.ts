@@ -29,7 +29,7 @@ import { UserAccount } from './users.models';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, PasswordHints, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Reset password" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Reset password" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           Set a temporary password for {{ user().displayName }}. Tell them what it is; they will be

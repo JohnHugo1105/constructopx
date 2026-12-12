@@ -1,4 +1,12 @@
-# Standards applied from DriveOPX, and where this repository differs
+# Standards adapted from DriveOPX and CounterOPX
+
+The 12 Dec 2026 comparison used DriveOPX `e00b32a9` and CounterOPX `0fb4383a` on their main branches.
+Both use an outcome-led workflow, one writer, risk-based verification and independent final review. ConstructOPX
+uses its existing Small, Normal and Complex tiers. [Model routing](../../.agents/rules/model-orchestration.md)
+keeps the Codex picker available, assigns leadership and validation to Astra and delegates execution to Sol
+and specialists. [UI standards](../../.agents/references/ui-ux-design-standards.md) cover clear decisions,
+honest financial states and rendered layout checks. See [AGENTS.md](../../AGENTS.md) for SQL Server evidence,
+telemetry redaction, PR updates and task-owned cleanup.
 
 Source: the DriveOPX repository (`AGENTS.md`, `CLAUDE.md`, `.agents/references/`, `.claude/agents/`, `.claude/skills/`,
 `Directory.Build.props`, `global.json`, `.editorconfig`, `dotnet-tools.json`, `scripts/check-*.mjs`) and the DriveOPX
@@ -29,10 +37,10 @@ Drive handbooks. This page records what was carried over, what was adapted, and 
 | --- | --- | --- |
 | Product personas: Renter, Host, Partner, Platform | Administrator, Project Manager, Cost Engineer, Site Engineer, HR Officer, Warehouse Keeper, Accountant | Different product |
 | CRLF line endings | LF everywhere (`.editorconfig`, `.gitattributes`); `.cmd` and `.bat` stay CRLF | DriveOPX is developed only on Windows. This repository is built on Windows and Linux (CI, cloud sessions), and mixed endings create churn |
-| `global.json` pins SDK 10.0.302 | Pins 10.0.403 | The version verified to build this repository |
+| SDK selection | `global.json` starts at 10.0.300 and permits newer stable .NET 10 feature bands | Developers and CI can use a compatible installed SDK |
 | Lock files enforced locally | `RestoreLockedMode` and `TreatWarningsAsErrors` only when `CI=true` | Keeps the inner loop fast while CI stays strict |
 | Angular Material mentioned in `AGENTS.md` | Not used; small shared UI primitives under `web/src/app/shared/ui` | DriveOPX's own `package.json` does not depend on it either; the written rule and the shipped code disagree there |
-| "PR first, squash-merge when done" using `gh` on a Windows PC | Commit task-related files, push to the designated branch, open a PR or merge only when asked | The delivery session for this repository forbids opening PRs unless requested |
+| Draft PR and squash merge | Keep authorized PRs current, check the reviewed revision before merging and verify the resulting tree | Opening a PR and merging each require user authorization |
 | "Opus decides, Sonnet builds, Haiku extracts", with Opus on most specialists | Sonnet 5.5 (`claude-sonnet-5-5`) is the session default. Haiku 5.5 (`claude-haiku-5-5`) covers narrow subagents, compaction, and lookups. Opus 5.5 (`claude-opus-5-5`) is a step-up, with `opusplan` when Opus should only plan. Fable 5.2 (`claude-fable-5-2`) is never the default | Everyday work stays on the cheapest model that is good at the job. Pins live in `.claude/settings.json` and `CLAUDE.md` |
 | Philippine business time and peso formatting | Kept (`Asia/Manila`, `₱`), configurable per organization | The legacy system's 12% VAT shows a Philippine context |
 
@@ -43,7 +51,8 @@ Drive handbooks. This page records what was carried over, what was adapted, and 
 | **Pre-beta credential posture** (agents may read, print, pass and commit credentials to the repository) | It is a decision by DriveOPX's owner for a private, pre-launch repository. It is unsafe as a default here: the retired desktop application committed a signing key (`ConstructOpxUI/*TemporaryKey.pfx`), a database file and commented-out connection strings with credentials. They left the tree when the app was deleted, but remain in git history `AGENTS.md` section 9 forbids committing credentials instead |
 | Pre-beta renter history sharing | DriveOPX product decision, unrelated |
 | DevFlow MCP checkpoints, Azure DevOps and Azure Boards workflow, `.mcp.json` | Tooling specific to the DriveOPX owner's accounts |
-| Codex, Cursor, ZCode directories and model tables | Claude Code is the tool configured here (`.claude/`). The same cost policy is in `AGENTS.md` so another Claude-capable tool can follow it without a second IDE stack |
+| Product-specific tool and account settings | ConstructOPX has its own Codex, Claude Code and Cursor configuration. Other projects’ vault profiles, reporting destinations, hosted environments and provider settings are outside its scope |
+| Rental, point-of-sale and fiscal issuance rules | ConstructOPX owns construction budgets, progress, warehouse and payroll rules in [business rules](../business-rules.md) |
 | Android emulator and Maestro testing, Capacitor shell, staging VPS deployment, Staging database migration rules | No mobile shell or hosted staging exists for this repository yet. Add them when they do |
 | Provider adapters (payments, social, ads, email, OCR) | No such integration exists in this product |
 | Skills tied to DriveOPX workflows (`seed-data`, `release-mobile-apps`, `restore-hosted-staging`, user-story and board skills) | Not applicable |

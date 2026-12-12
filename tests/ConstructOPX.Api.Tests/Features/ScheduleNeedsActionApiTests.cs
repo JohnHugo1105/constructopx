@@ -11,7 +11,7 @@ using static ConstructOPX.Api.Tests.Features.ScheduleApiTests;
 namespace ConstructOPX.Api.Tests.Features;
 
 /// <summary>
-/// The "Schedule activities past their planned finish" group of "Needs your action": one row per Active project with an activity past its planned
+/// The "Schedule activities past their planned finish" group of "Needs action": one row per Active project with an activity past its planned
 /// finish and below 100%, only for the people who plan the schedule, never with an amount, and a fixed number of statements however many rows.
 /// </summary>
 public sealed class ScheduleNeedsActionApiTests : IClassFixture<ConstructOpxApiFactory>

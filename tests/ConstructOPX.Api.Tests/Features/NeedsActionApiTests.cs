@@ -26,7 +26,7 @@ using static ConstructOPX.Api.Tests.Features.CostingTestKit;
 namespace ConstructOPX.Api.Tests.Features;
 
 /// <summary>
-/// "Needs your action" end to end on SQL Server: which groups each role receives (a group it can't act on is absent, not empty), what each
+/// "Needs action" end to end on SQL Server: which groups each role receives (a group it can't act on is absent, not empty), what each
 /// group counts, that another company's and archived projects' records never appear, that acting on an item removes it, that a Warehouse
 /// Keeper never receives anything money-shaped, and that both routes cost a fixed number of statements however many records wait.
 /// </summary>
@@ -436,6 +436,29 @@ public sealed class NeedsActionApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(1, Group(await admin.GetAsync<NeedsActionDto>(Full), "bills-to-issue").Count);
         Assert.True((await admin.PostAsync($"/api/client-invoices/{bill.Id}/discard", new { reason = "Wrong period", version = bill.Version })).IsSuccessStatusCode);
         Assert.Equal(0, Group(await admin.GetAsync<NeedsActionDto>(Full), "bills-to-issue").Count);
+    }
+
+    [SqlServerFact]
+    public async Task A_down_payment_draft_that_can_only_be_discarded_is_not_a_bill_to_issue()
+    {
+        var (admin, _) = await SignedInAsync(_factory);
+        using var _c = admin;
+        var project = await CreateProjectAsync(admin, contractPriceMinor: 1_000_000_00);
+        await admin.PutAsync<BillingTermsDto>($"/api/projects/{project.Id}/billing/terms",
+            new { retentionBps = 1_000, creditableWithholdingBps = 0, paymentTermsDays = 30, version = 0, advanceBps = 1_000 });
+        var billingDate = BondTestKit.Date(BondTestKit.Today().AddDays(-3));
+        var advance = await admin.PostAsync<ClientInvoiceDto>($"/api/projects/{project.Id}/billing/invoices",
+            new { kind = "Advance", billingDate, description = "Down payment" });
+
+        // While nothing is billed, the down payment is a bill someone can still issue.
+        var before = Group(await admin.GetAsync<NeedsActionDto>(Full), "bills-to-issue");
+        Assert.Equal([advance.Id], before.Rows.Select(row => row.Id));
+
+        // Once a progress bill is issued the down payment can never be issued: it is left out, though it still exists as a draft.
+        var progress = await DraftBillAsync(admin, project.Id, 100_000_00, BondTestKit.Today().AddDays(-3));
+        await admin.PostAsync<ClientInvoiceDto>($"/api/client-invoices/{progress.Id}/issue", new { version = progress.Version });
+        Assert.Equal(0, Group(await admin.GetAsync<NeedsActionDto>(Full), "bills-to-issue").Count);
+        Assert.Equal("Draft", (await admin.GetAsync<ClientInvoiceDto>($"/api/client-invoices/{advance.Id}")).Status);
     }
 
     [SqlServerFact]

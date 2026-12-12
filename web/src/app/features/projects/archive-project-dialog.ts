@@ -46,7 +46,7 @@ function noteRequiredForOther(control: AbstractControl): ValidationErrors | null
   imports: [ReactiveFormsModule, Dialog, Button, FieldGroup, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Archive this project?" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Archive this project?" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           {{ project().name }} will leave the project list and become read-only. It stays on record,

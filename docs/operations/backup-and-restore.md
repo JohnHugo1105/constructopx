@@ -10,15 +10,29 @@ export CONSTRUCTOPX_DB_PASSWORD='...'           # from the password manager; nev
 scripts/backup-database.sh            # database ConstructOpx on localhost,1433 by default; see the script header for every setting
 ```
 
-What it does, each step checked:
+**Backups are encrypted.** The script refuses to run without `CONSTRUCTOPX_BACKUP_CERT`, the path of a **public** certificate (PEM). The
+only exception is `CONSTRUCTOPX_BACKUP_ALLOW_UNENCRYPTED=true`, for a throwaway local test; never set it on a real server.
+
+What it does, each step checked (files are created private, `umask 077`):
 1. `BACKUP DATABASE ... WITH COPY_ONLY, CHECKSUM, COMPRESSION`: copy-only so it never disturbs another backup job's chain;
    checksum so page corruption is caught while writing.
 2. `RESTORE VERIFYONLY ... WITH CHECKSUM`: re-reads the file.
-3. Writes `<file>.bak.sha256`, so any copy can later be proven identical.
+3. Encrypts it with OpenSSL 3 (`openssl cms -encrypt`, AES-256-GCM, to the certificate) into `<file>.bak.cms` and removes the plain `.bak`. If
+   encryption fails the plain file is kept and the script fails, so a recovery point is never lost silently.
+4. Writes `<file>.bak.cms.sha256`, so any copy can later be proven identical.
 
-With the compose files the backup folder is `./backups` on the host (mounted into the SQL container at `/var/opt/mssql/backup`). Set
-`CONSTRUCTOPX_BACKUP_DIR=/var/opt/mssql/backup` (as SQL Server sees it) and `CONSTRUCTOPX_BACKUP_LOCAL_DIR=./backups` (as the script sees it).
-The script needs `sqlcmd` (the `mssql-tools18` package, or run it inside the SQL container).
+**Keys.** Make the pair once, on a trusted machine, not the database server:
+`openssl req -x509 -newkey rsa:4096 -sha256 -days 3650 -nodes -keyout backup-key.pem -out backup-cert.pem -subj "/CN=constructopx-backup"`.
+Copy only `backup-cert.pem` to the server. Keep `backup-key.pem` in the password manager **and** one offline copy; it is itself the single
+thing that makes every backup readable, so it is backed up too and never stored beside the backups. Replace the pair before the
+certificate expires (backups made with an old certificate need the old key). Rotate by making a new pair and keeping the old key for as
+long as old backups are kept.
+
+With the compose files the backup folder is on the host at `CONSTRUCTOPX_BACKUP_HOST_DIR` (default `/var/backups/constructopx`, outside the
+repository), mounted into the SQL container at `/var/opt/mssql/backup`. Create it once, private and owned by the SQL Server user
+(`sudo install -d -m 700 -o 10001 -g 0 /var/backups/constructopx`), and run the script as a user who may read it. Set
+`CONSTRUCTOPX_BACKUP_DIR=/var/opt/mssql/backup` (as SQL Server sees it) and `CONSTRUCTOPX_BACKUP_LOCAL_DIR=/var/backups/constructopx` (as the script sees it).
+The script needs `sqlcmd` (the `mssql-tools18` package, or run it inside the SQL container) and OpenSSL 3.
 
 The session keys (the `api-keys` volume, or wherever `DataProtection__KeysPath` points) are not in the database. Losing them only signs
 everyone out, so they need no special care beyond being kept private; back them up with the rest if you want sessions to survive a
@@ -41,6 +55,11 @@ credential that can write backups but cannot read or delete the live data. Keep 
 scripts/verify-restore.sh                     # newest backup, or pass a path
 ```
 
+For an encrypted backup (`.bak.cms`) it needs `CONSTRUCTOPX_BACKUP_KEY`, the path of the private key, supplied only for the check. Do the
+check on a **separate machine** that holds a copy of the backup and the key, not on the database server: the point is to prove the file
+can be read with only what you keep elsewhere. The script decrypts to a private scratch file next to the backup and deletes it when it
+ends, however it ends.
+
 It verifies the SHA-256 (refusing a file that changed), restores into a **temporary database** next to the real one, compares table
 and migration counts with the source, then drops the temporary database. It never restores over a live database. Run it **weekly**
 and keep the output as evidence.
@@ -60,7 +79,8 @@ Alerts without a named owner do not count: write down who receives them.
 
 1. Stop the API (`docker compose stop api web`) so nothing writes.
 2. **Take a fresh backup of what is there now**, even if it is damaged: you may need it.
-3. Verify the SHA-256 of the backup you will use, then `RESTORE VERIFYONLY ... WITH CHECKSUM`.
+3. Verify the SHA-256 of the backup you will use; decrypt it with the private key (`openssl cms -decrypt -binary -inform DER -inkey backup-key.pem -in <file>.bak.cms -out <file>.bak`);
+   then `RESTORE VERIFYONLY ... WITH CHECKSUM` on the decrypted file, and delete the decrypted file when done.
 4. Restore into a **new database name** first (and the document files archive into a **new folder** next to the live one) (`ConstructOpx_Restored`), inspect it (`select count(*)` on `Projects`, `CostEntries`; the latest
    `__EFMigrationsHistory` row), and only then decide: either point the API at the new database (change the connection string) or,
    if you must replace the live one, rename the damaged database first (`ALTER DATABASE ... MODIFY NAME`) instead of overwriting it.

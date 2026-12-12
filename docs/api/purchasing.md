@@ -84,7 +84,9 @@ gross are worked out once, by the same line rules budget lines and cost entries 
 `POST /api/projects/{projectId}/cost-entries` and `PUT /api/cost-entries/{id}` take an optional `purchaseOrderLineId`. The line must exist
 in the company, belong to an order of the same project, and that order must be **approved**; otherwise `422` on `purchaseOrderLineId`
 (the message does not say whether another company holds such a line). An invoice larger than the line is allowed: the line shows as
-over by the excess and its remainder is zero. On update the match is replaced by what is sent (null or absent clears it); a match the
+over by the excess and its remainder is zero. On update **an absent (or null) `purchaseOrderLineId` leaves the match as it is**, so a client
+that never sends the field cannot put an invoiced amount back into committed cost; a line replaces the match, and `clearPurchaseOrderLine: true`
+(sent without a line; naming one as well is `422` on `clearPurchaseOrderLine`) is what removes it. A match the
 entry already has is kept without checking the order's status again, so correcting an invoice whose order has since closed still works.
 `CostEntryDto` carries `purchaseOrderLineId?` and `purchaseOrderNumber?`.
 

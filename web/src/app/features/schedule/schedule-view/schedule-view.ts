@@ -14,7 +14,7 @@ import { Icon } from '../../../shared/ui/icon/icon';
 import { Menu } from '../../../shared/ui/menu/menu';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
-import { ReasonDialog } from '../../costing/ui/reason-dialog';
+import { ReasonDialog } from '../../../shared/ui/reason-dialog/reason-dialog';
 import { ProjectContext } from '../../projects/project-context';
 import { ActivityDialog } from '../activity-dialog';
 import { SCurveChart } from '../s-curve-chart';

@@ -13,7 +13,8 @@ internal sealed class ProgressRepository(ConstructOpxDbContext db) : IProgressRe
 {
     public async Task<IReadOnlyDictionary<Guid, BudgetLine>> GetActiveLinesAsync(Guid projectId, IReadOnlyCollection<Guid> ids,
         CancellationToken cancellationToken) =>
-        (await db.Set<BudgetLine>().AsNoTracking()
+        // Tracked on purpose: recording progress marks each changed line, which is what makes two saves on one line conflict.
+        (await db.Set<BudgetLine>()
             .Where(line => line.ProjectId == projectId && line.Status == BudgetLineStatus.Active && ids.Contains(line.Id))
             .ToListAsync(cancellationToken)).ToDictionary(line => line.Id);
 
@@ -62,6 +63,27 @@ internal sealed class ProgressReader(ConstructOpxDbContext db) : IProgressReader
 
         return rows.Select(row => new ProgressLineRow(row.Id, row.Description, row.Division, row.WbsCode, row.NetMinor, row.GrossMinor,
             row.Current?.PercentCompleteBps, row.Current?.AsOfDate)).ToArray();
+    }
+
+    public async Task<(int Total, IReadOnlyList<ProgressLineRow> Rows)> ListDivisionLinesAsync(Guid projectId, int? division, DateOnly asOf, PageRequest page,
+        CancellationToken cancellationToken)
+    {
+        var lines = db.Set<BudgetLine>().AsNoTracking()
+            .Where(line => line.ProjectId == projectId && line.Status == BudgetLineStatus.Active && line.Division == division);
+        var total = await lines.CountAsync(cancellationToken);
+        var rows = await lines
+            .OrderBy(line => line.WbsCode).ThenBy(line => line.Description).ThenBy(line => line.Id)
+            .Skip(page.Skip).Take(page.SafePageSize)
+            .Select(line => new
+            {
+                line.Id, line.Description, line.Division, line.WbsCode, line.NetMinor, line.GrossMinor,
+                Current = db.Set<ProgressEntry>().Where(entry => entry.BudgetLineId == line.Id && entry.AsOfDate <= asOf)
+                    .OrderByDescending(entry => entry.AsOfDate).ThenByDescending(entry => entry.RecordedAtUtc).ThenByDescending(entry => entry.Id)
+                    .Select(entry => new { entry.PercentCompleteBps, entry.AsOfDate }).FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+        return (total, rows.Select(row => new ProgressLineRow(row.Id, row.Description, row.Division, row.WbsCode, row.NetMinor, row.GrossMinor,
+            row.Current?.PercentCompleteBps, row.Current?.AsOfDate)).ToArray());
     }
 
     public async Task<MeasuredAmounts> SumActualAsync(Guid projectId, DateOnly asOf, CancellationToken cancellationToken)

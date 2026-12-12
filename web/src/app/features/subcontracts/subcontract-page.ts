@@ -21,7 +21,8 @@ import { Button } from '../../shared/ui/button/button';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { ConfirmActionDialog, ReasonDialog, VariationDialog } from './action-dialogs';
+import { ConfirmActionDialog, VariationDialog } from './action-dialogs';
+import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
 import { ClaimDialog } from './claim-dialog';
 import { PaymentDialog } from './payment-dialog';
 import {
@@ -41,7 +42,7 @@ import { Subcontract, SubcontractClaim, SubcontractPayment } from './subcontract
 import { Discussion } from '../collaboration/discussion';
 
 type OpenDialog =
-  | { readonly kind: 'award' | 'complete' | 'cancel' | 'variation' | 'release' }
+  | { readonly kind: 'award' | 'complete' | 'reopen' | 'cancel' | 'variation' | 'release' }
   | { readonly kind: 'claim'; readonly claim: SubcontractClaim | null }
   | {
       readonly kind: 'certify' | 'discard' | 'void-claim' | 'pay';
@@ -182,7 +183,7 @@ export class SubcontractPage {
         });
     }
     const terms = [
-      value.workItem ? `Counted under ${value.workItem}` : 'Not placed in the work breakdown',
+      value.workItem ? `Counted under ${value.workItem}` : 'Not assigned to a division',
       `Retention ${formatBps(value.retentionBps)}`,
       `Withholding tax ${formatBps(value.withholdingBps)}`,
       value.vatTreatment === 'Exempt' ? 'No VAT' : `VAT ${formatBps(value.vatRateBps)}`,
@@ -298,6 +299,8 @@ export class SubcontractPage {
     this.api.award(this.state.subcontract().id, this.state.subcontract().version);
   protected readonly complete = () =>
     this.api.complete(this.state.subcontract().id, this.state.subcontract().version);
+  protected readonly reopen = (reason: string) =>
+    this.api.reopen(this.state.subcontract().id, reason, this.state.subcontract().version);
   protected readonly cancel = (reason: string) =>
     this.api.cancel(this.state.subcontract().id, reason, this.state.subcontract().version);
   protected readonly addVariation = (variation: {

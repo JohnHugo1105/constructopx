@@ -1,18 +1,11 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { ApiError, asApiError } from '../../core/api/api-error';
+import { asApiError } from '../../core/api/api-error';
 import { DEFAULT_PAGE_SIZE } from '../../core/api/paged-result';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
+import { injectListQuery } from '../../shared/list-query/list-query';
 import { formatMoney } from '../../shared/presentation/money';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
@@ -22,6 +15,7 @@ import { Pager } from '../../shared/ui/pager/pager';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../shared/ui/viewport/viewport';
+import { latestValue } from '../costing/resource-helpers';
 import { BillingApi } from './billing-api';
 import { Receivables } from './billing.models';
 
@@ -67,11 +61,16 @@ import { Receivables } from './billing.models';
             <div class="totals__item totals__item--main">
               <dt>Still to collect</dt>
               <dd class="money">{{ info.outstanding }}</dd>
+              @if (info.allOverdue) {
+                <dd class="totals__note">All of it is overdue.</dd>
+              }
             </div>
-            <div class="totals__item">
-              <dt>Overdue</dt>
-              <dd class="money">{{ info.overdue }}</dd>
-            </div>
+            @if (!info.allOverdue) {
+              <div class="totals__item">
+                <dt>Overdue</dt>
+                <dd class="money">{{ info.overdue }}</dd>
+              </div>
+            }
             <div class="totals__item">
               <dt>Retention held</dt>
               <dd class="money">{{ info.retention }}</dd>
@@ -150,7 +149,7 @@ import { Receivables } from './billing.models';
             [pageSize]="info.pageSize"
             [total]="info.total"
             noun="projects"
-            (pageChange)="page.set($event)"
+            (pageChange)="query.setPage($event)"
           />
         </div>
       }
@@ -188,6 +187,12 @@ import { Receivables } from './billing.models';
         font-weight: 650;
         overflow-wrap: anywhere;
       }
+    }
+
+    .totals__note {
+      font-size: var(--text-sm);
+      font-weight: 400;
+      color: var(--color-danger);
     }
 
     .totals__item--main {
@@ -238,10 +243,22 @@ export class BillingPage {
   protected readonly canSeeBonds = computed(() => this.session.can(Permission.bondsRead));
   protected readonly viewport = inject(Viewport);
 
-  protected readonly receivables = signal<Receivables | null>(null);
-  protected readonly error = signal<ApiError | null>(null);
-  protected readonly loading = signal(true);
-  protected readonly page = signal(1);
+  /** The page lives in the address (`?page=2`), like every other list. */
+  protected readonly query = injectListQuery({});
+  protected readonly page = computed(() => this.query.values().page);
+
+  private readonly resource = rxResource({
+    params: () => this.page(),
+    stream: ({ params }) => this.api.receivables(params, DEFAULT_PAGE_SIZE),
+  });
+  protected readonly receivables = latestValue<Receivables>(this.resource);
+  protected readonly loading = computed(
+    () => this.resource.isLoading() && this.receivables() === undefined,
+  );
+  protected readonly error = computed(() => {
+    const failure = this.resource.error();
+    return failure ? asApiError(failure) : null;
+  });
 
   protected readonly view = computed(() => {
     const data = this.receivables();
@@ -250,6 +267,8 @@ export class BillingPage {
     return {
       outstanding: money(data.outstandingMinor),
       overdue: money(data.overdueMinor),
+      /** The same figure as "still to collect": one tile says it, so the page never shows one amount three times. */
+      allOverdue: data.overdueMinor > 0 && data.overdueMinor === data.outstandingMinor,
       retention: money(data.retentionHeldMinor),
       rows: data.rows.items.map((row) => ({
         id: row.projectId,
@@ -264,26 +283,7 @@ export class BillingPage {
     };
   });
 
-  constructor() {
-    effect(() => {
-      const page = this.page();
-      untracked(() => void this.fetch(page));
-    });
-  }
-
   protected load(): void {
-    void this.fetch(this.page());
-  }
-
-  private async fetch(page: number): Promise<void> {
-    this.loading.set(this.receivables() === null);
-    this.error.set(null);
-    try {
-      this.receivables.set(await firstValueFrom(this.api.receivables(page, DEFAULT_PAGE_SIZE)));
-    } catch (failure) {
-      this.error.set(asApiError(failure));
-    } finally {
-      this.loading.set(false);
-    }
+    this.resource.reload();
   }
 }

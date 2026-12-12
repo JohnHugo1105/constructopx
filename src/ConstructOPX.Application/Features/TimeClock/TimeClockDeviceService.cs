@@ -54,6 +54,18 @@ public sealed class TimeClockDeviceService(ITimeClockDeviceRepository devices, I
         return new DeviceKeyDto(await ReadAsync(device.Id, cancellationToken), key);
     }
 
+    /// <summary>Sets, changes or clears the networks a machine may send from. Empty means anywhere. Audited without the networks.</summary>
+    public async Task<TimeClockDeviceDto> SetAllowedNetworksAsync(Guid id, SetAllowedNetworksRequest request, CancellationToken cancellationToken)
+    {
+        var device = await LoadAsync(id, request.Version, cancellationToken);
+        device.SetAllowedNetworks(request.AllowedNetworks, clock.UtcNow);
+        audit.Record("TimeClock.DeviceNetworksChanged", nameof(TimeClockDevice), device.Id, device.AllowedNetworks is null
+            ? $"Let the time clock {device.Name} send from any address."
+            : $"Limited the time clock {device.Name} to its allowed networks.");
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await ReadAsync(device.Id, cancellationToken);
+    }
+
     public async Task<TimeClockDeviceDto> RevokeAsync(Guid id, VersionRequest request, CancellationToken cancellationToken)
     {
         var device = await LoadAsync(id, request.Version, cancellationToken);

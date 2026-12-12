@@ -76,6 +76,8 @@ public sealed class BillingApiTests : IClassFixture<ConstructOpxApiFactory>
 
     private static async Task<ProjectDto> CompleteAsync(ApiClient client, ProjectDto project)
     {
+        // Issuing a bill marks the project changed, so the version the caller holds may be an older one.
+        project = await client.GetAsync<ProjectDto>($"/api/projects/{project.Id}");
         var started = await client.PostAsync<ProjectDto>($"/api/projects/{project.Id}/start", new { version = project.Version });
         return await client.PostAsync<ProjectDto>($"/api/projects/{project.Id}/complete", new { version = started.Version });
     }
@@ -552,6 +554,32 @@ public sealed class BillingApiTests : IClassFixture<ConstructOpxApiFactory>
         var full = await PayAsync(client, bill, 197_600_000);
         Assert.Equal(0, full.OutstandingMinor);
         await ExpectRuleAsync(await PostPaymentAsync(client, full, 1), "This bill is fully paid.");
+    }
+
+    [SqlServerFact]
+    public async Task A_bill_or_payment_date_has_an_earliest_limit_and_a_payment_cannot_predate_its_bill()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await PricedProjectAsync(client);
+        await TermsAsync(client, project.Id);
+
+        var ancient = await client.PostAsync($"/api/projects/{project.Id}/billing/invoices", ProgressBody(224_000_000, date: "1999-12-31"));
+        Assert.Equal("Choose a valid date.", await ErrorMessageAsync(ancient, "billingDate"));
+        var floor = await client.PostAsync<ClientInvoiceDto>($"/api/projects/{project.Id}/billing/invoices", ProgressBody(224_000_000, date: "2000-01-01"));
+        Assert.Equal(new DateOnly(2000, 1, 1), floor.BillingDate);
+        await client.PostAsync<ClientInvoiceDto>($"/api/client-invoices/{floor.Id}/discard", new { reason = "Test date only", version = floor.Version });
+
+        var bill = await IssuedAsync(client, project.Id, 224_000_000);
+
+        var tooEarly = await client.PostAsync($"/api/client-invoices/{bill.Id}/payments", PaymentBody(bill, 1_000_00, paidOn: "2026-09-29"));
+        Assert.Equal("The payment date can't be before the billing date, 30 Sep 2026.", await ErrorMessageAsync(tooEarly, "paidOn"));
+        var ancientPayment = await client.PostAsync($"/api/client-invoices/{bill.Id}/payments", PaymentBody(bill, 1_000_00, paidOn: "1999-12-31"));
+        Assert.Equal("Choose a valid date.", await ErrorMessageAsync(ancientPayment, "paidOn"));
+
+        // Paid on the billing date itself is fine.
+        var paid = await client.PostAsync<ClientInvoiceDto>($"/api/client-invoices/{bill.Id}/payments", PaymentBody(bill, 1_000_00, paidOn: BillDate));
+        Assert.Equal(new DateOnly(2026, 9, 30), Assert.Single(paid.Payments).PaidOn);
     }
 
     [SqlServerFact]

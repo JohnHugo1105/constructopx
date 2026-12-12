@@ -66,7 +66,7 @@ public static class Permissions
     // The quantity-only receiving screen: the warehouse keeper records and voids deliveries without any purchasing permission, so never a price.
     public const string ReceivingRecord = "receiving.record";
 
-    // The "Needs your action" queue: everyone reads their own; which groups a person receives follows the permissions above.
+    // The "Needs action" queue: everyone reads their own; which groups a person receives follows the permissions above.
     public const string ActionsRead = "actions.read";
 
     private const AccessRole Admin = AccessRole.Administrator;

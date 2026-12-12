@@ -161,6 +161,11 @@ export function listItem(overrides: Partial<SubcontractListItem> = {}): Subcontr
     paidMinor: 0,
     outstandingMinor: 24_700_000,
     version: 4,
+    basis: 'ExcludingVat',
+    revisedSumNetMinor: 100_000_000,
+    revisedSumGrossMinor: 112_000_000,
+    certifiedNetMinor: 25_000_000,
+    certifiedGrossMinor: 28_000_000,
     ...overrides,
   };
 }

@@ -10,7 +10,6 @@ export interface UserAccount {
   /** True while the person still has a temporary password. */
   readonly mustChangePassword: boolean;
   readonly lastSignInUtc: string | null;
-  readonly lockedUntilUtc: string | null;
   readonly version: number;
 }
 
@@ -20,6 +19,8 @@ export interface CreateUserRequest {
   readonly email: string | null;
   readonly password: string;
   readonly roles: readonly string[];
+  /** Makes a repeated send return the same account instead of a second one. */
+  readonly clientRequestId?: string;
 }
 
 export interface UpdateUserRequest {

@@ -19,8 +19,11 @@ public interface IWorkerRepository
     /// <summary>The worker a form submission already hired, so a double click returns that worker instead of a second one.</summary>
     Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
 
-    /// <summary>The latest work day of this worker that a payroll run has already taken (draft or approved), or null when none has.</summary>
-    Task<DateOnly?> LatestWorkDateInPayrollAsync(Guid workerId, CancellationToken cancellationToken);
+    /// <summary>
+    /// The latest day already paid for this worker in a payroll run (draft or approved): a work day the run took, or a regular holiday it
+    /// paid without work. Null when none has.
+    /// </summary>
+    Task<DateOnly?> LatestPaidDateAsync(Guid workerId, CancellationToken cancellationToken);
 
     void Add(Worker worker);
 }
@@ -58,7 +61,8 @@ public sealed record WorkerCaseDto(Guid Id, DateOnly CaseDate, string Title, str
 /// <summary>
 /// A worker's profile. <c>CurrentRateMinor</c>, <c>CurrentRateUnit</c> and <c>Rates</c> are null, null and empty unless the caller may
 /// see pay (the payroll.read permission). <c>HasPunchCode</c> says whether the worker has a time clock badge code; the code itself is only on the
-/// badge (the time clock's badge pages).
+/// badge (the time clock's badge pages). <c>DateOfBirth</c>, <c>MaritalStatus</c>, <c>SpouseName</c>, <c>Religion</c>, <c>PresentAddress</c>,
+/// <c>ProvincialAddress</c> and <c>Cases</c> are null (empty for cases) unless the caller manages the workforce (workforce.manage) or may see pay.
 /// </summary>
 public sealed record WorkerDetailDto(Guid Id, string EmployeeNumber, string FirstName, string? MiddleName, string LastName, string FullName,
     DateOnly? DateOfBirth, DateOnly DateHired, string? MaritalStatus, string? SpouseName, string? Religion, string? EducationalAttainment,

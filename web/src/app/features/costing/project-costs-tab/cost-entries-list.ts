@@ -14,7 +14,7 @@ import {
 } from '../costing-labels';
 import { CostEntry } from '../costing.models';
 import { injectMinWidth } from '../ui/container-width';
-import { ScrollRegion } from '../ui/scroll-region';
+import { ScrollRegion } from '../../../shared/ui/scroll-region/scroll-region';
 
 /** One cost entry with every figure already written the way it is shown. */
 export interface CostEntryRow {

@@ -69,6 +69,9 @@ public sealed class TimeClockEndpoints : IEndpointModule
         devices.MapPost("/{id:guid}/rotate-key", async (Guid id, VersionRequest request, TimeClockDeviceService service, CancellationToken ct) =>
             Results.Ok(await service.RotateKeyAsync(id, request, ct))).RequirePermission(Permissions.SettingsManage);
 
+        devices.MapPut("/{id:guid}/allowed-networks", async (Guid id, SetAllowedNetworksRequest request, TimeClockDeviceService service, CancellationToken ct) =>
+            Results.Ok(await service.SetAllowedNetworksAsync(id, request, ct))).RequirePermission(Permissions.SettingsManage);
+
         devices.MapPost("/{id:guid}/revoke", async (Guid id, VersionRequest request, TimeClockDeviceService service, CancellationToken ct) =>
             Results.Ok(await service.RevokeAsync(id, request, ct))).RequirePermission(Permissions.SettingsManage);
     }

@@ -5,7 +5,6 @@ import { tap } from 'rxjs';
 import { asApiError } from '../../core/api/api-error';
 import { SessionState } from '../../core/session/session-state';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
-import { Button } from '../../shared/ui/button/button';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
@@ -21,7 +20,7 @@ import { NeedsActionState } from './needs-action-state';
  */
 @Component({
   selector: 'app-needs-action-page',
-  imports: [RouterLink, PageHeader, Button, StatusChip, EmptyState, Skeleton, ApiErrorAlert],
+  imports: [RouterLink, PageHeader, StatusChip, EmptyState, Skeleton, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './needs-action-page.html',
   styleUrl: './needs-action-page.scss',

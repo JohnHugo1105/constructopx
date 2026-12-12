@@ -45,6 +45,9 @@ export interface ProgressDivision {
   readonly budgetMinor: number;
   readonly earnedMinor: number;
   readonly percentBps: number | null;
+  /** How many budget lines the division holds. The lines themselves come a page at a time (ProgressApi.lines). */
+  readonly lineCount: number;
+  /** Empty in the report; kept so a report can still carry them. */
   readonly lines: readonly ProgressLine[];
 }
 

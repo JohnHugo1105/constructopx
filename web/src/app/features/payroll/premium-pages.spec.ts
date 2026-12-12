@@ -221,7 +221,7 @@ describe('HolidaysPage', () => {
     buttonNamed(dialog, 'Add holiday').click();
     await settle(fixture);
 
-    expect(addHoliday).toHaveBeenCalledWith('2026-12-25', 'Christmas Day', 'Regular');
+    expect(addHoliday).toHaveBeenCalledWith('2026-12-25', 'Christmas Day', 'Regular', expect.stringMatching(/^[0-9a-f-]{36}$/));
     expect(holidays).toHaveBeenCalledTimes(2);
   });
 
@@ -266,5 +266,18 @@ describe('ThirteenthMonthPage', () => {
     expect(calls[0]![0]).toBe(years[1]);
     expect(calls[0]![1]).toMatch(/\S{8,}/);
     expect(router.url).toBe('/payroll/run13');
+  });
+
+  it('opens on the year the run page asked for', async () => {
+    const last = new Date().getFullYear() - 1;
+    const { root } = await open(
+      ThirteenthMonthPage,
+      `/payroll/thirteenth-month?year=${last}`,
+      KEEPER,
+      {},
+      {},
+    );
+    const radios = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+    expect(radios.map((radio) => radio.checked)).toEqual([false, true]);
   });
 });

@@ -105,11 +105,14 @@ describe('CompanySettingsPage', () => {
     expect(TestBed.inject(SessionState).vatRateBps()).toBe(750);
   });
 
-  it('upper-cases the currency code and trims the name', async () => {
+  it('trims the name and sends the currency chosen from the list of ISO codes', async () => {
     const { harness, root, update, backend } = await open();
 
     type(root, '[formControlName="name"]', '  Acme Builders Inc  ');
-    type(root, '[formControlName="currencyCode"]', 'usd');
+    const currency = root.querySelector<HTMLSelectElement>('select[formControlName="currencyCode"]')!;
+    currency.value = 'USD';
+    currency.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(harness.fixture);
     save(root).click();
     await settle(harness.fixture);
 
@@ -119,6 +122,29 @@ describe('CompanySettingsPage', () => {
     });
     await flushMicrotasks(6);
     backend.expectOne('/api/identity/session').flush(sessionFixture());
+  });
+
+  it('offers currencies as a list, and warns in plain words that changing it does not convert existing amounts', async () => {
+    const { harness, root } = await open();
+
+    const options = texts(root, 'select[formControlName="currencyCode"] option');
+    expect(options).toContain('PHP - Philippine peso');
+    expect(options).toContain('USD - US dollar');
+    expect(root.textContent).not.toContain('Amounts are not converted');
+
+    const currency = root.querySelector<HTMLSelectElement>('select[formControlName="currencyCode"]')!;
+    currency.value = 'EUR';
+    currency.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle(harness.fixture);
+
+    expect(text(root, 'app-alert .alert__title')).toBe('Amounts are not converted');
+  });
+
+  it('groups the settings into Company, Pay, Time clock and Reports, with the long explanations folded away', async () => {
+    const { root } = await open();
+
+    expect(texts(root, 'form h2')).toEqual(['Company', 'Pay', 'Time clock', 'Reports']);
+    expect(texts(root, 'details.help summary')).toEqual(['How these are used', 'How these are used']);
   });
 
   it('refuses a VAT rate above 100% in plain words, and sends nothing', async () => {
@@ -234,5 +260,28 @@ describe('CompanySettingsPage', () => {
       .querySelector('[formControlName="timeZoneId"]')!
       .closest('app-form-field')!;
     expect(text(zoneField, '.field__error')).toBe('Choose a valid time zone.');
+  });
+
+  it('puts the refusal to change the paid hours per day under the hours field', async () => {
+    const message =
+      'Paid hours per day can\'t change while 2 attendance entries from 5 Oct 2026 are not in an approved payroll: they were recorded as 8-hour days. Approve the payrolls for those days first, then change this setting.';
+    const update = stub(() =>
+      throwError(
+        () =>
+          new ApiError({
+            status: 422,
+            title: 'Some details need your attention',
+            detail: 'Check the highlighted fields and try again.',
+            errors: { hoursPerDay: [message] },
+          }),
+      ),
+    );
+    const { harness, root } = await open(update);
+
+    save(root).click();
+    await settle(harness.fixture);
+
+    const field = root.querySelector('[formControlName="hoursPerDay"]')!.closest('app-form-field')!;
+    expect(text(field, '.field__error')).toBe(message);
   });
 });

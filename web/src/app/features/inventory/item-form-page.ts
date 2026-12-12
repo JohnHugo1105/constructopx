@@ -1,3 +1,4 @@
+import { dirtyOf, protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -44,7 +45,7 @@ import {
   RegisterItemRequest,
   UNIT_SUGGESTIONS,
 } from './inventory.models';
-import { RequestId } from './request-id';
+import { ClientRequestId } from '../../shared/request-id';
 import { dateNotAfter, greaterThanZero, notBlank } from './stock-validators';
 
 /** The form names the unit cost and the supplier the way the person does; the API has its own names for them. */
@@ -125,6 +126,9 @@ export class ItemFormPage {
   protected readonly isEdit = computed(() => this.id() !== undefined);
   protected readonly loadingItem = signal(false);
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
   protected readonly showSummary = signal(false);
@@ -155,7 +159,7 @@ export class ItemFormPage {
 
   private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('formElement');
   private readonly focusInvalid = injectFocusFirstInvalid();
-  private readonly requestId = new RequestId();
+  private readonly requestId = new ClientRequestId();
 
   constructor() {
     this.form.controls.category.valueChanges
@@ -246,6 +250,7 @@ export class ItemFormPage {
         : await firstValueFrom(this.api.register(this.registration()));
       this.requestId.renew();
       this.toast.success(id ? 'Details saved.' : 'Item registered.');
+      this.form.markAsPristine();
       await this.router.navigate(['/stock', saved.id]);
     } catch (failure) {
       const problem = asApiError(failure);
@@ -288,7 +293,7 @@ export class ItemFormPage {
       category: this.form.controls.category.value as InventoryCategory,
       // A single piece is always one; a tool takes what the person typed.
       quantity: rules.fixedQuantity ?? this.form.controls.quantity.value ?? 0,
-      clientRequestId: this.requestId.current(),
+      clientRequestId: this.requestId.current,
     };
   }
 }

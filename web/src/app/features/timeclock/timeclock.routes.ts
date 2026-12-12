@@ -1,6 +1,14 @@
-import { Routes } from '@angular/router';
+import { Routes, UrlMatchResult, UrlSegment } from '@angular/router';
 import { Permission } from '../../core/session/permissions';
 import { permissionGuard } from '../../core/session/auth-guards';
+
+const PROJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** One segment that is a project id: anything else under /time-clock is a wrong address, which falls through to "We can't find that page". */
+function projectIdMatcher(segments: UrlSegment[]): UrlMatchResult | null {
+  const [only] = segments;
+  return segments.length === 1 && only && PROJECT_ID.test(only.path) ? { consumed: segments, posParams: { projectId: only } } : null;
+}
 
 /**
  * Everything under `/time-clock`. The area opens for people who review scans or issue badges (checked where app.routes.ts loads this file); each
@@ -21,7 +29,7 @@ export const TIME_CLOCK_ROUTES: Routes = [
     loadComponent: () => import('./time-clock-review-page').then((m) => m.TimeClockReviewPage),
   },
   {
-    path: ':projectId',
+    matcher: projectIdMatcher,
     title: 'Time clock',
     canActivate: [permissionGuard(Permission.timeClockReview)],
     loadComponent: () => import('./time-clock-review-page').then((m) => m.TimeClockReviewPage),

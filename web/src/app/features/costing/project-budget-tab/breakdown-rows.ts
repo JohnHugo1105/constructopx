@@ -10,12 +10,14 @@ export interface BreakdownRow {
   /** A quiet line under the name: the division number, a work-breakdown code, or why the row needs explaining. */
   readonly note: string;
   readonly figures: Figures;
+  /** The group of lines with no division yet: an allocation gap to fix, not an overrun, so it is never shown as over budget. */
+  readonly unassigned: boolean;
   /** For a row that holds others: how many of them are over budget, unbudgeted or near the limit ("1 over budget"). */
   readonly attention: string;
   readonly children: readonly BreakdownRow[];
 }
 
-const UNCLASSIFIED_NOTE = 'These lines have no division yet.';
+const UNCLASSIFIED_NOTE = 'Budget and costs that have no division yet. Give them one to see where they belong.';
 const NO_BUDGET_NOTE = 'No budget was set for this.';
 
 function figuresOf(source: Figures): Figures {
@@ -45,6 +47,7 @@ export function breakdownRows(summary: CostSummary, view: BreakdownView): Breakd
             .filter(Boolean)
             .join(' · '),
           figures: figuresOf(code),
+          unassigned: false,
           attention: '',
           children: [],
         }));
@@ -58,6 +61,7 @@ export function breakdownRows(summary: CostSummary, view: BreakdownView): Breakd
                   .filter(Boolean)
                   .join(' · '),
           figures: figuresOf(division),
+          unassigned: division.division === null,
           attention: describeAttention(countAttention(children.map((child) => child.figures))),
           children,
         };
@@ -68,6 +72,7 @@ export function breakdownRows(summary: CostSummary, view: BreakdownView): Breakd
         name: sub.name,
         note: unbudgetedNote(sub),
         figures: figuresOf(sub),
+        unassigned: false,
         attention: '',
         children: [],
       }));
@@ -77,6 +82,7 @@ export function breakdownRows(summary: CostSummary, view: BreakdownView): Breakd
         name: type.label,
         note: unbudgetedNote(type),
         figures: figuresOf(type),
+        unassigned: false,
         attention: '',
         children: [],
       }));
@@ -93,10 +99,10 @@ export interface BreakdownChoice {
  * (otherwise the one row would just be the whole project again); by type when there is anything to split.
  */
 export function availableViews(summary: CostSummary): BreakdownChoice[] {
-  const views: BreakdownChoice[] = [{ value: 'division', label: 'By division' }];
+  const views: BreakdownChoice[] = [{ value: 'division', label: 'Division' }];
   if (summary.bySubProject.some((row) => row.subProjectId !== null))
-    views.push({ value: 'subProject', label: 'By sub-project' });
-  if (summary.byItemType.length > 0) views.push({ value: 'itemType', label: 'By type' });
+    views.push({ value: 'subProject', label: 'Sub-project' });
+  if (summary.byItemType.length > 0) views.push({ value: 'itemType', label: 'Type' });
   return views;
 }
 

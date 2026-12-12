@@ -25,7 +25,7 @@ import { Icon } from '../../shared/ui/icon/icon';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { formatQuantity } from '../costing/costing-labels';
-import { ReasonDialog } from '../costing/ui/reason-dialog';
+import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
 import { ProjectContext } from '../projects/project-context';
 import { ChangeOrderFormDialog } from './change-order-form-dialog';
 import { ChangeOrderLineDialog } from './change-order-line-dialog';

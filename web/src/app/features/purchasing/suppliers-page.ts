@@ -70,7 +70,7 @@ export class SupplierListState {
 
 /**
  * The firms the company buys from and hires: one spelling each, so orders and invoices name the same firm. People who manage firms
- * get the one next step, "Add a firm"; archived firms sit behind "Show archived firms".
+ * get the one next step, "Add a supplier"; archived firms sit behind "Show archived suppliers".
  */
 @Component({
   selector: 'app-suppliers-page',

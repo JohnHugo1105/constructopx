@@ -3,13 +3,13 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { ApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
-import { buttonNamed, settle, text, texts, type } from '../../../testing/dom';
+import { buttonNamed, flushMicrotasks, settle, text, texts, type } from '../../../testing/dom';
 import { signInForTest } from '../../../testing/session-fixture';
 import { PROJECT_ID, projectFixture } from '../../costing/testing/costing-fixtures';
 import { ProjectContext } from '../../projects/project-context';
@@ -17,14 +17,17 @@ import { ProjectsApi } from '../../projects/projects-api';
 import { Project } from '../../projects/projects.models';
 import { ScheduleApi } from '../../schedule/schedule-api';
 import { curveFixture, scheduleFixture } from '../../schedule/testing/schedule-fixtures';
-import { ProgressApi } from '../progress-api';
+import { INLINE_LINE_LIMIT, ProgressApi } from '../progress-api';
 import { Progress } from '../progress.models';
+import { ProgressState } from '../progress-state';
 import {
   COLUMNS_ID,
   FOOTINGS_ID,
   manyLinesFixture,
+  linesPage,
   progressFixture,
   untouchedFixture,
+  withoutLines,
 } from '../testing/progress-fixtures';
 import { ProjectProgressTab } from './project-progress-tab';
 
@@ -44,7 +47,14 @@ const WRITER = [...READER, Permission.progressWrite];
 
 async function open(options: Options = {}) {
   const api = {
-    get: stub(() => of(options.report ?? progressFixture())),
+    get: stub(() => {
+      const report = options.report ?? progressFixture();
+      const lineCount = report.divisions.reduce((total, division) => total + division.lineCount, 0);
+      return of(lineCount <= INLINE_LINE_LIMIT ? report : withoutLines(report));
+    }),
+    lines: stub((_project, division, page, pageSize) =>
+      of(linesPage(options.report ?? progressFixture(), division as number | null, page as number, pageSize as number)),
+    ),
     history: stub(() => of({ items: [], total: 0, page: 1, pageSize: 10 })),
     record: stub(() => of({ asOfDate: '2026-11-02', linesUpdated: 1, recordedAtUtc: '2026-11-02T03:00:00Z' })),
     ...options.api,
@@ -157,13 +167,15 @@ describe('ProjectProgressTab: the summary', () => {
 
 describe('ProjectProgressTab: the lines', () => {
   it('groups lines by division with each division rolled up, and a short list starts open', async () => {
-    const { root } = await open();
+    const { root, api } = await open();
 
     expect(texts(root, '.division__name')).toEqual(['Concrete', 'Unclassified']);
     expect(texts(root, '.division__figure')).toEqual(['40%', '100%']);
     expect(texts(root, '.division__sub')[0]).toBe('₱600,000.00 worth of ₱1,500,000.00 · 2 lines');
     expect(texts(root, '.line__name')).toEqual(['Footings', 'Columns', 'Site office']);
     expect(texts(root, '.line__meta')[0]).toBe('3100 · ₱1,000,000.00 budget · Updated 20 Oct 2026');
+    expect(api.get).toHaveBeenCalledOnce();
+    expect(api.lines).not.toHaveBeenCalled();
   });
 
   it('folds and opens a division', async () => {
@@ -179,8 +191,10 @@ describe('ProjectProgressTab: the lines', () => {
   });
 
   it('starts folded and draws only part of a very long division until asked for more', async () => {
-    const { harness, root } = await open({ report: manyLinesFixture(100) });
+    const { harness, root, api } = await open({ report: manyLinesFixture(100) });
     expect(root.querySelectorAll('.line').length).toBe(0);
+    // The report carries no lines: none are fetched until a division is opened.
+    expect(api.lines).not.toHaveBeenCalled();
 
     root.querySelector<HTMLButtonElement>('.division__head')!.click();
     await settle(harness.fixture);
@@ -189,6 +203,44 @@ describe('ProjectProgressTab: the lines', () => {
     buttonNamed(root, 'Show more lines (60 left)').click();
     await settle(harness.fixture);
     expect(root.querySelectorAll('.line').length).toBe(80);
+    // A page of 40 at a time, never the whole division.
+    expect(api.lines.mock.calls.map((call) => [call[2], call[3], call[4]])).toEqual([
+      [1, 40, progressFixture().asOfDate],
+      [2, 40, progressFixture().asOfDate],
+    ]);
+  });
+
+  it('waits for an in-flight load before refreshing both loaded pages, and keeps edits made meanwhile', async () => {
+    const report = manyLinesFixture(100);
+    const secondPage = new Subject<ReturnType<typeof linesPage>>();
+    let requests = 0;
+    const lines = stub((_project, division, page, pageSize) => {
+      requests++;
+      return requests === 2
+        ? secondPage
+        : of(linesPage(report, division as number | null, page as number, pageSize as number));
+    });
+    const { harness, root } = await open({ report, api: { lines } });
+    const state = harness.routeDebugElement!.injector.get(ProgressState);
+
+    root.querySelector<HTMLButtonElement>('.division__head')!.click();
+    await settle(harness.fixture);
+    buttonNamed(root, 'Show more lines (60 left)').click();
+    state.reload();
+    await settle(harness.fixture);
+    expect(lines).toHaveBeenCalledTimes(2);
+    const description = report.divisions[0]!.lines[0]!.description;
+    await typePercent(harness, root, description, '75');
+
+    secondPage.next(linesPage(report, report.divisions[0]!.division, 2, 40));
+    secondPage.complete();
+    await flushMicrotasks(8);
+    await settle(harness.fixture);
+
+    expect(lines.mock.calls.map((call) => call[2])).toEqual([1, 2, 1, 2]);
+    expect(root.querySelectorAll('.line')).toHaveLength(80);
+    expect(percentField(root, description)?.value).toBe('75');
+    expect(text(root, '.savebar__count')).toBe('1 line changed');
   });
 
   it('shows a line that was never updated as not updated yet', async () => {
@@ -310,6 +362,38 @@ describe('ProjectProgressTab: recording', () => {
     expect(text(root, '.savebar__count')).toBe('1 line changed');
   });
 
+  it('sends the percentage originally edited after a refresh reveals a newer saved percentage', async () => {
+    const original = progressFixture();
+    const current = progressFixture({
+      divisions: original.divisions.map((division) => ({
+        ...division,
+        lines: division.lines.map((line) => line.budgetLineId === FOOTINGS_ID ? { ...line, percentBps: 5500 } : line),
+      })),
+    });
+    const get = stub(() => of(current)).mockReturnValueOnce(of(original));
+    const conflict = new ApiError({
+      status: 409,
+      title: 'This record changed',
+      detail: 'Someone else changed this record while you were editing.',
+      code: 'concurrency_conflict',
+    });
+    const record = stub(() => throwError(() => conflict));
+    const { harness, root } = await open({ api: { get, record } });
+    await typePercent(harness, root, 'Footings', '70');
+
+    harness.routeDebugElement!.injector.get(ProgressState).reload();
+    await settle(harness.fixture);
+    expect(percentField(root, 'Footings')?.value).toBe('70');
+    buttonNamed(root, 'Save progress').click();
+    await settle(harness.fixture);
+
+    expect(record).toHaveBeenCalledWith(PROJECT_ID, expect.objectContaining({
+      lines: [{ budgetLineId: FOOTINGS_ID, percentBps: 7000, note: null, expectedPercentBps: 5000 }],
+    }));
+    expect(text(root, '.savebar')).toContain('This record changed');
+    expect(text(root, '.savebar__count')).toBe('1 line changed');
+  });
+
   it('discards the edits when asked', async () => {
     const { harness, root } = await open();
     await typePercent(harness, root, 'Footings', '60');
@@ -414,6 +498,46 @@ describe('ProjectProgressTab: the schedule view', () => {
 
     expect(root.querySelector('app-schedule-view')).not.toBeNull();
     expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('keeps and saves inline edits with a second division when returning to a report that now needs paging', async () => {
+    const concrete = progressFixture().divisions[0]!;
+    const otherDivision = (count: number) => ({ ...manyLinesFixture(count).divisions[0]!, division: 4, name: 'Masonry' });
+    const inline = progressFixture({ divisions: [concrete, otherDivision(23)] });
+    const larger = progressFixture({ divisions: [concrete, otherDivision(24)] });
+    const get = stub(() => of(withoutLines(larger))).mockReturnValueOnce(of(inline));
+    const concretePage = new Subject<ReturnType<typeof linesPage>>();
+    const lines = stub((_project, division) => division === 3
+      ? concretePage
+      : of(linesPage(larger, 4, 1, 40)));
+    const { harness, root, api } = await open({ permissions: SCHEDULER, api: { get, lines } });
+    await typePercent(harness, root, 'Footings', '70');
+
+    buttonNamed(root, 'Schedule').click();
+    await settle(harness.fixture);
+    buttonNamed(root, 'Update progress').click();
+    await settle(harness.fixture);
+    await settle(harness.fixture);
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(percentField(root, 'Footings')?.value).toBe('70');
+    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    root.querySelectorAll<HTMLButtonElement>('.division__head')[1]!.click();
+    await settle(harness.fixture);
+    await typePercent(harness, root, 'Line 1', '35');
+    expect(text(root, '.savebar__count')).toBe('2 lines changed');
+
+    buttonNamed(root, 'Save progress').click();
+    await settle(harness.fixture);
+    expect(api.record).toHaveBeenCalledWith(PROJECT_ID, expect.objectContaining({
+      lines: [
+        { budgetLineId: FOOTINGS_ID, percentBps: 7000, note: null, expectedPercentBps: 5000 },
+        { budgetLineId: larger.divisions[1]!.lines[0]!.budgetLineId, percentBps: 3500, note: null, expectedPercentBps: 1000 },
+      ],
+    }));
+    concretePage.next(linesPage(larger, 3, 1, 40));
+    concretePage.complete();
+    await flushMicrotasks(8);
   });
 
   it('says when the planned value follows the schedule', async () => {

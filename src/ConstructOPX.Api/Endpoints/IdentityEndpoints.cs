@@ -1,5 +1,6 @@
 using ConstructOPX.Api.Security;
 using ConstructOPX.Application.Features.Identity;
+using ConstructOPX.Domain.Common;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace ConstructOPX.Api.Endpoints;
@@ -19,8 +20,13 @@ public sealed class IdentityEndpoints : IEndpointModule
 
         // First-time setup is offered only while it is switched on in configuration AND the system has no users, so a production
         // deployment that forgot the switch never shows (or accepts) an open "create the administrator" page.
-        group.MapGet("/setup-status", async (AuthService auth, IConfiguration configuration, CancellationToken ct) =>
-            Results.Ok(new SetupStatusDto(configuration.GetValue("Bootstrap:Enabled", false) && await auth.NeedsSetupAsync(ct)))).AllowAnonymous();
+        // Outside Development it also needs a setup code (Bootstrap:Token); with none configured setup is not offered at all.
+        group.MapGet("/setup-status", async (AuthService auth, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
+        {
+            var mode = BootstrapGate.ModeOf(configuration, environment);
+            var offered = mode is SetupMode.Open or SetupMode.NeedsCode && await auth.NeedsSetupAsync(ct);
+            return Results.Ok(new SetupStatusDto(offered, offered && mode == SetupMode.NeedsCode));
+        }).AllowAnonymous();
 
         group.MapPost("/sign-in", async (SignInRequest request, HttpContext context, AuthService auth, CancellationToken ct) =>
         {
@@ -30,9 +36,12 @@ public sealed class IdentityEndpoints : IEndpointModule
         }).AllowAnonymous().RequireRateLimiting("sign-in");
 
         // First-time setup: allowed once, while the system has no users, and only when switched on in configuration.
-        group.MapPost("/bootstrap", async (BootstrapRequest request, HttpContext context, AuthService auth, IConfiguration configuration, CancellationToken ct) =>
+        group.MapPost("/bootstrap", async (BootstrapRequest request, HttpContext context, AuthService auth, IConfiguration configuration, IHostEnvironment environment, CancellationToken ct) =>
         {
-            if (!configuration.GetValue("Bootstrap:Enabled", false)) return Results.NotFound();
+            var mode = BootstrapGate.ModeOf(configuration, environment);
+            if (mode is SetupMode.Off or SetupMode.NotConfigured) return Results.NotFound();
+            if (mode == SetupMode.NeedsCode && !BootstrapGate.CodeMatches(configuration, request.SetupCode))
+                throw new ValidationFailedException("setupCode", "That setup code isn't right. Use the code your administrator set when installing ConstructOPX.");
             var signedIn = await auth.BootstrapAsync(request, ct);
             await SessionCookies.SignInAsync(context, signedIn);
             return Results.Created("/api/identity/session", signedIn.Session);
@@ -64,5 +73,5 @@ public sealed class IdentityEndpoints : IEndpointModule
         }).RequireRateLimiting("sign-in");
     }
 
-    public sealed record SetupStatusDto(bool NeedsSetup);
+    public sealed record SetupStatusDto(bool NeedsSetup, bool SetupCodeRequired);
 }

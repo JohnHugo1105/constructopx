@@ -344,7 +344,7 @@ describe('ProjectTeamTab recorded entries', () => {
     expect(rows).toHaveLength(2);
     // Recorded hours need no badge of their own: only a lock is worth saying.
     expect(rows[0]!.querySelector('app-status-chip')).toBeNull();
-    expect(texts(rows[0]!, 'button')).toEqual(['Change hours', 'Remove']);
+    expect(texts(rows[0]!, 'button')).toEqual(['Change hours', 'Void']);
     expect(text(rows[1]!, 'app-status-chip')).toBe('In a payroll run');
     expect(texts(rows[1]!, 'button')).toEqual([]);
     expect(text(rows[1]!, '.line__hours')).toBe('8 h');
@@ -434,23 +434,23 @@ describe('ProjectTeamTab recorded entries', () => {
     expect(text(row, '.line__hours')).toBe('8 h + 1.5 h overtime');
   });
 
-  it('removes an entry only with a reason', async () => {
+  it('voids an entry only with a reason', async () => {
     const { root, fixture, api } = await open({ sheet: recorded });
     const row = root.querySelector<HTMLElement>('li.line--saved')!;
 
-    buttonNamed(row, 'Remove').click();
+    buttonNamed(row, 'Void').click();
     await settle(fixture);
-    buttonNamed(root, 'Remove entry').click();
+    buttonNamed(root, 'Void entry').click();
     await settle(fixture);
     expect(api['voidAttendance']).not.toHaveBeenCalled();
     expect(text(root, 'app-void-attendance-dialog .field__error')).toBe(
-      'Say why the entry is being removed.',
+      'Say why the entry is being voided.',
     );
 
     const reason = root.querySelector<HTMLTextAreaElement>('app-void-attendance-dialog textarea')!;
     reason.value = 'Entered on the wrong day';
     reason.dispatchEvent(new Event('input', { bubbles: true }));
-    buttonNamed(root, 'Remove entry').click();
+    buttonNamed(root, 'Void entry').click();
     await settle(fixture);
 
     expect(api['voidAttendance']).toHaveBeenCalledWith('e1', {
@@ -495,6 +495,10 @@ describe('ProjectTeamTab for people who cannot record', () => {
       'Jose Garcia',
     ]);
     expect(root.querySelector('input[type="checkbox"]')).toBeNull();
+    // One plain line says nothing is recorded; it is not repeated on every worker, where it would read as a task.
+    expect(root.textContent).toContain('No attendance recorded for this day yet');
+    expect(root.textContent).not.toContain('No hours recorded');
+    expect(root.textContent).not.toContain('workers not recorded yet');
   });
 
   it('says plainly when no one is posted to the project that day', async () => {

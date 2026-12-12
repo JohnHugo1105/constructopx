@@ -116,20 +116,20 @@ const KIND_FILTERS: readonly { value: '' | BondKind; label: string }[] = [
               </label>
             }
             <label>
-              <span class="filters__label">Whose</span>
+              <span class="filters__label">Posted or received</span>
               <select
                 appControl
                 #directionSelect
                 (change)="state.query.set({ direction: asDirection(directionSelect.value) })"
               >
                 <option value="" [selected]="state.query.values().direction === ''">
-                  Posted and received
+                  Both
                 </option>
                 <option value="Posted" [selected]="state.query.values().direction === 'Posted'">
                   Posted by us
                 </option>
                 <option value="Received" [selected]="state.query.values().direction === 'Received'">
-                  Received from firms
+                  Received from suppliers
                 </option>
               </select>
             </label>
@@ -330,7 +330,7 @@ export class BondsPage {
       );
     if (t.received.activeCount > 0)
       parts.push(
-        `Received from firms: ${formatMoney(t.received.activeAmountMinor, t.currencyCode)} in ${count(t.received.activeCount)}.`,
+        `Received from suppliers: ${formatMoney(t.received.activeAmountMinor, t.currencyCode)} in ${count(t.received.activeCount)}.`,
       );
     return parts.join(' ');
   });

@@ -39,6 +39,9 @@ public sealed class SubcontractEndpoints : IEndpointModule
         group.MapPost("/{id:guid}/complete", async (Guid id, VersionRequest request, SubcontractService subcontracts, CancellationToken ct) =>
             Results.Ok(await subcontracts.CompleteAsync(id, request, ct))).RequirePermission(Permissions.SubcontractsApprove);
 
+        group.MapPost("/{id:guid}/reopen", async (Guid id, SubcontractReasonRequest request, SubcontractService subcontracts, CancellationToken ct) =>
+            Results.Ok(await subcontracts.ReopenAsync(id, request, ct))).RequirePermission(Permissions.SubcontractsApprove);
+
         // Draft: subcontracts.manage; awarded: subcontracts.approve (checked by the service).
         group.MapPost("/{id:guid}/cancel", async (Guid id, SubcontractReasonRequest request, SubcontractService subcontracts, CancellationToken ct) =>
             Results.Ok(await subcontracts.CancelAsync(id, request, ct))).RequirePermission(Permissions.SubcontractsRead);

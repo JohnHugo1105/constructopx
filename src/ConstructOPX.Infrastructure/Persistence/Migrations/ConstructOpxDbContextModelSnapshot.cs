@@ -47,6 +47,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("OccurredAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("SourceAddress")
+                        .HasMaxLength(45)
+                        .HasColumnType("nvarchar(45)");
+
                     b.Property<string>("Summary")
                         .IsRequired()
                         .HasMaxLength(500)
@@ -1397,10 +1401,45 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.ToTable("ProjectDocuments", (string)null);
                 });
 
+            modelBuilder.Entity("ConstructOPX.Domain.Features.Identity.KnownSignInAddress", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AddressHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("LastSeenUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Salt")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserKnownAddresses", (string)null);
+                });
+
             modelBuilder.Entity("ConstructOPX.Domain.Features.Identity.User", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClientRequestId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -1414,16 +1453,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
 
-                    b.Property<int>("FailedSignInCount")
-                        .HasColumnType("int");
-
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
                     b.Property<DateTimeOffset?>("LastSignInUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<DateTimeOffset?>("LockedUntilUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<bool>("MustChangePassword")
@@ -1461,6 +1494,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("Username")
                         .IsUnique();
+
+                    b.HasIndex("TenantId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("[ClientRequestId] IS NOT NULL");
 
                     b.ToTable("Users", (string)null);
                 });
@@ -1843,6 +1880,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ClientRequestId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -1870,6 +1911,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("[ClientRequestId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "Date")
                         .IsUnique();
@@ -2125,6 +2170,12 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<long>("ThirteenthMonthBasisMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("ThirteenthMonthDraftYear")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ThirteenthMonthEarlierMinor")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("ThirteenthMonthPayMinor")
                         .HasColumnType("bigint");
 
@@ -2148,8 +2199,11 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "WorkerId");
 
-                    b.HasIndex("TenantId", "WorkerId", "ThirteenthMonthYear")
+                    b.HasIndex("TenantId", "WorkerId", "ThirteenthMonthDraftYear")
                         .IsUnique()
+                        .HasFilter("[ThirteenthMonthDraftYear] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "WorkerId", "ThirteenthMonthYear")
                         .HasFilter("[ThirteenthMonthYear] IS NOT NULL");
 
                     b.ToTable("PayrollLines", (string)null);
@@ -2337,6 +2391,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
 
+                    b.Property<string>("ClientRequestId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
                     b.Property<long?>("ContractPriceMinor")
                         .HasColumnType("bigint");
 
@@ -2383,6 +2441,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("[ClientRequestId] IS NOT NULL");
 
                     b.HasIndex("TenantId", "NormalizedName")
                         .IsUnique();
@@ -3146,6 +3208,16 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ProjectId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ReopenReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTimeOffset?>("ReopenedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ReopenedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("RetentionBps")
                         .HasColumnType("int");
 
@@ -3473,6 +3545,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ArchivedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("ClientRequestId")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
                     b.Property<string>("ContactPerson")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
@@ -3524,6 +3600,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("TenantId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("[ClientRequestId] IS NOT NULL");
+
                     b.HasIndex("TenantId", "NormalizedName")
                         .IsUnique();
 
@@ -3536,6 +3616,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("AllowedNetworks")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
 
                     b.Property<string>("ClientRequestId")
                         .HasMaxLength(80)
@@ -3560,6 +3644,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("LastSeenAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<DateTimeOffset?>("LastSeenAtUtc")
                         .HasColumnType("datetimeoffset");
@@ -3648,6 +3736,9 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("RecordedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("Settled")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -3695,6 +3786,12 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "DeviceId", "ClientPunchId")
                         .IsUnique()
                         .HasFilter("[ClientPunchId] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "ProjectId", "WorkDate")
+                        .HasDatabaseName("IX_TimePunches_Waiting")
+                        .HasFilter("[Settled] = 0");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "ProjectId", "WorkDate"), new[] { "WorkerId", "Direction", "NotPostedHere", "Status" });
 
                     b.HasIndex("TenantId", "WorkerId", "WorkDate");
 

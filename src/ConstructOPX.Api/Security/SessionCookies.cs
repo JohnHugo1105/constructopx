@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -11,7 +12,7 @@ public static class SessionCookies
     public const string Scheme = "constructopx-session";
     public const string CsrfCookieName = "XSRF-TOKEN";
 
-    public static ClaimsPrincipal CreatePrincipal(SignedInSession signedIn)
+    public static ClaimsPrincipal CreatePrincipal(SignedInSession signedIn, DateTimeOffset issuedAt)
     {
         var session = signedIn.Session;
         var roles = (int)AccessRoleParser.Parse(session.Roles);
@@ -23,7 +24,8 @@ public static class SessionCookies
             new(ClaimNames.DisplayName, session.DisplayName),
             new(ClaimNames.Roles, roles.ToString()),
             new(ClaimNames.MustChangePassword, session.MustChangePassword ? "true" : "false"),
-            new(ClaimNames.SecurityStamp, signedIn.SecurityStamp.ToString("N"))
+            new(ClaimNames.SecurityStamp, signedIn.SecurityStamp.ToString("N")),
+            new(ClaimNames.IssuedAt, issuedAt.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture))
         };
         return new ClaimsPrincipal(new ClaimsIdentity(claims, Scheme));
     }
@@ -34,7 +36,7 @@ public static class SessionCookies
     /// </summary>
     public static async Task SignInAsync(HttpContext context, SignedInSession signedIn)
     {
-        var principal = CreatePrincipal(signedIn);
+        var principal = CreatePrincipal(signedIn, context.RequestServices.GetRequiredService<IClock>().UtcNow);
         context.RequestServices.GetRequiredService<IMemoryCache>().Remove($"session:{signedIn.Session.Username}");
         await context.SignInAsync(Scheme, principal, new AuthenticationProperties { IsPersistent = false });
         context.User = principal;

@@ -168,6 +168,7 @@ from the date's holiday (if any) and the worker's rest day. The server decides i
   following the labor department's definition of basic salary). Store the plain-rate basic amount on each regular run line so the sum is
   exact and cheap to read.
 * Amount per worker = `round(sum of basic / 12)`. A worker with no basic pay in the year is not included.
+* *Superseded by business-rules.md 6.14 (December 2026):* one **draft** 13th-month line per worker per year; once one is approved, a later run pays only the difference.
 * One live (not void) 13th-month line per worker per year; a second run for the same year includes only workers not already in a live run.
 * **No statutory contributions and no tax withheld on this run** (**Default**: tax exemption up to the legal ceiling is not tracked, so the
   full amount is paid and any tax on an excess is a manual deduction). Manual deductions still work.
@@ -180,6 +181,7 @@ from the date's holiday (if any) and the worker's rest day. The server decides i
 * Preparing or recalculating it is refused, saving nothing, when a project or sub-project its cost would be charged to is archived; the
   message names them all ("Riverside Residences is archived. Restore it to charge its share of the 13th-month pay, then archive it
   again.").
+* *Superseded by business-rules.md 6.14: approving a regular run is never refused for the 13th-month pay; only voiding one that a 13th-month payroll already counted is.*
 * While a live 13th-month line for the year exists for any of a regular run's workers, voiding that approved regular run and approving
   a regular run whose period ends in that year are both refused ("Void the 13th-month pay first, ..."), so the 13th-month pay never goes
   quietly out of date (business rules 6.14).

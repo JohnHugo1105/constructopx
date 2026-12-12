@@ -23,9 +23,13 @@ export const RECENT_ATTENDANCE_COUNT = 7;
           @for (row of rows(); track row.id) {
             <li class="days__row">
               <span class="days__date">{{ row.date }}</span>
-              <a class="days__project" [routerLink]="['/projects', row.projectId, 'team']">{{
-                row.project
-              }}</a>
+              @if (row.showProject) {
+                <a class="days__project" [routerLink]="['/projects', row.projectId, 'team']">{{
+                  row.project
+                }}</a>
+              } @else {
+                <span class="days__project"></span>
+              }
               <span class="days__hours">{{ row.hours }}</span>
               @if (row.day; as day) {
                 <app-status-chip [label]="day.label" [tone]="day.tone" [icon]="day.icon" />
@@ -124,13 +128,19 @@ export class WorkerAttendancePanel {
 
   protected readonly rows = computed(() => {
     if (!this.resource.hasValue()) return [];
-    return this.resource.value().items.map((entry) => ({
+    const items = this.resource.value().items;
+    // The project is named on the first row and again only where it changes, so seven days at one site do not repeat it seven times.
+    return items.map((entry, index) => ({
       id: entry.id,
       date: formatDate(entry.workDate),
       project: entry.subProjectName
         ? `${entry.projectName}, ${entry.subProjectName}`
         : entry.projectName,
       projectId: entry.projectId,
+      showProject:
+        index === 0 ||
+        items[index - 1]!.projectId !== entry.projectId ||
+        items[index - 1]!.subProjectName !== entry.subProjectName,
       hours: hoursWords(entry.regularHours, entry.overtimeHours, entry.nightHours),
       day: dayTypeChip(entry.dayType),
       locked: entry.isLocked,

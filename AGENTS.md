@@ -2,9 +2,10 @@
 
 ## IDE model routing and UX handoff
 
-Keep small edits in the current session. For complex work, separate planning, implementation, focused checks, and independent review. Keep the normal single writer and follow the repository’s handoff rules.
+Follow the [orchestration and review rules](.agents/rules/model-orchestration.md) before delegating. Keep small edits in the current session. Use one writer. Complex work requires a read-only plan, focused checks and a fresh independent review after validation.
 
-- **Codex:** use GPT-6.1 Sol Medium for implementation and UX exploration, Sol High for difficult analysis and review, and GPT-6 Luna Medium for extraction and objective replays. When Sol High leaves an important architecture decision or root cause unresolved, try one GPT-6 Astra escalation if the session supports it. Trial GPT-6.1 Terra on bounded visual or browser tasks with an observable result. Leave the main-session model in the picker.
+- **Codex.** GPT-6.3 Astra leads from the user’s intended outcome through final validation. It sets acceptance criteria, directs the latest supported Sol and other workers, resolves trade-offs and checks the result against the evidence.
+- **Final review.** In GPT workflows use GPT-6.3 Astra when available. For independent review in Codex, use a fresh read-only `dev_lead_reviewer`. The lead’s own validation cannot count as independent review. Native workflows keep their configured reviewers.
 - **Claude Code:** use the model and effort in the checked-in agent definitions and follow [Claude UX routing](CLAUDE.md#ux-journey-routing-in-claude-code).
 - **Cursor:** use the session allowlist and the [Cursor phase chains](.cursor/rules/model-selection.mdc).
 
@@ -176,6 +177,9 @@ choose the cheapest one that proves it.
   `ArchitectureTests` run when a project reference or namespace dependency changed.
 * Widen only for a reason: a test fails, shared or foundational code changed (base classes, DI composition,
   serialization, authentication or tenant filters, migrations), or a release is being cut.
+* For shared authentication, tenancy, core tables or financial concurrency, add deterministic failure and isolation
+  tests. Exercise affected persistence on SQL Server. Verify migrations on clean and populated databases and replay
+  the idempotent script. Require the full applicable CI gate before merging. Reuse results for unchanged work.
 * A stale or broken test met along the way is fixed only when it sits in the area being changed or blocks the run.
 * The report names the tests run and what was deliberately not run. It never describes unrun areas as passing.
 
@@ -215,7 +219,23 @@ Keep this in mind for every user-facing design or change unless the request says
 
 Detail: `.agents/references/ui-ux-design-standards.md`.
 
+### Minimize GitHub Actions by default
+
+* Check locally first. Run the smallest affected checks and the secret guard before pushing. Batch related
+  fixes, keep unfinished PRs in draft and avoid pushes made just to trigger CI.
+* Reuse green evidence for unchanged work. Use one hosted run on the final reviewable revision when needed.
+  Inspect failures before retrying. Rerun only failed jobs for a transient failure. Cancel superseded work
+  only on this task’s branch. Keep builds, artifacts and smoke tests reusable across jobs.
+* Preserve required checks and security gates. A cancelled, skipped or outdated job cannot prove a change.
+  After a squash, verify tree equality locally. Reserve an extra hosted run for a changed tree, missing required
+  evidence or an explicitly requested check. Follow the [CI rules](docs/development/testing.md#github-actions).
+
 ### One-pass delivery flow
+
+When PR delivery is authorized, start a draft with the first meaningful commit or continue the designated PR.
+Keep its scope, completed work, evidence and blockers current at milestones. Before an authorized squash merge,
+confirm the reviewed revision still matches the branch, required checks passed, and no blocking review remains.
+Verify the resulting tree on the base branch. A merge does not authorize deployment or other external actions.
 
 Once a request authorizes delivery, carry it from implementation to a green result in one pass without pausing for
 confirmation between steps:
@@ -275,7 +295,9 @@ work only when they are material.
 ### Housekeeping
 
 After the task is complete, stop the dev servers and background processes this task started, and put back any data you
-changed for a check. Never stop or remove another session's processes, branches or data.
+changed for a check. Remove task-owned temporary files and fixtures. After verifying a merge, clean up its unchanged
+task branches and worktree if safe. Preserve new commits and uncommitted work. Never stop or remove another session's
+processes, branches or data. Report any leftovers.
 
 ---
 
@@ -346,6 +368,9 @@ reporting); or its rules change independently (tax rates, pricing). Otherwise ke
 * Inject `ILogger` into services that perform operational work. Correlation ID for each request.
 * Structured logs with `TenantId`, `UserId` and `CorrelationId`. Expose `/health/live`, `/health/ready` and
   `/health/version`.
+* Use fixed event names, outcomes and durations to distinguish refusals, failures and retries. Keep request bodies,
+  credentials and pay details out of telemetry and review evidence. Identify which environments and signals were
+  actually checked before making an operational claim.
 
 ## 9) Security and Multi-Tenancy
 

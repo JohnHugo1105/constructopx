@@ -1,3 +1,4 @@
+import { dirtyOf, protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -21,6 +22,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { ClientRequestId } from '../../shared/request-id';
 import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
@@ -87,6 +89,7 @@ export class ProjectFormPage {
   private readonly session = inject(SessionState);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
+  private readonly requestId = new ClientRequestId();
 
   protected readonly form = new FormGroup({
     name: new FormControl('', {
@@ -106,6 +109,9 @@ export class ProjectFormPage {
   protected readonly isEdit = computed(() => this.id() !== undefined);
   protected readonly loadingProject = signal(false);
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
   protected readonly showSummary = signal(false);
@@ -181,8 +187,10 @@ export class ProjectFormPage {
     try {
       const saved = id
         ? await firstValueFrom(this.api.update(id, details, this.loaded()?.version ?? 0))
-        : await firstValueFrom(this.api.create(details));
+        : await firstValueFrom(this.api.create(details, this.requestId.current));
       this.toast.success(id ? 'Project saved.' : 'Project created.');
+      this.form.markAsPristine();
+      this.requestId.renew();
       await this.router.navigate(['/projects', saved.id]);
     } catch (failure) {
       const problem = asApiError(failure);

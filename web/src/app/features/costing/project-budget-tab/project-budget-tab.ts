@@ -22,7 +22,7 @@ import { describeBasis } from '../figures';
 import { CostPosition } from '../ui/cost-position';
 import { FilterToggle } from '../ui/filter-toggle';
 import { LineDialog } from '../ui/line-dialog';
-import { ReasonDialog } from '../ui/reason-dialog';
+import { ReasonDialog } from '../../../shared/ui/reason-dialog/reason-dialog';
 import { BudgetLinesList } from './budget-lines-list';
 import { BudgetState } from './budget-state';
 import { CostBreakdown } from './cost-breakdown';
@@ -78,9 +78,9 @@ export class ProjectBudgetTab {
   );
   /** Says why the buttons are missing, to the people who would otherwise have them. */
   protected readonly archivedNote = computed(() => this.mayWrite() && this.context.isArchived());
-  protected readonly lockedNote = computed(
-    () => this.mayWrite() && !this.context.isArchived() && this.budgetLocked(),
-  );
+  protected readonly lockedNote = computed(() => !this.context.isArchived() && this.budgetLocked());
+  /** Whether the person is the kind who adds to a locked budget (through a change order), so the note can say who else must. */
+  protected readonly mayChangeBudget = this.mayWrite;
   protected readonly canSeeChanges = this.session.permit(Permission.changeOrdersRead);
 
   protected readonly filtersOpen = signal(this.state.activeFilterCount() > 0);
@@ -173,6 +173,11 @@ export class ProjectBudgetTab {
     void this.referenceState.load();
   }
 
+  /** "Assign to a division" on the unassigned group: take the person to the budget lines, where each line's division is edited. */
+  protected showLinesToAssign(): void {
+    document.getElementById('lines-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   protected openAdd(): void {
     this.dialog.set({ kind: 'add' });
   }
@@ -200,7 +205,7 @@ export class ProjectBudgetTab {
 
   protected removed(): void {
     this.removing.set(null);
-    this.toast.success('Budget line removed.');
+    this.toast.success('Budget line voided.');
     this.state.reload();
   }
 

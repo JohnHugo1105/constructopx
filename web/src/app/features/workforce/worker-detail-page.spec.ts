@@ -171,9 +171,13 @@ describe('WorkerDetailPage and pay', () => {
 });
 
 describe('WorkerDetailPage actions', () => {
-  it('offers posting, releasing, changing status, cases and editing to a person who manages workers', async () => {
-    const { root } = await open(workerWithPay(), HR_PERMISSIONS);
+  it('offers posting, releasing, changing status, cases and editing to a person who manages workers, rare actions under More', async () => {
+    const { harness, root } = await open(workerWithPay(), HR_PERMISSIONS);
 
+    // Each card has one main action and a More menu: releasing and changing contributions sit in the menu until it is opened.
+    expect(texts(root, 'button')).not.toContain('Release from the project');
+    for (const more of Array.from(root.querySelectorAll<HTMLButtonElement>('button')).filter((button) => button.textContent?.trim() === 'More')) more.click();
+    await settle(harness.fixture);
     const labels = texts(root, 'main button, main a, button, a');
     for (const label of [
       'Move to another project',

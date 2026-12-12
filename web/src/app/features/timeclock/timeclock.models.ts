@@ -43,6 +43,8 @@ export interface TimeClockDayRow {
   readonly punches: readonly TimeClockPunch[];
   /** A stamp of the scans this row was worked out from; sent back on confirm so a row whose scans changed meanwhile is skipped. */
   readonly scanStamp: string;
+  /** Regular hours the worker already has on other projects that day; they use up the paid day, so fewer (or no) hours here are regular. */
+  readonly regularRecordedElsewhereHours?: number;
 }
 
 export interface TimeClockSummary {
@@ -120,6 +122,10 @@ export interface TimeClockDevice {
   readonly lastSeenAtUtc: string | null;
   readonly createdAtUtc: string;
   readonly version: number;
+  /** Where its last accepted push came from (administrators only); null before the first push. */
+  readonly lastSeenAddress: string | null;
+  /** The networks it may send from, separated by commas; null means anywhere. */
+  readonly allowedNetworks: string | null;
 }
 
 /** A device with its key: the only answer that ever carries the key. */

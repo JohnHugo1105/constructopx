@@ -23,7 +23,7 @@ import { notBlank } from './stock-validators';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Reverse this movement?" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Reverse this movement?" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <div class="stack stack--tight">
           <p>

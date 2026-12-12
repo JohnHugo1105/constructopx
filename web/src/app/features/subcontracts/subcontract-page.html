@@ -44,7 +44,7 @@
         <p class="text-small text-muted">{{ info.terms }}</p>
 
         @if (actions(); as can) {
-          @if (step() || can.edit || can.addVariation || can.complete || can.cancel) {
+          @if (step() || can.edit || can.addVariation || can.complete || can.reopen || can.cancel) {
             <div class="actions">
               @if (step(); as next) {
                 <button appButton variant="primary" type="button" (click)="runStep(next)">{{ next.label }}</button>
@@ -57,6 +57,9 @@
               }
               @if (can.complete) {
                 <button appButton type="button" (click)="open.set({ kind: 'complete' })">Mark completed</button>
+              }
+              @if (can.reopen) {
+                <button appButton type="button" (click)="open.set({ kind: 'reopen' })">Reopen subcontract</button>
               }
               @if (can.cancel) {
                 <button appButton variant="ghost" type="button" (click)="open.set({ kind: 'cancel' })">Cancel subcontract</button>
@@ -72,6 +75,9 @@
                   No claims yet. When the subcontractor bills for work done, record a claim with the value of all work done to date.
                 </p>
               } @else {
+                <p class="text-muted text-small">
+                  To pay is the claim with VAT, less the retention held back and any tax withheld. Still owed is what has not been paid yet.
+                </p>
                 <ul class="card-list">
                   @for (row of info.claims; track row.claim.id) {
                     <li class="row-card claim" [class.claim--voided]="row.voided">
@@ -95,7 +101,7 @@
                       @if (row.claim.status === 'Certified') {
                         <p class="text-small text-muted">
                           Posted to the project's
-                          <a [routerLink]="['/projects', info.projectId, 'costs']">costs</a>.
+                          <a class="claim__link" [routerLink]="['/projects', info.projectId, 'costs']">costs</a>.
                         </p>
                       }
                       @if (row.reason) {
@@ -216,14 +222,31 @@
           (reloaded)="reload()"
         />
       }
+      @case ('reopen') {
+        <app-reason-dialog
+          requiredMessage="Give a reason."
+          reloadLabel="Reload subcontract"
+          title="Reopen this subcontract?"
+          message="It goes back to active so claims can be recorded again, for example after a claim was voided. Retention can no longer be released until you mark it completed again."
+          reasonLabel="Why is it being reopened?"
+          confirmLabel="Reopen subcontract"
+          keepLabel="Keep it completed"
+          [perform]="reopen"
+          (done)="done($event, 'Subcontract reopened.')"
+          (dismissed)="open.set(null)"
+          (reloaded)="reload()"
+        />
+      }
       @case ('cancel') {
         <app-reason-dialog
+          requiredMessage="Give a reason."
+          reloadLabel="Reload subcontract"
           title="Cancel this subcontract?"
           message="It stays on record as cancelled and commits nothing. Any draft claim is discarded."
           reasonLabel="Why is it being cancelled?"
           confirmLabel="Cancel subcontract"
           keepLabel="Keep subcontract"
-          [run]="cancel"
+          [perform]="cancel"
           (done)="done($event, 'Subcontract cancelled.')"
           (dismissed)="open.set(null)"
           (reloaded)="reload()"
@@ -264,11 +287,13 @@
       @case ('discard') {
         @if (dialog.kind === 'discard') {
           <app-reason-dialog
+          requiredMessage="Give a reason."
+          reloadLabel="Reload subcontract"
             title="Discard this draft claim?"
             message="It stays on record as discarded and changes nothing."
             confirmLabel="Discard claim"
             keepLabel="Keep claim"
-            [run]="discard(dialog.claim)"
+            [perform]="discard(dialog.claim)"
             (done)="done($event, 'Draft claim discarded.')"
             (dismissed)="open.set(null)"
             (reloaded)="reload()"
@@ -278,12 +303,14 @@
       @case ('void-claim') {
         @if (dialog.kind === 'void-claim') {
           <app-reason-dialog
+          requiredMessage="Give a reason."
+          reloadLabel="Reload subcontract"
             title="Void this claim?"
             message="Voiding takes its work back out of the project's cost. The claim stays on record as voided."
             reasonLabel="Why is it being voided?"
             confirmLabel="Void claim"
             keepLabel="Keep claim"
-            [run]="voidClaim(dialog.claim)"
+            [perform]="voidClaim(dialog.claim)"
             (done)="done($event, 'Claim voided and its cost reversed.')"
             (dismissed)="open.set(null)"
             (reloaded)="reload()"
@@ -312,12 +339,14 @@
       @case ('void-payment') {
         @if (dialog.kind === 'void-payment') {
           <app-reason-dialog
+          requiredMessage="Give a reason."
+          reloadLabel="Reload subcontract"
             title="Void this payment?"
             message="The amount becomes owed again. The payment stays on record as voided."
             reasonLabel="Why is it being voided?"
             confirmLabel="Void payment"
             keepLabel="Keep payment"
-            [run]="voidPayment(dialog.payment)"
+            [perform]="voidPayment(dialog.payment)"
             (done)="done($event, 'Payment voided.')"
             (dismissed)="open.set(null)"
             (reloaded)="reload()"

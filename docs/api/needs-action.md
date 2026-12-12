@@ -1,4 +1,4 @@
-# Needs your action API
+# Needs action API
 
 What is waiting on the signed-in person, read from statuses that already exist (see [Business rules, section 16](../business-rules.md#16-needs-your-action)).
 Nothing is stored or sent. Both routes are reads under `/api`, return JSON in camelCase and send `Cache-Control: private, no-store`.

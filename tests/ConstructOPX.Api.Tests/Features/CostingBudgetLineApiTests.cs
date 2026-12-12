@@ -397,8 +397,31 @@ public sealed class CostingBudgetLineApiTests : IClassFixture<ConstructOpxApiFac
 
         var trail = await client.GetAsync<PagedResult<AuditEntryDto>>($"/api/audit?entityType=BudgetLine&entityId={line.Id}");
         Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Created" && entry.Summary.Contains("Audited cement") && entry.Summary.Contains("Audit Tower"));
-        Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Updated" && entry.Summary.Contains("PHP 123.45") && entry.Summary.Contains("PHP 200.00"));
-        Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Removed" && entry.Summary.Contains("Wrong supplier"));
+        Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Updated" && entry.Summary.Contains("₱123.45") && entry.Summary.Contains("₱200.00"));
+        Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Removed" && entry.Summary.Contains("Audited cement") && !entry.Summary.Contains("Wrong supplier"));
+    }
+
+    [SqlServerFact]
+    public async Task Voiding_a_cost_and_removing_a_budget_line_keep_the_typed_reason_off_the_activity_log()
+    {
+        var (client, _) = await AdminAsync();
+        using var _c = client;
+        var project = await CreateProjectAsync(client);
+        var line = await client.PostAsync<BudgetLineDto>($"/api/projects/{project.Id}/budget-lines", Line("Plain line", unitCostMinor: 12_345));
+        var cost = await client.PostAsync<CostEntryDto>($"/api/projects/{project.Id}/cost-entries", Cost("Plain cost", unitCostMinor: 12_345));
+
+        await client.PostAsync<BudgetLineDto>($"/api/budget-lines/{line.Id}/remove", new { reason = "Client disputes 9,876,543 pesos with Mr. Reyes", version = line.Version });
+        await client.PostAsync<CostEntryDto>($"/api/cost-entries/{cost.Id}/void", new { reason = "Duplicate of 1,234,567 pesos from Mr. Reyes", version = cost.Version });
+
+        var removed = (await client.GetAsync<PagedResult<AuditEntryDto>>($"/api/audit?entityType=BudgetLine&entityId={line.Id}")).Items;
+        var voided = (await client.GetAsync<PagedResult<AuditEntryDto>>($"/api/audit?entityType=CostEntry&entityId={cost.Id}")).Items;
+        Assert.Contains(removed, entry => entry.Action == "BudgetLine.Removed");
+        Assert.Contains(voided, entry => entry.Action == "CostEntry.Voided");
+        Assert.DoesNotContain(removed.Concat(voided), entry => entry.Summary.Contains("Reyes") || entry.Summary.Contains("9,876,543") ||
+            entry.Summary.Contains("1,234,567") || entry.Summary.Contains("Reason:"));
+        // The reasons are still on the records themselves.
+        Assert.Equal("Client disputes 9,876,543 pesos with Mr. Reyes", (await client.GetAsync<BudgetLineDto>($"/api/budget-lines/{line.Id}")).RemovedReason);
+        Assert.Equal("Duplicate of 1,234,567 pesos from Mr. Reyes", (await client.GetAsync<CostEntryDto>($"/api/cost-entries/{cost.Id}")).VoidReason);
     }
 
     [SqlServerFact]

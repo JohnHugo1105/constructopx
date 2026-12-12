@@ -20,6 +20,13 @@ public sealed class WorkerService(IWorkerRepository workers, IWorkerReader reade
 
     private bool CanSeePay => Permissions.IsAllowed(currentUser.Roles, Permissions.PayrollRead);
 
+    /// <summary>
+    /// Date of birth, religion, marital status, spouse, addresses and disciplinary cases are sensitive personal information: only people who
+    /// manage the workforce or may see pay get them. Everyone else who can read a worker gets those fields empty.
+    /// </summary>
+    private bool CanSeeSensitiveDetails =>
+        Permissions.IsAllowed(currentUser.Roles, Permissions.WorkforceManage) || Permissions.IsAllowed(currentUser.Roles, Permissions.PayrollRead);
+
     public async Task<PagedResult<WorkerListItemDto>> ListAsync(WorkerListQuery query, PageRequest page, CancellationToken cancellationToken) =>
         await reader.ListAsync(query, await TodayAsync(cancellationToken), page, cancellationToken);
 
@@ -127,7 +134,7 @@ public sealed class WorkerService(IWorkerRepository workers, IWorkerReader reade
 
         // Pay already worked out in a payroll run was calculated at the old rate. A rate that starts on or before such a day would make the
         // pay history disagree with the pay that was approved, so the change has to start after it (or the run be voided first).
-        if (await workers.LatestWorkDateInPayrollAsync(worker.Id, cancellationToken) is { } paidThrough && request.EffectiveFrom <= paidThrough)
+        if (await workers.LatestPaidDateAsync(worker.Id, cancellationToken) is { } paidThrough && request.EffectiveFrom <= paidThrough)
             throw new ValidationFailedException("effectiveFrom",
                 $"Pay up to {Format(paidThrough)} is already in a payroll run at the old rate. Choose a later date, or void that payroll run first.");
         worker.ChangeRate(category, request.Designation, request.RateMinor, EnumText.Parse<RateUnit>(request.RateUnit), request.EffectiveFrom, request.Reason,
@@ -269,8 +276,16 @@ public sealed class WorkerService(IWorkerRepository workers, IWorkerReader reade
     private async Task<DateOnly> TodayAsync(CancellationToken cancellationToken) =>
         (await organizations.GetCurrentAsync(cancellationToken)).TodayLocal(clock.UtcNow);
 
-    private async Task<WorkerDetailDto> ReadAsync(Guid id, DateOnly today, CancellationToken cancellationToken) =>
-        await reader.GetAsync(id, CanSeePay, today, cancellationToken) ?? throw new NotFoundException("that worker");
+    private async Task<WorkerDetailDto> ReadAsync(Guid id, DateOnly today, CancellationToken cancellationToken)
+    {
+        var detail = await reader.GetAsync(id, CanSeePay, today, cancellationToken) ?? throw new NotFoundException("that worker");
+        return CanSeeSensitiveDetails
+            ? detail
+            : detail with
+            {
+                DateOfBirth = null, MaritalStatus = null, SpouseName = null, Religion = null, PresentAddress = null, ProvincialAddress = null, Cases = []
+            };
+    }
 
     private async Task<Worker> LoadAsync(Guid id, bool includeHistory, CancellationToken cancellationToken) =>
         await workers.GetAsync(id, includeHistory, cancellationToken) ?? throw new NotFoundException("that worker");

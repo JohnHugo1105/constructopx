@@ -48,7 +48,7 @@ one record (`linkKind` `Project`, `PurchaseOrder`, `ChangeOrder`, `ClientBill`, 
   created) or `all` (every task; Administrators only, anyone else `403`). `status` filters by state; `projectId` keeps one project's tasks.
   Order: Open first, then the overdue and soonest due, those without a date last, then the most recently changed.
 * `isOverdue` is worked out when read and never stored: Open with a due date before today in the company's time zone. `dueDetail` is the
-  due date in words while the task is Open, the same words the "Needs your action" page uses ("2 days overdue, due 31 Oct 2026", "Due
+  due date in words while the task is Open, the same words the "Needs action" page uses ("2 days overdue, due 31 Oct 2026", "Due
   today", "Due tomorrow", "Due 5 Nov 2026", "No due date"); it is `null` once the task is done or cancelled.
 * `GET /api/tasks/{id}` adds `description`, `projectArchived`, `linkKind`, `linkId`, `linkLabel` (the record in words, "purchase order
   PO-0012"), `completedAtUtc`, `completedByName`, `cancelledAtUtc`, `cancelledByName`, `cancelReason` and `actions` `{ complete, cancel,
@@ -110,7 +110,7 @@ Every read and write is for **your own** notifications only: another person's no
 email or username. Without a record, only the people who hold `tasks.use` (the task assignee picker). With `targetKind` and `targetId`, only
 the people who could read that record (the "@" mention picker); the caller must be able to read it too. `search` is up to 120 characters.
 
-## The "Needs your action" group
+## The "Needs action" group
 
 `tasks-assigned` (for `tasks.use`): the caller's own Open tasks, not on an archived project, overdue first (urgent), then the soonest due,
 then those without a date. A row is `{ id, label: the title, projectId, projectName, detail: dueDetail, dueDate, isUrgent }` and never

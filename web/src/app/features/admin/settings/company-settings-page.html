@@ -38,19 +38,16 @@
 
         <div class="form__row">
           <app-form-field
-            label="Currency code"
-            hint="Three letters, such as PHP."
+            label="Currency"
+            hint="Used on every amount."
             [control]="form.controls.currencyCode"
-            requiredMessage="Enter a three-letter currency code such as PHP."
+            requiredMessage="Choose a currency."
           >
-            <input
-              appControl
-              formControlName="currencyCode"
-              autocomplete="off"
-              autocapitalize="characters"
-              maxlength="3"
-              spellcheck="false"
-            />
+            <select appControl formControlName="currencyCode">
+              @for (currency of currencies(); track currency.code) {
+                <option [value]="currency.code">{{ currency.code }} - {{ currency.name }}</option>
+              }
+            </select>
           </app-form-field>
 
           <app-form-field
@@ -73,14 +70,20 @@
             </datalist>
           </app-form-field>
         </div>
+        @if (currencyChanged()) {
+          <app-alert tone="warning" title="Amounts are not converted">
+            Changing the currency only changes the symbol shown with amounts already recorded. Change it only if the amounts were
+            entered in the new currency.
+          </app-alert>
+        }
       </section>
 
       <section class="form__section" aria-labelledby="pay-heading">
-        <h2 id="pay-heading">Tax and pay</h2>
+        <h2 id="pay-heading">Pay</h2>
 
         <app-form-field
           label="VAT rate"
-          hint="New cost lines use this rate. Lines you already entered keep the rate they had."
+          hint="Used on new cost lines."
           [control]="form.controls.vatRate"
           requiredMessage="Enter the VAT rate. Use 0 if you charge none."
         >
@@ -90,7 +93,7 @@
         <div class="form__row">
           <app-form-field
             label="Paid hours per day"
-            hint="A daily rate is divided by this to get the hourly rate."
+            hint="Turns a daily rate into an hourly one."
             [control]="form.controls.hoursPerDay"
             requiredMessage="Enter the paid hours in a working day."
           >
@@ -99,7 +102,7 @@
 
           <app-form-field
             label="Overtime rate"
-            hint="Overtime is paid at this share of the hourly rate. 125% is one and a quarter times."
+            hint="Share of the hourly rate paid for overtime."
             [control]="form.controls.overtimeRate"
             requiredMessage="Enter the overtime rate."
           >
@@ -108,13 +111,21 @@
 
           <app-form-field
             label="Pay runs a month"
-            hint="How many payrolls you make in a month (1 to 4). Monthly contribution tables use one run's pay times this, as an estimate of the month's pay."
+            hint="Payrolls you make in a month, 1 to 4."
             [control]="form.controls.payrollRunsPerMonth"
             requiredMessage="Enter how many pay runs you make in a month."
           >
             <app-number-input formControlName="payrollRunsPerMonth" [decimals]="0" unit="runs" />
           </app-form-field>
         </div>
+
+        <details class="help">
+          <summary>How these are used</summary>
+          <p>Lines you already entered keep the VAT rate they had. 125% overtime is one and a quarter times the hourly rate.</p>
+          <p>
+            Monthly contribution tables use one run's pay times the pay runs a month, as an estimate of the month's pay.
+          </p>
+        </details>
       </section>
 
       <section class="form__section" aria-labelledby="time-clock-heading">
@@ -123,7 +134,7 @@
         <div class="form__row">
           <app-form-field
             label="Work day starts at"
-            hint="A scan before this time counts for the day before, so a night shift that ends at 2 am is one day."
+            hint="Scans before this time count for the day before."
             [control]="form.controls.timeClockDayStart"
             requiredMessage="Choose when the work day starts."
           >
@@ -132,7 +143,7 @@
 
           <app-form-field
             label="Unpaid break"
-            hint="Taken off once from a stretch of 5 hours or more without a scan out. When a worker scans out for the break, that gap is used instead."
+            hint="Taken off a stretch of 5 hours or more."
             [control]="form.controls.unpaidBreakMinutes"
             requiredMessage="Enter the unpaid break, or 0 for none."
           >
@@ -141,7 +152,7 @@
 
           <app-form-field
             label="Round worked time to"
-            hint="The day's total is rounded to the nearest this many minutes, once. Use 0 to keep the exact minutes."
+            hint="Use 0 to keep exact minutes."
             [control]="form.controls.punchRoundingMinutes"
             requiredMessage="Enter the rounding, or 0 for none."
           >
@@ -152,8 +163,20 @@
             />
           </app-form-field>
         </div>
+
+        <details class="help">
+          <summary>How these are used</summary>
+          <p>A scan before the day start belongs to the day before, so a night shift that ends at 2 am is one day.</p>
+          <p>
+            The unpaid break is taken off once from a stretch of 5 hours or more without a scan out. When a worker scans out for the
+            break, that gap is used instead.
+          </p>
+          <p>The day's total is rounded to the nearest number of minutes you set, once.</p>
+        </details>
       </section>
 
+      <section class="form__section" aria-labelledby="reports-heading">
+        <h2 id="reports-heading">Reports</h2>
       <app-field-group
         label="Compare budgets and costs"
         [control]="form.controls.varianceBasis"
@@ -179,6 +202,7 @@
           </label>
         </div>
       </app-field-group>
+      </section>
 
       <div class="form__actions form__actions--sticky">
         <button appButton variant="primary" type="submit" [busy]="saving()">Save settings</button>

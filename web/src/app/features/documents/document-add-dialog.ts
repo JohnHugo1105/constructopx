@@ -32,8 +32,8 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { DocumentsApi } from './documents-api';
 import {
   allowedTypesWords,
@@ -65,7 +65,7 @@ const HTTPS = /^https:\/\/\S+$/i;
   imports: [ReactiveFormsModule, Dialog, Button, FormField, FieldGroup, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (error(); as problem) {
           <app-api-error-alert
@@ -182,6 +182,9 @@ const HTTPS = /^https:\/\/\S+$/i;
         </form>
       </div>
       <div dialogActions class="dialog-actions">
+        @if (uploadPercent() !== null) {
+          <span class="upload-progress" role="status">Uploading the file: {{ uploadPercent() }}%</span>
+        }
         <button
           appButton
           type="button"
@@ -197,6 +200,11 @@ const HTTPS = /^https:\/\/\S+$/i;
     </app-dialog>
   `,
   styles: `
+    .upload-progress {
+      margin-right: auto;
+      color: var(--color-text-muted);
+      font-size: 0.875rem;
+    }
     .choice--off {
       cursor: not-allowed;
       background: var(--color-surface-2);
@@ -258,6 +266,8 @@ export class DocumentAddDialog implements OnInit {
   });
 
   protected readonly saving = signal(false);
+  /** How much of the file has been sent, 0 to 100, while a file is going up; null when nothing is uploading. */
+  protected readonly uploadPercent = signal<number | null>(null);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extra = signal<readonly string[]>([]);
 
@@ -290,7 +300,7 @@ export class DocumentAddDialog implements OnInit {
       return current
         ? `Leave it empty to keep ${formatDate(current)}.`
         : 'If the renewed document has a date it stops being valid.';
-    return 'The last day it is valid. It is listed under Needs your action 30 days before.';
+    return 'The last day it is valid. It is listed under Needs action 30 days before.';
   });
 
   ngOnInit(): void {
@@ -340,20 +350,21 @@ export class DocumentAddDialog implements OnInit {
     this.saving.set(true);
     this.error.set(null);
     this.extra.set([]);
+    this.uploadPercent.set(null);
+    const progress = (percent: number) => this.uploadPercent.set(percent);
     try {
       let saved: ProjectDocument;
       if (document) {
+        const input = {
+          file: byFile ? value.file : null,
+          url: byFile ? null : value.url.trim(),
+          note,
+          validUntil,
+        };
         saved = await firstValueFrom(
-          this.api.addVersion(
-            document.id,
-            {
-              file: byFile ? value.file : null,
-              url: byFile ? null : value.url.trim(),
-              note,
-              validUntil,
-            },
-            document.version,
-          ),
+          byFile
+            ? this.api.addVersion(document.id, input, document.version, progress)
+            : this.api.addVersion(document.id, input, document.version),
         );
       } else {
         const details = {
@@ -365,7 +376,7 @@ export class DocumentAddDialog implements OnInit {
         };
         saved = byFile
           ? await firstValueFrom(
-              this.api.createFile(this.projectId(), { ...details, file: value.file! }, this.requestId.current),
+              this.api.createFile(this.projectId(), { ...details, file: value.file! }, this.requestId.current, progress),
             )
           : await firstValueFrom(
               this.api.createLink(
@@ -384,6 +395,7 @@ export class DocumentAddDialog implements OnInit {
       this.focusInvalid(this.formElement()?.nativeElement);
     } finally {
       this.saving.set(false);
+      this.uploadPercent.set(null);
     }
   }
 

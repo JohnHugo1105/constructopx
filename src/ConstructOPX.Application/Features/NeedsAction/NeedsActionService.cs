@@ -8,7 +8,7 @@ using ConstructOPX.Domain.Features.Statutory;
 namespace ConstructOPX.Application.Features.NeedsAction;
 
 /// <summary>
-/// The "Needs your action" queue of the signed-in person. The groups come from the caller's own roles (a group they cannot act on is not
+/// The "Needs action" queue of the signed-in person. The groups come from the caller's own roles (a group they cannot act on is not
 /// read and not returned); each group is a count and its eight most urgent rows, read from statuses that already exist. Nothing is stored,
 /// sent or scheduled. The full read costs the organization (for today's date) plus at most two SQL statements per group; the count costs
 /// the organization plus one statement per group (the statutory tables group is one more while a table is missing). A caller with no group

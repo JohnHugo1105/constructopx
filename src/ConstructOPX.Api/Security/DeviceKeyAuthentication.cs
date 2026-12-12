@@ -28,6 +28,9 @@ public static class DeviceKeyAuthentication
 
     public const int DefaultRequestsPerMinute = 120;
 
+    /// <summary>The allowance of one source address across all its keys; a site with several clocks behind one address stays well inside it.</summary>
+    public const int DefaultRequestsPerMinutePerAddress = 600;
+
     /// <summary>
     /// The rate limit partition of a request: a hash of the key it carries (so each device, and each guessed key, has its own budget), or the caller's
     /// address when it carries none. The key itself is not kept in memory.
@@ -35,7 +38,7 @@ public static class DeviceKeyAuthentication
     public static string PartitionOf(HttpContext context)
     {
         var key = context.Request.Headers[DeviceKeys.HeaderName].ToString();
-        if (key.Length == 0) return "address:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown");
+        if (key.Length == 0) return "address:" + HttpRequestOrigin.AddressOf(context);
         var bounded = key.Length > 128 ? key[..128] : key;
         return "device:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(bounded)));
     }

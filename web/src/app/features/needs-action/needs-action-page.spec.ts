@@ -81,7 +81,7 @@ describe('NeedsActionPage', () => {
     expect(text(card(root, 'Purchase orders waiting for your approval'), '.group__count')).toBe(
       '12',
     );
-    expect(TestBed.inject(PageTitleState).title()).toBe('Needs your action');
+    expect(TestBed.inject(PageTitleState).title()).toBe('Needs action');
   });
 
   it('says what each row is, where, why it waits and how much, and leads to the record’s own page', async () => {
@@ -92,10 +92,8 @@ describe('NeedsActionPage', () => {
     expect(order.textContent).toContain('Riverside Residences');
     expect(order.textContent).toContain('Waiting 3 days');
     expect(text(order, '.item__amount')).toBe('₱1,250,000.00');
-    expect(texts(order, 'a, button')).toEqual(['Open']);
-    expect(order.querySelector('a')!.getAttribute('aria-label')).toBe(
-      'Open PO-0012, Visayas Steel',
-    );
+    // The row itself is the link: its title leads to the record, with no second button saying Open.
+    expect(texts(order, 'a, button')).toEqual(['PO-0012, Visayas Steel']);
 
     expect(text(card(root, 'Change orders waiting for your approval'), '.item__amount')).toBe(
       '-₱15,000.00',
@@ -122,7 +120,7 @@ describe('NeedsActionPage', () => {
     });
   });
 
-  it('marks an urgent row with words and an icon, and makes the first urgent row’s Open the one primary action', async () => {
+  it('marks an urgent row with words and an icon, and leads each row to its record with the title as the link', async () => {
     const { root } = await open();
 
     const bill = card(root, 'Overdue bills to chase');
@@ -133,9 +131,8 @@ describe('NeedsActionPage', () => {
       card(root, 'Purchase orders waiting for your approval').querySelector('.chip'),
     ).toBeNull();
 
-    const primary = root.querySelectorAll('a.btn--primary');
-    expect(primary).toHaveLength(1);
-    expect(primary[0]!.getAttribute('href')).toBe('/billing/bills/bill-3');
+    expect(root.querySelectorAll('a.btn')).toHaveLength(0);
+    expect(bill.querySelector('.item a')!.getAttribute('href')).toBe('/billing/bills/bill-3');
     // No approve or issue buttons here: the record's own page is where decisions are made.
     expect(texts(root, 'button')).toEqual([]);
   });
@@ -195,7 +192,7 @@ describe('NeedsActionPage', () => {
     });
 
     expect(cards(root)).toHaveLength(1);
-    expect(texts(root, '.item a')).toEqual(['Open', 'Open']);
+    expect(texts(root, '.item a')).toEqual(['PO-0007, Cebu Hardware', 'PO-0008, Visayas Steel']);
     expect(
       Array.from(root.querySelectorAll('.item a')).map((link) => link.getAttribute('href')),
     ).toEqual(['/receiving/po-7', '/receiving/po-8']);

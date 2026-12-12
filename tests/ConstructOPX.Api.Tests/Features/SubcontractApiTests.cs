@@ -1,6 +1,7 @@
 using System.Net;
 using ConstructOPX.Api.Tests.Infrastructure;
 using ConstructOPX.Application.Common;
+using ConstructOPX.Application.Features.Audit;
 using ConstructOPX.Application.Features.Costing;
 using ConstructOPX.Application.Features.Subcontracts;
 using ConstructOPX.TestSupport;
@@ -377,5 +378,57 @@ public sealed class SubcontractApiTests : IClassFixture<ConstructOpxApiFactory>
             new { description = "Omit", amountMinor = -900_000_01, variationDate = ClaimDate, version = certified.Version });
         Assert.Equal("The revised contract sum can't be less than the ₱100,000.00 of work already certified.",
             await ErrorMessageAsync(belowCertified, "amountMinor"));
+    }
+
+    [SqlServerFact]
+    public async Task A_completed_subcontract_can_be_reopened_so_a_voided_claim_can_be_certified_again()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var certified = await CertifiedAsync(client, await AwardedAsync(client), 300_000_00);
+        var completed = await client.PostAsync<SubcontractDto>($"/api/subcontracts/{certified.Id}/complete", new { version = certified.Version });
+
+        // Claim 1 was certified at 300,000.00 but should have been 250,000.00: void it, then the completed subcontract refuses a new claim.
+        var voided = await client.ReadAsync<SubcontractDto>(await VoidClaimAsync(client, completed, ClaimNumbered(completed, 1).Id));
+        var refused = await DraftClaimAsync(client, voided, 250_000_00);
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.Contains("completed", await DetailAsync(refused));
+
+        // The reason is required, and a stale page is a conflict.
+        var noReason = await client.PostAsync($"/api/subcontracts/{voided.Id}/reopen", new { reason = " ", version = voided.Version });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, noReason.StatusCode);
+        Assert.Contains("reason", await ErrorFieldsAsync(noReason));
+
+        var reopened = await client.PostAsync<SubcontractDto>($"/api/subcontracts/{voided.Id}/reopen",
+            new { reason = "Claim 1 was measured wrongly", version = voided.Version });
+        Assert.Equal(("Active", (string?)null, "Claim 1 was measured wrongly"), (reopened.Status, reopened.CompletedByName, reopened.ReopenReason));
+
+        // The correct 250,000.00 can now be certified.
+        var again = await CertifiedAsync(client, reopened, 250_000_00);
+        Assert.Equal(250_000_00L, again.CertifiedWorkMinor);
+
+        // The reason stays on the record, not in the activity log.
+        var trail = await client.GetAsync<PagedResult<AuditEntryDto>>("/api/audit?entityType=Subcontract");
+        Assert.Contains(trail.Items, entry => entry.Action == "Subcontract.Reopened");
+        Assert.DoesNotContain(trail.Items, entry => entry.Summary.Contains("measured wrongly"));
+    }
+
+    [SqlServerFact]
+    public async Task A_subcontract_cannot_be_reopened_once_retention_was_released_or_when_it_is_not_completed()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var certified = await CertifiedAsync(client, await AwardedAsync(client), 300_000_00);
+
+        var active = await client.PostAsync($"/api/subcontracts/{certified.Id}/reopen", new { reason = "Why not", version = certified.Version });
+        Assert.Equal(HttpStatusCode.Conflict, active.StatusCode);
+        Assert.Equal("Only a completed subcontract can be reopened.", await DetailAsync(active));
+
+        var completed = await client.PostAsync<SubcontractDto>($"/api/subcontracts/{certified.Id}/complete", new { version = certified.Version });
+        var released = await client.PostAsync<SubcontractDto>($"/api/subcontracts/{completed.Id}/retention-releases", Payment(1_00, completed.Version));
+        var refused = await client.PostAsync($"/api/subcontracts/{released.Id}/reopen", new { reason = "Mistake", version = released.Version });
+        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
+        Assert.StartsWith("Retention has already been released on this subcontract", await DetailAsync(refused));
+        Assert.Equal("Completed", (await client.GetAsync<SubcontractDto>($"/api/subcontracts/{released.Id}")).Status);
     }
 }

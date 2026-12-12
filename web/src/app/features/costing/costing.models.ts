@@ -99,8 +99,10 @@ export interface LineFields {
 export interface CostEntryFields extends LineFields {
   readonly sourceDealer: string;
   readonly invoiceNumber: string;
-  /** The approved purchase order line this invoice is for; left out when there is none (an edit then clears the match). */
+  /** The approved purchase order line this invoice is for; left out when there is none. On an edit, leaving it out keeps the match. */
   readonly purchaseOrderLineId?: string;
+  /** On an edit: true removes the match the invoice had (the person chose "Not against an order"). */
+  readonly clearPurchaseOrderLine?: boolean;
 }
 
 // ---- Lists -----------------------------------------------------------------------------------------------------------------
@@ -223,6 +225,17 @@ export interface ProgressForecast {
   readonly percentCompleteBps: number;
 }
 
+/**
+ * The one verdict the health chip shows: the worst of money spent, the forecast with committed orders and the forecast from the work done
+ * (worked out by the server, so the dashboard and the Budget tab agree). `source` says which signal gave it.
+ */
+export interface HealthSignal {
+  readonly health: Health;
+  readonly source: 'Spent' | 'Committed' | 'Forecast';
+  /** How far over the budget that signal is; zero when it is not over. */
+  readonly overBudgetMinor: number;
+}
+
 /** True when the forecast is above the budget, the only case the dashboard and the Budget tab flag. */
 export function isForecastOver(forecast: ProgressForecast | null | undefined): boolean {
   return forecast !== null && forecast !== undefined && forecast.overBudgetMinor > 0;
@@ -242,4 +255,5 @@ export interface CostSummary {
   readonly byItemType: readonly ItemTypeSummary[];
   readonly commitments?: CommitmentPosition | null;
   readonly progressForecast?: ProgressForecast | null;
+  readonly healthSignal?: HealthSignal | null;
 }

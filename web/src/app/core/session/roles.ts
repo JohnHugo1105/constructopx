@@ -44,6 +44,29 @@ export const ROLES: readonly RoleInfo[] = [
   },
 ];
 
+/**
+ * The pages each role opens most, in order. The phone's bottom bar gives these the first slots, and everything else stays one tap
+ * away under "More". A person holding several roles uses the first of their roles that is listed here.
+ */
+export const MAIN_JOB_LINKS: Readonly<Record<string, readonly string[]>> = {
+  Administrator: ['/dashboard', '/needs-action', '/projects', '/payroll'],
+  ProjectManager: ['/projects', '/needs-action', '/tasks', '/dashboard'],
+  CostEngineer: ['/projects', '/dashboard', '/purchasing', '/subcontracts'],
+  Accountant: ['/payroll', '/billing', '/purchasing', '/projects'],
+  WarehouseKeeper: ['/stock', '/receiving', '/projects', '/needs-action'],
+  HrOfficer: ['/workers', '/payroll', '/time-clock', '/needs-action'],
+  Viewer: ['/dashboard', '/projects', '/workers', '/stock'],
+};
+
+/** The links the person's role uses most, or none for a role that is not listed. */
+export function mainJobLinks(roles: readonly string[]): readonly string[] {
+  for (const role of roles) {
+    const links = MAIN_JOB_LINKS[role];
+    if (links) return links;
+  }
+  return [];
+}
+
 /** "ProjectManager" becomes "Project Manager". An unknown role is spaced out rather than hidden. */
 export function roleLabel(name: string): string {
   const known = ROLES.find((role) => role.name === name);

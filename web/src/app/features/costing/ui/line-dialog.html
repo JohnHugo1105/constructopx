@@ -1,4 +1,4 @@
-<app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+<app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
   @if (reference(); as ref) {
     <div class="stack">
       @if (error(); as problem) {

@@ -28,6 +28,13 @@ public interface IProgressReader
     /// <summary>Every active budget line of the project, with the percent that was current on <paramref name="asOf"/>, in work-breakdown order.</summary>
     Task<IReadOnlyList<ProgressLineRow>> ListLinesAsync(Guid projectId, DateOnly asOf, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// One page of the lines of one division (null for the lines with no classification), in work-breakdown order, with the same current percent
+    /// as <see cref="ListLinesAsync"/>, and how many lines the division has. Reads only that page, so it costs the same however many lines the project has.
+    /// </summary>
+    Task<(int Total, IReadOnlyList<ProgressLineRow> Rows)> ListDivisionLinesAsync(Guid projectId, int? division, DateOnly asOf, PageRequest page,
+        CancellationToken cancellationToken);
+
     /// <summary>The posted actual cost of the project dated on or before <paramref name="asOf"/>, net and gross.</summary>
     Task<MeasuredAmounts> SumActualAsync(Guid projectId, DateOnly asOf, CancellationToken cancellationToken);
 
@@ -71,8 +78,11 @@ public sealed record ProgressLineDto(Guid BudgetLineId, string Description, stri
     long EarnedMinor);
 
 /// <param name="Division">The division number, or null for lines with no classification (named "Unclassified").</param>
+/// <param name="Lines">The division's lines. Empty in the project report, which carries the totals only: read the lines a page at a time from
+/// <c>GET /api/projects/{id}/progress/lines</c>.</param>
+/// <param name="LineCount">How many active lines the division has.</param>
 public sealed record ProgressDivisionDto(int? Division, string Name, long BudgetMinor, long EarnedMinor, int? PercentBps,
-    IReadOnlyList<ProgressLineDto> Lines);
+    IReadOnlyList<ProgressLineDto> Lines, int LineCount = 0);
 
 /// <param name="AsOfDate">The date the figures are for.</param>
 /// <param name="Basis">IncludingVat or ExcludingVat: which amounts the budget and spending are compared on.</param>

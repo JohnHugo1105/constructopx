@@ -22,7 +22,8 @@ Dates are `"2026-11-02"`. Writes need the anti-forgery header, like every other 
 | `PUT /api/cost-entries/{id}` | `costs.write` |
 | `POST /api/cost-entries/{id}/void` | `costs.write` |
 | `GET /api/costing/reference` | `costs.read` |
-| `GET /api/reports/dashboard?includeArchived=false` | `costs.read` |
+| `GET /api/reports/dashboard?includeArchived=false&page=1&pageSize=20` | `costs.read` |
+| `GET /api/costing/line-total?quantity=&unitCostMinor=` | `costs.read` |
 | `GET /api/projects/{id}/cost-summary` | `costs.read` |
 | `GET /api/projects/{id}/cost-summary/export` | `costs.read` |
 
@@ -58,7 +59,10 @@ required. Create takes `clientRequestId?` and update takes `version`. `itemType`
   voids, with `409 rule_violation` (restore the project first).
 * A repeated `clientRequestId` returns the original record instead of making a second one. Reusing it for another project is `409`.
 * `POST .../remove` (budget line) and `POST .../void` (cost entry) take `{ reason, version }`. The record stays, with the reason, who
-  and when; it leaves the default list and every total.
+  and when; it leaves the default list and every total. The typed reason stays on the record and is **not** written to the activity log
+  (`BudgetLine.Removed`, `CostEntry.Voided`), like every other feature.
+* **Matching a purchase order line on update:** an absent `purchaseOrderLineId` keeps the match; `clearPurchaseOrderLine: true` removes it
+  (see the purchasing API).
 * **Cost entry dates** may not be in the future, judged by "today" in the company's business time zone, never the UTC day.
 * **Duplicate supplier invoices.** The same supplier and invoice number (ignoring case, spaces and punctuation in the invoice number;
   trimmed and case-insensitive supplier) can be recorded once per project while the first is posted. A second is `422` on
@@ -94,16 +98,23 @@ amounts when it is `ExcludingVat`. Removed budget lines and voided cost entries 
   `marginAfterActualMinor = contractPriceMinor - actual gross`, `budgetMarginMinor = contractPriceMinor - budget gross`. Both are
   `null` when the project has no contract price.
 
-**Dashboard** `{ basis, projects[], totals }`. A row is `{ id, name, status, contractPriceMinor, budgetMinor, actualMinor,
-remainingMinor, usedBps, health, marginAfterActualMinor, budgetMarginMinor, commitments, progressForecast }`, in name order. `totals`
+**Dashboard** `{ basis, projects[], totals, page, pageSize }`. With neither paging parameter, `projects[]` returns all projects.
+Passing either parameter requests one page (`page` defaults to 1, `pageSize` to 20 with a maximum of 100). Projects over budget on actual cost
+come first, then projects forecast over budget from commitments or progress, largest overrun first. The remaining projects are ordered by
+combined health (unbudgeted, near the limit, on track, no activity). Name and ID break ties. `totals` always add up **every** listed project
+and carry `projectCount` and the exclusive `healthCounts { overBudget, forecastOverBudget, unbudgeted, nearLimit, onTrack }`.
+`overBudget` counts projects already over on actual cost. `forecastOverBudget` counts projects that are still within budget on actual cost
+and forecast over from either or both sources. Projects without activity are outside these counts. A row is `{ id, name, status,
+contractPriceMinor, budgetMinor, actualMinor, remainingMinor, usedBps, health, marginAfterActualMinor, budgetMarginMinor, commitments,
+progressForecast, healthSignal }`. `totals`
 adds budget, actual and remaining over every listed project; `contractPriceMinor` and the two margins add up only projects that have a
-contract price (`null` when none has). `totals.forecastOverBudgetCount` is how many listed projects are forecast over budget (see below;
-`0` when none). Archived projects are listed only with `includeArchived=true`.
+contract price (`null` when none has). `totals.forecastOverBudgetCount` remains the number of projects with an over-budget progress
+forecast, including projects already over on actual cost. Archived projects are listed only with `includeArchived=true`.
 
 **Cost summary** `{ projectId, projectName, projectStatus, basis, contractPriceMinor, position { budgetMinor, actualMinor,
 remainingMinor, usedBps, health }, marginAfterActualMinor, budgetMarginMinor, byDivision[], bySubProject[], byItemType[], commitments, progressForecast }`.
 `byDivision[]` rows are `{ division, name, <figures>, wbs[] { wbsCode, name, <figures> } }`; lines with no classification form one
-`Unclassified` row (`division: null`, no `wbs`). `bySubProject[]` rows are `{ subProjectId, name, <figures> }` (`null` and
+"Not yet assigned to a division" row (`division: null`, no `wbs`, always last). `bySubProject[]` rows are `{ subProjectId, name, <figures> }` (`null` and
 "Whole project" for the rest). `byItemType[]` rows are `{ itemType, label, <figures> }`. `<figures>` are `budgetMinor`, `actualMinor`,
 `remainingMinor`, `usedBps`, `health`. Inside every breakdown rows run from the biggest overrun (smallest `remainingMinor`) to the most
 money left; a row with actual cost and no budget is `Unbudgeted`.
@@ -115,6 +126,17 @@ calculation, on the company's comparison basis. `overBudgetMinor` is the forecas
 money, and it carries no contract price. A project is *forecast over budget* when `overBudgetMinor > 0`; that is a signal separate from
 `health`, which is unchanged. The figure uses the progress as of today and the posted cost dated on or before today, exactly as the
 Progress tab does with no `asOf`. It needs the same `costs.read` as the rest of the report (everyone who has it also has `progress.read`).
+
+**Health signal** `healthSignal { health, source, overBudgetMinor }` is on every dashboard row, on `totals` and on the cost summary. The
+server uses the worst of money spent against the budget (`Spent`), the forecast with committed orders (`Committed`) and the forecast from
+the work done (`Forecast`). Severity runs OverBudget, Unbudgeted, NearLimit, OnTrack, then the rest. For equal health, spent takes priority.
+Between two forecasts that are both over budget, the larger overrun wins. Commitments take priority on a remaining tie.
+`overBudgetMinor` is the winning overrun, or zero while within budget. The raw `health` field reflects actual cost against budget.
+
+**Line total** `GET /api/costing/line-total?quantity=&unitCostMinor=` answers `{ totalMinor }`: quantity times unit cost rounded to a whole minor unit,
+half away from zero, by the same rule a saved line uses (`LineAmounts`), or `null` while the quantity is not above zero, the cost is negative or
+the result is too large. The budget, cost and order line forms show it as "Line total (preview)" once typing pauses; the saved figures still
+come from the server's response.
 
 Statement counts (SQL Server, measured by the API tests), whatever the number of projects, lines or progress entries: lists 3; dashboard
 4 plus one per commitment source, plus 1 for the forecast (2 once any project has progress); cost summary 8 plus one per commitment source,

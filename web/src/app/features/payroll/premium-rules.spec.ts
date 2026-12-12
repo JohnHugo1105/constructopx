@@ -9,6 +9,7 @@ import {
   percentText,
   runLabel,
   runTitle,
+  thirteenthMonthDifferenceNote,
 } from './premium-rules';
 
 const money = (minor: number): string => `P${(minor / 100).toFixed(2)}`;
@@ -103,5 +104,33 @@ describe('premium rules presentation', () => {
     ).toEqual([
       { label: '13th-month pay', amount: 'P200.00', note: 'A twelfth of P2400.00 basic pay' },
     ]);
+  });
+
+  it('adds what a 13th-month line was already paid', () => {
+    const rows = payBreakdown(
+      line({
+        regularPayMinor: 0,
+        overtimePayMinor: 0,
+        thirteenthMonthPayMinor: 6_666,
+        thirteenthMonthBasisMinor: 160_000,
+        thirteenthMonthEarlierMinor: 6_667,
+      }),
+      money,
+    );
+    expect(rows[0]?.note).toBe('A twelfth of P1600.00 basic pay. Already paid P66.67');
+  });
+
+  it('tells an approved payroll that some workers are owed 13th-month pay, and names the year', () => {
+    const approved = run({
+      status: 'Approved',
+      periodEnd: '2026-10-31',
+      thirteenthMonthDifferenceWorkers: 2,
+    });
+    expect(thirteenthMonthDifferenceNote(approved)).toEqual({
+      year: 2026,
+      text: 'The 13th-month pay for 2026 was paid before this payroll for 2 of its workers. Prepare the 13th-month pay for 2026 again to pay them the difference.',
+    });
+    expect(thirteenthMonthDifferenceNote(run({ ...approved, thirteenthMonthDifferenceWorkers: 0 }))).toBeNull();
+    expect(thirteenthMonthDifferenceNote(run({ status: 'Draft', thirteenthMonthDifferenceWorkers: 2 }))).toBeNull();
   });
 });

@@ -22,8 +22,8 @@ import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { BondsApi } from './bonds-api';
 import { DIRECTION_CHOICES, KIND_CHOICES } from './bonds-presentation';
 import { Bond, BondDirection, BondKind } from './bonds.models';
@@ -48,7 +48,7 @@ import { Bond, BondDirection, BondKind } from './bonds.models';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog
+    <app-dialog [hasChanges]="form.dirty"
       [title]="bond() ? 'Change bond details' : 'Add a bond'"
       [locked]="saving()"
       (closed)="dismissed.emit()"
@@ -79,7 +79,7 @@ import { Bond, BondDirection, BondKind } from './bonds.models';
                 </select>
               </app-form-field>
             }
-            <app-field-group label="Whose bond is it?" [control]="form.controls.direction">
+            <app-field-group label="Posted or received?" [control]="form.controls.direction">
               <div class="choice-list">
                 @for (choice of directions; track choice.value) {
                   <label class="choice">

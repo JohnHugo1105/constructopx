@@ -30,6 +30,13 @@ export interface SubcontractListItem {
   /** Net payable on certified claims not yet paid. */
   readonly outstandingMinor: number;
   readonly version: number;
+  /** The company's comparison setting: which basis one column shows on every row. Absent from an older server (with VAT is then assumed). */
+  readonly basis?: 'IncludingVat' | 'ExcludingVat';
+  /** The revised sum and the certified work before VAT and with VAT, worked out by the server. */
+  readonly revisedSumNetMinor?: number;
+  readonly revisedSumGrossMinor?: number;
+  readonly certifiedNetMinor?: number;
+  readonly certifiedGrossMinor?: number;
 }
 
 export interface SubcontractClaim {
@@ -139,6 +146,8 @@ export interface Subcontract {
   readonly cancelledByName: string | null;
   readonly cancelledAtUtc: string | null;
   readonly cancelReason: string | null;
+  /** Why it was last reopened after completion; kept on the record. */
+  readonly reopenReason?: string | null;
   readonly claims: readonly SubcontractClaim[];
   readonly payments: readonly SubcontractPayment[];
   readonly variations: readonly SubcontractVariation[];

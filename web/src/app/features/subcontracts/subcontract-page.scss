@@ -126,6 +126,14 @@
   }
 }
 
+// The link to the costs is a full-size touch target without making the line taller.
+.claim__link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+  padding-inline: var(--space-1);
+}
+
 .claim__owed dd {
   font-weight: 700;
 }

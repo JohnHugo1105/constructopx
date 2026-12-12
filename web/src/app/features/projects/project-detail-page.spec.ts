@@ -102,7 +102,8 @@ describe('ProjectDetailPage lifecycle actions', () => {
     expect(texts(actionsOf(root)!, '.btn')).toEqual(['Start project', 'More']);
 
     await openMore(harness, root);
-    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Archive project']);
+    // On a phone the main action also sits first in the menu (the header keeps one line); wide screens show it as the button.
+    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Start project', 'Archive project']);
   });
 
   it('starts the project with the version it loaded, then offers the next step', async () => {
@@ -116,7 +117,25 @@ describe('ProjectDetailPage lifecycle actions', () => {
     expect(text(root, '.summary__info')).toContain('Active');
     expect(texts(actionsOf(root)!, '.btn')).toEqual(['Mark completed', 'More']);
     await openMore(harness, root);
-    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Put on hold', 'Archive project']);
+    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Mark completed', 'Put on hold', 'Archive project']);
+  });
+
+  it('asks before marking a project completed, saying what stays possible, and does nothing until confirmed', async () => {
+    const active = { ...planning, status: 'Active' as const };
+    const transition = stub(() => of({ ...active, status: 'Completed' as const, version: 8 }));
+    const { harness, root } = await open({ project: active, transition });
+
+    buttonNamed(root, 'Mark completed').click();
+    await settle(harness.fixture);
+
+    expect(transition).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain('Mark Harbour Tower completed?');
+    expect(document.body.textContent).toContain('Costs and bills can still be voided, but nothing new can be recorded.');
+    const confirm = Array.from(document.querySelectorAll<HTMLElement>('app-confirm-dialog button')).find((button) => button.textContent?.trim() === 'Mark completed')!;
+    confirm.click();
+    await settle(harness.fixture);
+
+    expect(transition).toHaveBeenCalledWith('p1', 'complete', 7);
   });
 
   it('says someone else changed it, and Reload fetches the latest version', async () => {
@@ -232,8 +251,9 @@ describe('ProjectDetailPage archived project', () => {
     expect(text(root, 'app-alert')).toContain(
       'It is read-only (finished project). Restore it to make changes.',
     );
-    expect(texts(actionsOf(root)!, '.btn')).toEqual(['Restore project']);
-    expect(root.querySelector('app-menu')).toBeNull();
+    expect(texts(actionsOf(root)!, '.btn')).toEqual(['Restore project', 'More']);
+    await openMore(harness, root);
+    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Restore project']);
     expect(harness.fixture.componentInstance).toBeTruthy();
   });
 

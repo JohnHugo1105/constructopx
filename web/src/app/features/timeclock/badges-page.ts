@@ -127,7 +127,7 @@ export const MAXIMUM_BADGES = 100;
       <app-empty-state
         icon="users"
         title="No badges chosen yet"
-        message="Find workers above, or issue codes to everyone who has none, to see their badges here."
+        [message]="(sheet()?.activeWithoutCode ?? 0) > 0 ? 'Find workers above, or issue codes for everyone who has no code yet.' : 'Find workers above to see their badges here.'"
       />
     } @else if (sheet(); as current) {
       <p class="badges-muted badges-controls">
@@ -202,7 +202,7 @@ export const MAXIMUM_BADGES = 100;
       gap: var(--space-1);
     }
 
-    @media (min-width: 640px) {
+    @media (min-width: 40rem) {
       .badges-search {
         grid-template-columns: 1fr auto;
         align-items: end;

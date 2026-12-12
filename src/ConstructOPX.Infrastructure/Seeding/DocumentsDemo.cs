@@ -6,7 +6,7 @@ using ConstructOPX.Infrastructure.Persistence;
 namespace ConstructOPX.Infrastructure.Seeding;
 
 /// <summary>
-/// Demo documents for Riverside Residences (fictional): the building permit, which expires in 14 days so "Needs your action" and the
+/// Demo documents for Riverside Residences (fictional): the building permit, which expires in 14 days so "Needs action" and the
 /// Documents tab show an expiring permit; the architectural drawings with a revised second version; the contractor's all-risk insurance; and the
 /// signed contract. Every version is a link to an example address, so no stored file is needed (and none is missing when someone downloads).
 /// Saves what it adds.

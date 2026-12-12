@@ -11,6 +11,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { startWith } from 'rxjs';
 import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { SessionState } from '../../core/session/session-state';
@@ -23,16 +25,16 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { NumberInput } from '../../shared/ui/inputs/number-input';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { ReceivingApi } from './receiving-api';
 import { formatQuantity } from './receiving-presentation';
 import { ReceivingOrder } from './receiving.models';
 
 /**
  * Records what a supplier actually brought: the day, the number on their delivery receipt, and how much of each item arrived. Every
- * item that still has something to come starts at what is left, the usual case of the whole rest arriving at once; the person
- * changes it to what really came and leaves out an item by entering zero. The server owns the rules (never more than is left, one
+ * item that still has something to come starts empty, with what is left shown as a hint and a "Receive all" shortcut for the usual
+ * case of the whole rest arriving at once, so one tap never books the whole order by accident; an item left empty did not come. The server owns the rules (never more than is left, one
  * delivery receipt number once), so this dialog only asks and shows what the server answers, in its words, with everything typed kept.
  */
 @Component({
@@ -49,11 +51,11 @@ import { ReceivingOrder } from './receiving.models';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Record delivery" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Record delivery" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p class="text-muted">
-          What the supplier brought for {{ order().number }}. Change a quantity to what really
-          arrived, or enter 0 for an item that did not come.
+          What the supplier brought for {{ order().number }}. Enter what really arrived, or leave an
+          item empty if it did not come.
         </p>
         @if (error(); as problem) {
           <app-api-error-alert
@@ -79,7 +81,7 @@ import { ReceivingOrder } from './receiving.models';
           </app-form-field>
           <app-form-field
             label="Supplier's delivery receipt number"
-            hint="The number printed on their delivery receipt. It stops the same delivery being recorded twice."
+            [hint]="receiptHint()"
             [optional]="true"
             [control]="form.controls.deliveryReceiptNumber"
           >
@@ -93,12 +95,14 @@ import { ReceivingOrder } from './receiving.models';
           </app-form-field>
 
           <div class="quantities" formGroupName="quantities">
+            <button appButton type="button" class="quantities__all" (click)="receiveAll()">
+              Receive all
+            </button>
             @for (line of lines(); track line.id) {
               <app-form-field
                 [label]="line.label"
                 [hint]="line.hint"
                 [control]="quantity(line.id)"
-                requiredMessage="Enter a quantity, or 0 if none came."
               >
                 <app-number-input
                   [formControlName]="line.id"
@@ -129,6 +133,10 @@ import { ReceivingOrder } from './receiving.models';
     .quantities {
       display: grid;
       gap: var(--space-3);
+    }
+
+    .quantities__all {
+      justify-self: start;
     }
   `,
 })
@@ -166,6 +174,17 @@ export class ReceiveDeliveryDialog implements OnInit {
   protected readonly extra = signal<readonly string[]>([]);
   protected readonly nothingEntered = signal(false);
 
+  private readonly receiptNumber = toSignal(
+    this.form.controls.deliveryReceiptNumber.valueChanges.pipe(startWith('')),
+    { initialValue: '' },
+  );
+  /** The number is optional, but without it the same delivery could be recorded twice: say so while it is blank (a note, never a block). */
+  protected readonly receiptHint = computed(() =>
+    this.receiptNumber().trim() === ''
+      ? "Add the number printed on their delivery receipt. Without it, recording the same delivery twice can't be caught."
+      : 'It stops the same delivery being recorded twice.',
+  );
+
   /** The items that still have something to come, each with a plain note of where it stands. */
   protected readonly lines = computed(() =>
     this.order()
@@ -174,10 +193,11 @@ export class ReceiveDeliveryDialog implements OnInit {
         id: line.id,
         label: `${line.lineNumber}. ${line.description}`,
         unit: line.unit,
+        left: line.remainingQuantity,
         hint:
           line.receivedQuantity > 0
-            ? `Ordered ${formatQuantity(line.orderedQuantity)}, received ${formatQuantity(line.receivedQuantity)}, ${formatQuantity(line.remainingQuantity)} left.`
-            : `Ordered ${formatQuantity(line.orderedQuantity)}.`,
+            ? `Ordered ${formatQuantity(line.orderedQuantity)}, received ${formatQuantity(line.receivedQuantity)}. ${formatQuantity(line.remainingQuantity)} still to come.`
+            : `Ordered ${formatQuantity(line.orderedQuantity)}. All still to come.`,
       })),
   );
 
@@ -185,12 +205,16 @@ export class ReceiveDeliveryDialog implements OnInit {
     for (const line of this.order().lines.filter((item) => item.remainingQuantity > 0)) {
       this.form.controls.quantities.addControl(
         line.id,
-        new FormControl<number | null>(line.remainingQuantity, [
-          Validators.required,
-          Validators.min(0),
-        ]),
+        new FormControl<number | null>(null, [Validators.min(0)]),
       );
     }
+  }
+
+  /** The usual case of the whole rest arriving at once, one tap: fills every item with what is still to come. */
+  protected receiveAll(): void {
+    for (const line of this.lines()) this.quantity(line.id).setValue(line.left);
+    this.form.controls.quantities.markAsDirty();
+    this.nothingEntered.set(false);
   }
 
   protected quantity(lineId: string): FormControl<number | null> {

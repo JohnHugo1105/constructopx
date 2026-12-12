@@ -9,6 +9,8 @@ export interface AuditEntry {
   readonly entityId: string;
   /** A plain sentence about what happened. */
   readonly summary: string;
+  /** Where a sign-in or failed sign-in came from; null for every other entry. */
+  readonly sourceAddress: string | null;
 }
 
 export interface AuditListParams {

@@ -18,11 +18,13 @@ internal sealed class TimeClockDeviceRepository(ConstructOpxDbContext db) : ITim
     public Task<bool> ClientRequestUsedAsync(string clientRequestId, CancellationToken cancellationToken) =>
         db.Set<TimeClockDevice>().AnyAsync(item => item.ClientRequestId == clientRequestId, cancellationToken);
 
-    public async Task TouchLastSeenAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task TouchLastSeenAsync(Guid id, DateTimeOffset now, string? address, CancellationToken cancellationToken)
     {
         var staleBefore = now.AddMinutes(-1);
-        await db.Set<TimeClockDevice>().Where(item => item.Id == id && (item.LastSeenAtUtc == null || item.LastSeenAtUtc < staleBefore))
-            .ExecuteUpdateAsync(update => update.SetProperty(item => item.LastSeenAtUtc, now), cancellationToken);
+        var seenFrom = address is { Length: > 0 and <= TimeClockDevice.MaximumAddressLength } ? address : null;
+        await db.Set<TimeClockDevice>()
+            .Where(item => item.Id == id && (item.LastSeenAtUtc == null || item.LastSeenAtUtc < staleBefore || item.LastSeenAddress != seenFrom))
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.LastSeenAtUtc, now).SetProperty(item => item.LastSeenAddress, seenFrom), cancellationToken);
     }
 
     public void Add(TimeClockDevice device) => db.Set<TimeClockDevice>().Add(device);
@@ -93,6 +95,21 @@ internal sealed class TimePunchRepository(ConstructOpxDbContext db) : ITimePunch
         db.Set<AttendanceEntry>().AnyAsync(entry => entry.WorkerId == workerId && entry.ProjectId == projectId && entry.WorkDate == workDate &&
             entry.Status == AttendanceStatus.Recorded, cancellationToken);
 
+    public async Task SetSettledAsync(Guid projectId, DateOnly workDate, IReadOnlyCollection<Guid> workerIds, bool settled, CancellationToken cancellationToken)
+    {
+        var wanted = workerIds.ToArray();
+        if (wanted.Length == 0) return;
+        // A worker's scans stay settled until the last attendance entry on that project and day is removed.
+        var scans = db.Set<TimePunch>()
+            .Where(punch => punch.ProjectId == projectId && punch.WorkDate == workDate && punch.Status == TimePunchStatus.Recorded &&
+                punch.Settled != settled && wanted.Contains(punch.WorkerId));
+        if (!settled)
+            scans = scans.Where(punch => !db.Set<AttendanceEntry>().Any(entry => entry.WorkerId == punch.WorkerId &&
+                entry.ProjectId == punch.ProjectId && entry.WorkDate == punch.WorkDate && entry.Status == AttendanceStatus.Recorded));
+
+        await scans.ExecuteUpdateAsync(update => update.SetProperty(punch => punch.Settled, settled), cancellationToken);
+    }
+
     public async Task<IReadOnlySet<string>> CodesInUseAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken)
     {
         var wanted = codes.ToArray();
@@ -130,7 +147,10 @@ internal sealed class TimeClockReader(ConstructOpxDbContext db) : ITimeClockRead
                 db.Set<AttendanceEntry>().Any(entry => entry.WorkerId == worker.Id && entry.ProjectId == projectId && entry.WorkDate == workDate &&
                     entry.Status == AttendanceStatus.Recorded),
                 db.Set<WorkerAssignment>().Any(posting => posting.WorkerId == worker.Id && posting.ProjectId == projectId && posting.StartDate <= workDate &&
-                    (posting.EndDate == null || workDate < posting.EndDate))))
+                    (posting.EndDate == null || workDate < posting.EndDate)),
+                // Regular hours already typed or confirmed for the worker on other projects that day: they use up the paid day.
+                db.Set<AttendanceEntry>().Where(entry => entry.WorkerId == worker.Id && entry.ProjectId != projectId && entry.WorkDate == workDate &&
+                    entry.Status == AttendanceStatus.Recorded).Sum(entry => (decimal?)entry.RegularHours) ?? 0m))
             .ToListAsync(cancellationToken);
         return (page is null ? rows.Count : total, rows);
     }
@@ -171,7 +191,7 @@ internal sealed class TimeClockReader(ConstructOpxDbContext db) : ITimeClockRead
             join project in db.Set<Project>() on device.ProjectId equals project.Id
             orderby device.Status, device.Name, device.Id
             select new TimeClockDeviceDto(device.Id, device.Name, device.ProjectId, project.Name, device.Kind.ToString(), device.Status.ToString(),
-                device.LastSeenAtUtc, device.CreatedAtUtc, device.Version)).ToListAsync(cancellationToken);
+                device.LastSeenAtUtc, device.CreatedAtUtc, device.Version, device.LastSeenAddress, device.AllowedNetworks)).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<BadgeDto>> BadgesAsync(IReadOnlyCollection<Guid> workerIds, DateOnly today, CancellationToken cancellationToken)
     {
@@ -206,7 +226,8 @@ internal sealed class TimeClockReader(ConstructOpxDbContext db) : ITimeClockRead
 
     /// <summary>Scans (not removed) before <paramref name="before"/> whose worker has no attendance on the project that day.</summary>
     private IQueryable<TimePunch> Waiting(DateOnly before) =>
-        db.Set<TimePunch>().AsNoTracking().Where(punch => punch.Status == TimePunchStatus.Recorded && punch.WorkDate < before &&
+        // The filtered index skips settled scans. The attendance check also covers device scans received after the day was settled.
+        db.Set<TimePunch>().AsNoTracking().Where(punch => punch.Status == TimePunchStatus.Recorded && !punch.Settled && punch.WorkDate < before &&
             !db.Set<AttendanceEntry>().Any(entry => entry.WorkerId == punch.WorkerId && entry.ProjectId == punch.ProjectId && entry.WorkDate == punch.WorkDate &&
                 entry.Status == AttendanceStatus.Recorded));
 

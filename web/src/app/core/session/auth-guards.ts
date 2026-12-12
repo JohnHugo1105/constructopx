@@ -18,7 +18,13 @@ function pathOf(url: string): string {
  * a protocol-relative or absolute address, nor point back at the sign-in or setup pages.
  */
 export function safeReturnUrl(value: string | null | undefined): string {
-  if (!value || !value.startsWith('/') || value.startsWith('//') || value.startsWith('/\\'))
+  if (
+    !value ||
+    value.length > 2048 ||
+    !value.startsWith('/') ||
+    value.startsWith('//') ||
+    value.includes('\\')
+  )
     return HOME_URL;
   const path = pathOf(value);
   if (path === SIGN_IN_URL || path === '/setup' || path === '/') return HOME_URL;

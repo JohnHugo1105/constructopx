@@ -6,7 +6,7 @@ using ConstructOPX.Domain.Features.Organizations;
 
 namespace ConstructOPX.Domain.UnitTests.Application;
 
-/// <summary>The "Needs your action" thresholds and their boundaries, who receives which group, and how a waiting record is put into words.</summary>
+/// <summary>The "Needs action" thresholds and their boundaries, who receives which group, and how a waiting record is put into words.</summary>
 public sealed class NeedsActionRulesTests
 {
     private static readonly DateOnly Today = new(2026, 11, 2);

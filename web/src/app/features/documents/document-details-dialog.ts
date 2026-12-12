@@ -22,7 +22,7 @@ import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
-import { describeFormFailure } from '../workforce/form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { DocumentsApi } from './documents-api';
 import { categoryChoices, isDated } from './documents-presentation';
 import { DocumentCategory, DocumentListItem, ProjectDocument } from './documents.models';
@@ -36,7 +36,7 @@ import { DocumentCategory, DocumentListItem, ProjectDocument } from './documents
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Change document details" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Change document details" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (error(); as problem) {
           <app-api-error-alert
@@ -66,7 +66,7 @@ import { DocumentCategory, DocumentListItem, ProjectDocument } from './documents
             <app-form-field
               label="Valid until"
               [optional]="true"
-              hint="The last day it is valid. It is listed under Needs your action 30 days before."
+              hint="The last day it is valid. It is listed under Needs action 30 days before."
               [control]="form.controls.validUntil"
             >
               <input appControl type="date" formControlName="validUntil" />

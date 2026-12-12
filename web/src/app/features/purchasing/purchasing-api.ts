@@ -117,8 +117,8 @@ export class PurchasingApi {
     return this.http.get<Supplier>(`/api/suppliers/${id}`);
   }
 
-  createSupplier(fields: SupplierFields): Observable<Supplier> {
-    return this.http.post<Supplier>('/api/suppliers', fields);
+  createSupplier(fields: SupplierFields, clientRequestId: string): Observable<Supplier> {
+    return this.http.post<Supplier>('/api/suppliers', { ...fields, clientRequestId });
   }
 
   updateSupplier(id: string, fields: SupplierFields, version: number): Observable<Supplier> {

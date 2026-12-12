@@ -51,6 +51,8 @@ Keeper have no access. A project or change order of another company is `404`.
 * While locked, `POST/PUT /api/.../budget-lines` and `POST /api/budget-lines/{id}/remove` answer `409`: "The budget is locked. Record a
   change order to change it." A project edit that changes the contract price is a `422` on `contractPriceMinor` ("The contract price is
   locked with the budget. Record a change order to change it."), except a first price on a project that had none.
+  On an unlocked project a project edit that lowers the price below the billed amount, or clears it while a progress bill is issued,
+  is also a `422` on `contractPriceMinor`: "₱19,540,000.00 is already billed on this project. The contract price can't go below that."
 * `ProjectDto` carries `budgetBaselineLocked`. `BudgetLineDto` carries `changeOrderId` and `changeOrderNumber` ("CO-001") on lines a
   change order added.
 
@@ -77,6 +79,11 @@ Statuses: `Draft`, `Submitted`, `Approved`, `Rejected`, `Voided` (with `voidedFr
 * **Reject** `{ reason, version }` (submitted only). **Discard** `{ reason, version }` (draft or submitted).
 * **Void** `{ reason, version }` (approved only): reverses every line and the price. Refused while a change order approved after it
   stands ("Void CO-003 first. ...") or the project is archived.
+* **Approve and void keep the price at or above what is billed.** An approval, or a void that reverses a price increase, whose new
+  contract price would be below the project's `billedToDateMinor` is `409 rule_violation` with the same message ("₱19,540,000.00 is already
+  billed on this project. The contract price can't go below that."); the order and the price stay as they were. A result exactly equal to the
+  billed amount is allowed. Issuing a progress bill marks the project changed (its `version` moves), so an approval, void or project edit
+  made at the same moment as an issue is `409 concurrency_conflict` for the second one.
 
 `ChangeOrderDto`: `id`, `projectId`, `number`, `title`, `description`, `reason`, `status`, `voidedFromStatus`,
 `contractPriceDeltaMinor`, `budgetEffectNetMinor`, `budgetEffectVatMinor`, `budgetEffectGrossMinor` (signed; an estimate until

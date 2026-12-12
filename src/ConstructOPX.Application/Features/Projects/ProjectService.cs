@@ -1,4 +1,5 @@
 using ConstructOPX.Application.Common;
+using ConstructOPX.Application.Features.Billing;
 using ConstructOPX.Domain.Common;
 using ConstructOPX.Domain.Features.Projects;
 
@@ -9,7 +10,7 @@ namespace ConstructOPX.Application.Features.Projects;
 /// left budget lines and costs pointing at nothing).
 /// </summary>
 public sealed class ProjectService(IProjectRepository projects, IProjectReader reader, ICurrentUser currentUser, IClock clock,
-    IUnitOfWork unitOfWork, IAuditTrail audit)
+    IUnitOfWork unitOfWork, IAuditTrail audit, IClientInvoiceRepository invoices)
 {
     // The contract price is what the company will be paid, so it is shown only to the people who see money: a warehouse keeper or an
     // HR officer can open a project to post stock or attendance without learning the price.
@@ -37,13 +38,28 @@ public sealed class ProjectService(IProjectRepository projects, IProjectReader r
 
     public async Task<ProjectDto> CreateAsync(CreateProjectRequest request, CancellationToken cancellationToken)
     {
+        // The same form sent twice (a quick second tap, or a retry after a dropped connection) answers with the project the first send made.
+        var requestId = string.IsNullOrWhiteSpace(request.ClientRequestId) ? null : request.ClientRequestId.Trim();
+        if (requestId is not null && await projects.FindIdByClientRequestAsync(requestId, cancellationToken) is { } already)
+            return ToDto(await Load(already, cancellationToken));
+
         var project = Project.Create(Guid.NewGuid(), currentUser.TenantId, request.Name ?? "", request.Client, request.Location,
-            request.ContractPriceMinor, request.StartDate, request.TargetEndDate, clock.UtcNow);
+            request.ContractPriceMinor, request.StartDate, request.TargetEndDate, clock.UtcNow, requestId);
         await EnsureNameIsFreeAsync(project, null, cancellationToken);
 
         projects.Add(project);
         audit.Record("Project.Created", nameof(Project), project.Id, $"Created project {project.Name}.");
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DomainRuleException) when (requestId is not null)
+        {
+            // Two sends at the same instant: the database let the first through. Answer with what it made.
+            if (await projects.FindIdByClientRequestAsync(requestId, cancellationToken) is { } first)
+                return ToDto(await Load(first, cancellationToken));
+            throw;
+        }
         return ToDto(project);
     }
 
@@ -52,8 +68,11 @@ public sealed class ProjectService(IProjectRepository projects, IProjectReader r
         var project = await Load(id, cancellationToken);
         ConcurrencyGuard.Ensure(project.Version, request.Version);
         var previousName = project.Name;
+        // Read in the same unit of work as the save: issuing a progress bill touches the project, so a bill issued after this read
+        // makes the save below conflict instead of slipping under a lowered price.
+        var billed = (await invoices.GetLedgerAsync(project.Id, cancellationToken)).BilledToDateMinor;
         project.UpdateDetails(request.Name ?? "", request.Client, request.Location, request.ContractPriceMinor, request.StartDate,
-            request.TargetEndDate, clock.UtcNow);
+            request.TargetEndDate, clock.UtcNow, billed);
         await EnsureNameIsFreeAsync(project, project.Id, cancellationToken);
 
         audit.Record("Project.Updated", nameof(Project), project.Id,

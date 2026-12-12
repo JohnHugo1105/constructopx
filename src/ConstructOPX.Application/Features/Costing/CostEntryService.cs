@@ -93,8 +93,13 @@ public sealed class CostEntryService(ICostEntryRepository entries, ICostEntryRea
             request.InvoiceNumber, today, clock.UtcNow);
         await EnsureInvoiceIsNewAsync(entry, cancellationToken);
         // Keeping the match the entry already has is always fine (its order may have been closed since); a new match must be to an approved order.
-        var order = await MatchedLineAsync(project.Id, request.PurchaseOrderLineId, entry.PurchaseOrderLineId, cancellationToken);
-        entry.LinkToPurchaseOrderLine(request.PurchaseOrderLineId);
+        // An absent purchaseOrderLineId leaves the match alone (an older client that never sends it must not put the invoiced amount back into
+        // committed cost); only ClearPurchaseOrderLine removes it.
+        if (request.ClearPurchaseOrderLine && request.PurchaseOrderLineId is not null)
+            throw new ValidationFailedException("clearPurchaseOrderLine", "Choose a purchase order line or clear the match, not both.");
+        var matchedLineId = request.ClearPurchaseOrderLine ? null : request.PurchaseOrderLineId ?? entry.PurchaseOrderLineId;
+        var order = await MatchedLineAsync(project.Id, matchedLineId, entry.PurchaseOrderLineId, cancellationToken);
+        entry.LinkToPurchaseOrderLine(matchedLineId);
 
         audit.Record("CostEntry.Updated", nameof(CostEntry), entry.Id, grossBefore == entry.GrossMinor
             ? $"Updated cost \"{entry.Description}\" of {project.Name}."
@@ -129,7 +134,7 @@ public sealed class CostEntryService(ICostEntryRepository entries, ICostEntryRea
 
         var amount = CostingInput.MoneyText(entry.GrossMinor, organization.CurrencyCode);
         audit.Record("CostEntry.Voided", nameof(CostEntry), entry.Id,
-            $"Voided cost \"{entry.Description}\" ({amount} with VAT) from {entry.SourceDealer}, invoice {entry.InvoiceNumber}, of {project.Name}. Reason: {entry.VoidReason}");
+            $"Voided cost \"{entry.Description}\" ({amount} with VAT) from {entry.SourceDealer}, invoice {entry.InvoiceNumber}, of {project.Name}.");
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return CostingMapper.ToDto(entry, project, await OrderNumberAsync(entry.PurchaseOrderLineId, cancellationToken));
     }

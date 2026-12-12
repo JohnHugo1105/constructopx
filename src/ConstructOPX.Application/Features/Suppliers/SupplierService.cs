@@ -21,13 +21,27 @@ public sealed class SupplierService(ISupplierRepository suppliers, ISupplierRead
 
     public async Task<SupplierDto> CreateAsync(SaveSupplierRequest request, CancellationToken cancellationToken)
     {
+        // The same form sent twice (a quick second tap, or a retry after a dropped connection) answers with the firm the first send made.
+        var requestId = string.IsNullOrWhiteSpace(request.ClientRequestId) ? null : request.ClientRequestId.Trim();
+        if (requestId is not null && await suppliers.FindIdByClientRequestAsync(requestId, cancellationToken) is { } already)
+            return SupplierMapper.ToDto(await LoadAsync(already, cancellationToken));
+
         var supplier = Supplier.Create(Guid.NewGuid(), currentUser.TenantId, request.Name, SupplierMapper.KindOf(request.IsSupplier, request.IsSubcontractor),
-            request.Tin, request.ContactPerson, request.Phone, request.Email, request.Address, request.Notes, clock.UtcNow);
+            request.Tin, request.ContactPerson, request.Phone, request.Email, request.Address, request.Notes, clock.UtcNow, requestId);
         await EnsureNameIsFreeAsync(supplier, null, cancellationToken);
 
         suppliers.Add(supplier);
         audit.Record("Supplier.Created", nameof(Supplier), supplier.Id, $"Added {Describe(supplier)} {supplier.Name}.");
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DomainRuleException) when (requestId is not null)
+        {
+            if (await suppliers.FindIdByClientRequestAsync(requestId, cancellationToken) is { } first)
+                return SupplierMapper.ToDto(await LoadAsync(first, cancellationToken));
+            throw;
+        }
         return SupplierMapper.ToDto(supplier);
     }
 

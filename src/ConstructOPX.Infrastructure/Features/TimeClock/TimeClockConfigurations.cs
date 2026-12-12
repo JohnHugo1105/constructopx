@@ -18,6 +18,8 @@ internal sealed class TimeClockDeviceConfiguration : IEntityTypeConfiguration<Ti
         // SHA-256 of the device key; the key itself is never stored.
         builder.Property(item => item.KeyHash).HasMaxLength(TimeClockDevice.KeyHashLength).IsFixedLength().IsRequired();
         builder.Property(item => item.ClientRequestId).HasMaxLength(80);
+        builder.Property(item => item.LastSeenAddress).HasMaxLength(TimeClockDevice.MaximumAddressLength);
+        builder.Property(item => item.AllowedNetworks).HasMaxLength(TimeClockDevice.MaximumAllowedNetworksLength);
         builder.Ignore(item => item.IsActive);
 
         builder.HasOne<Project>().WithMany().HasForeignKey(item => item.ProjectId).OnDelete(DeleteBehavior.Restrict);
@@ -53,5 +55,10 @@ internal sealed class TimePunchConfiguration : IEntityTypeConfiguration<TimePunc
         builder.HasIndex(item => new { item.TenantId, item.ProjectId, item.WorkDate, item.Status });
         // A worker's scans around a day: duplicates and the automatic direction.
         builder.HasIndex(item => new { item.TenantId, item.WorkerId, item.WorkDate });
+        // Scans still waiting for review (no attendance yet): a small slice of the table however much history there is, covering what the
+        // waiting-day reads need so they never read the settled scans.
+        builder.HasIndex(item => new { item.TenantId, item.ProjectId, item.WorkDate }).HasFilter("[Settled] = 0")
+            .IncludeProperties(item => new { item.WorkerId, item.Direction, item.NotPostedHere, item.Status })
+            .HasDatabaseName("IX_TimePunches_Waiting");
     }
 }

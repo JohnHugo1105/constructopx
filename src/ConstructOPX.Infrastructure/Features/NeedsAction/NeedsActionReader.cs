@@ -116,10 +116,15 @@ internal sealed class NeedsActionReader(ConstructOpxDbContext db) : INeedsAction
         join project in LiveProjects() on order.ProjectId equals project.Id
         select new ChangeOrderRow { Order = order, Project = project };
 
-    /// <summary>Draft bills; a discarded draft is Void and is not one.</summary>
+    /// <summary>
+    /// Draft bills someone can still issue; a discarded draft is Void and is not one. A down payment draft is left out once a progress bill is
+    /// issued on its project: it can only be discarded then (see <c>ClientInvoice.CanOnlyBeDiscarded</c>), so it is not a bill to issue.
+    /// </summary>
     private IQueryable<BillRow> DraftBills() =>
         from bill in db.Set<ClientInvoice>().AsNoTracking()
-        where bill.Status == ClientInvoiceStatus.Draft
+        where bill.Status == ClientInvoiceStatus.Draft &&
+              !(bill.Kind == ClientInvoiceKind.Advance && db.Set<ClientInvoice>().Any(other => other.ProjectId == bill.ProjectId &&
+                  other.Kind == ClientInvoiceKind.Progress && other.Status == ClientInvoiceStatus.Issued && other.GrossMinor > 0))
         join project in LiveProjects() on bill.ProjectId equals project.Id
         select new BillRow { Bill = bill, Project = project };
 

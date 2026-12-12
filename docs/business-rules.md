@@ -4,7 +4,7 @@ This is the authoritative statement of how the ConstructOPX behaves. When a rule
 page and a test together. Section 9 lists what was wrong in the retired desktop application and what replaced it; section 10 lists
 the decisions that rest on assumptions and should be confirmed by the business owner.
 
-Amounts are in the company's currency (Philippine peso by default) and are stored in **minor units** (centavos) as whole numbers.
+Amounts are in the company's currency (Philippine peso by default) and are stored in **minor units** (centavos) as whole numbers. The currency is chosen from a fixed list of ISO codes (`Organization.SupportedCurrencies`; a company keeps one it already has); changing it only changes the symbol shown, it never converts an amount already recorded, and the settings page says so.
 Dates that belong to the business (an invoice date, a work day) are calendar dates in the company's time zone
 (`Asia/Manila` by default), never the UTC day.
 
@@ -89,14 +89,31 @@ the people who see budget and costs. Reading a record's discussion follows the r
 (a Viewer reads and does not write), and a task is seen only by the person who gave it, the person it is for and Administrators
 (section 20).
 
-Sign-in: five wrong passwords lock the account for 15 minutes; an unknown username, a wrong password and a locked account all get the
-same message, so the sign-in page can't be used to find out which accounts exist.
-Passwords need 10 or more characters with a letter and a number, and are stored only as a salted slow hash. An administrator sets a
+Sign-in limits (nothing locks the account itself, so nobody who knows a username can keep the owner out):
+* **Per username and address.** Five wrong passwords for one username from one source address refuse further sign-in attempts for that
+  username from that address for 15 minutes ("Too many attempts. Try again in 15 minutes, or ask an administrator to reset your
+  password."). Other addresses are unaffected. A username that does not exist is counted, refused and answered exactly like a real one,
+  and a wrong password and an unknown username get the same message, so the sign-in page can't be used to find out which accounts exist.
+* **Per account, against guessing from many addresses.** When a real account has had 30 wrong passwords inside 15 minutes from all
+  addresses together, only addresses that signed in successfully to that account in the last 30 days may attempt sign-in until the window
+  passes; everyone else gets the same "Too many attempts" message. The addresses are remembered per person as a salted hash (never the
+  address itself), the 10 most recent, and are set on a successful sign-in.
+* An administrator's **password reset** (or turning an account back on) clears every count for that person; a reset also forgets the
+  remembered addresses. The counts are short-lived and kept in memory (one API instance).
+* Changing your own password counts wrong current passwords the same way (per person and address), so a stolen session can't be used to
+  guess the password.
+* The source address is recorded on sign-in and failed sign-in entries of the activity log (and nowhere else), so a guessing campaign can
+  be traced.
+Passwords need 10 or more characters with a letter and a number, may not contain the username or the company name, may not be one of a
+built-in list of common passwords ("That password is too common. Choose one that is harder to guess."), and are stored only as a salted slow hash. An administrator sets a
 temporary password and the person must choose their own before doing anything else. Turning an account off ends its session within
-seconds. **A session can be ended from the server:** changing a password (yours, or a reset by an administrator), turning an account off,
+seconds. A session also ends 8 hours after it was last used, and **12 hours after it was issued whatever its use**
+(`Session:AbsoluteLifetimeHours`); the session check also confirms the cookie's company against the person's company in the database.
+**A session can be ended from the server:** changing a password (yours, or a reset by an administrator), turning an account off,
 and **signing out** all end the person's sessions on every device, so a copied cookie stops working at once (within 15 seconds if the
 server is not the one that handled the change). There must always be at least one active administrator, and you can't remove your own
-administrator role or turn off your own account. Changes that could remove the last administrator run one at a time, so two administrators can't remove each other in the same instant
+administrator role or turn off your own account. **First-time setup** (company and first administrator) is switched on by configuration only
+for the first start; outside Development it also needs the setup code (`Bootstrap:Token`), and with none configured it is not offered at all. Changes that could remove the last administrator run one at a time, so two administrators can't remove each other in the same instant
 (that guarantee holds per server process; with several servers, check the user list after changing administrators).
 
 ## 3. Projects
@@ -104,6 +121,9 @@ administrator role or turn off your own account. Changes that could remove the l
 * A project has a unique name within the company (case and spacing ignored), an optional client, location, contract price (including
   VAT), start date and target end date. Sub-projects have a unique name within their project. **The contract price is shown only to
   people who can see costs**: a warehouse keeper or HR officer opens the project without seeing what the company will be paid.
+  **The price can't be lowered below the work already billed, or cleared while a progress bill is issued**: the edit is refused with
+  "₱19,540,000.00 is already billed on this project. The contract price can't go below that." Setting it exactly to the billed amount is
+  allowed (section 4.9 for change orders, 14.2 for billed to date).
 * Lifecycle: **Planning → Active ⇄ On hold → Completed → Active (reopen)**. Other moves are refused with an explanation.
 * **Archive** needs a reason: "Finished project", or "Other" with a note. An archived project and its sub-projects are read-only (no
   new budget lines, costs, postings, attendance or stock moves) but stay fully readable. **Restore** returns it to the status it had,
@@ -124,7 +144,7 @@ both required (a cost nobody can trace is not recorded); system-made entries (pa
 Lines are classified by division, main scope, sub-scope and work-breakdown code, using the standard 16-division catalogue (CSI
 MasterFormat 1995) the retired app generated in code. A standard code decides its own division and names; giving a different division
 is an error that names the right one. A **custom** code is allowed and must state its division and sub-scope. A line may be left
-unclassified (reports group it under "Unclassified"). The old app kept these as loose text.
+unclassified (reports group it under "Not yet assigned to a division"). The old app kept these as loose text.
 
 ### 4.3 Units
 Units are free text with suggestions, folded to one spelling so reports group correctly: `pcs → pc`, `bags → bag`, `sets → set`,
@@ -182,15 +202,15 @@ For any slice (a project, sub-project, division, code, item type):
   Progress tab can never disagree. It is shown only when progress is recorded and the work done is worth some money. A project is
   **forecast over budget** when the forecast is above its budget. This is a separate signal: it never changes the health, the "used"
   percentage or any total above.
+  * The health chip never says "On track" beside a forecast over budget: it shows the worst of the money spent, the forecast with committed orders and the forecast from the work done, worded for the signal ("Over budget", or "Forecast: over budget by ₱x"). The server works this out once (`healthSignal`), so the dashboard card and the Budget tab agree. The Budget tab's "Contract price less spent so far" is not a profit figure: it ignores how much work is done.
   * The dashboard shows an amber "Forecast ₱x over" chip beside the health chip, linking to the project's Progress tab, and the Budget
     tab adds one line under the committed cost saying where the project will finish and how far over the budget that is.
-  * The headline stays "No project is over its total budget" only while nothing is forecast over either; when no project is over budget
-    but some are forecast over, it says how many are forecast to finish over budget. When a project is over budget the headline is
-    unchanged and its second line adds the forecast count.
-  * Sorting: over budget first, then the projects forecast over budget (biggest overrun first), then the other health groups in their
-    usual order.
-  * Nothing is shown (no chip, no count) for a project without progress, one whose forecast is within its budget, or one with no
-    forecast.
+  * The headline counts each project once. Projects already over on actual cost count as over budget. Projects still within budget on
+    actual cost count as forecast over if commitments or the work done point to an overrun. The combined health signal also determines
+    which of the remaining projects are unbudgeted, near the limit or on track.
+  * Projects over budget on actual cost come first, then forecast overruns from either source (biggest overrun first), then the remaining
+    health groups. Project name and ID break ties.
+  * The separate Progress forecast chip appears only when the forecast from the work done exceeds budget.
 
 ### 4.8 The budget baseline
 
@@ -225,6 +245,11 @@ For any slice (a project, sub-project, division, code, item type):
   their old quantity and unit cost back (and therefore their old amounts, to the centavo), omitted lines are reinstated, and the price
   moves back. Change orders are voided **newest first**: a void is refused while a change order approved after it still stands, and
   the message names it. A void is refused on an archived project.
+* **The price never goes below what is billed.** An approval, or a void that reverses a price increase, is refused when the new
+  contract price would be below the work already billed (billed to date, section 14.2), with "₱19,540,000.00 is already billed on this
+  project. The contract price can't go below that." A change that lands exactly on the billed amount is allowed, and one that does not
+  lower the price is never refused for this. Billed to date is read in the same save as the decision, and issuing a progress bill marks
+  the project changed too, so a decision and a bill made at the same moment can't both be saved: the second is asked to reload.
 * Drafting, submitting and discarding are for project managers, cost engineers and administrators; locking, unlocking, approving,
   rejecting and voiding are for project managers and administrators. Accountants and viewers read. The activity log records each
   step without the reasons (they stay on the record).
@@ -244,16 +269,23 @@ For any slice (a project, sub-project, division, code, item type):
 * **Pay history is append-only.** A rate has a unit (per day or per hour), a designation and an effective date. A change is a
   promotion, a demotion or a rate adjustment: a promotion or demotion changes the designation; a rate adjustment changes only the pay.
   A change must start after the latest one and not before the hire date, so earlier pay is never rewritten. **It also can't start on or
-  before a day a payroll run (draft or approved) has already paid**: that pay was worked out at the old rate, and the history would
+  before a day a payroll run (draft or approved) has already paid** (worked, or a regular holiday paid as not worked): that pay was worked out at the old rate, and the history would
   disagree with it. Void the run first, or start the new rate after the last paid day. "What was this worker's rate on 3 November?"
   always has one answer. The retired app let the rate be typed over in a grid with no record.
 * **Postings** (assignments) never overlap: assigning a worker ends the previous posting on the new start date, and a worker who was
   released or left can't be posted again from a day before the old posting ended. Only an active worker on a project that can receive
   records can be posted. A bulk assignment is all or nothing and names every worker that blocked it.
 * **Status history** is kept: from which day a worker was on leave, suspended, back at work or gone. It decides which days attendance
-  may be recorded for (section 6.1) long after the status changed again.
-* **Cases** (incidents or disciplinary notes) are added and never edited or deleted. A person's profile details and cases are visible
-  to everyone who can see workers; restrict that further if your policy needs it.
+  may be recorded for (section 6.1) long after the status changed again. **A status change can't be dated before the last one**
+  ("Choose 10 Oct 2026 or later, the date of the last status change."), so the stored status always agrees with what the history says
+  for today; a return can't be dated on or before the last day worked either. When a worker leaves, the posting ends the day **after**
+  the effective date (the last day worked is the effective date itself), so a regular holiday that falls on that last day is still
+  paid (section 6.12).
+* **Cases** (incidents or disciplinary notes) are added and never edited or deleted.
+* **Sensitive personal details are restricted.** Date of birth, marital status, spouse, religion, the present and provincial addresses and
+  the cases of a worker are shown only to people who manage the workforce or may see pay (Administrator, HR Officer, Accountant). Project
+  managers and viewers still see who the worker is, the designation, the posting, the status, the contact number and the education; those
+  details and the cases come back empty for them and the web app does not show them.
 * **Pay is confidential.** Rates and pay amounts reach only people who can run payroll; project managers and viewers see who works
   where but not what they earn. Pay amounts never appear in the activity log or in logs.
 
@@ -263,9 +295,18 @@ The retired app had no attendance and no payroll; wages never reached a project'
 
 ### 6.1 Attendance
 Attendance is the hours one worker put in on one project on one day: regular hours (up to the company's paid hours per day, 8 by
-default) and overtime hours, and optionally the night hours (section 6.11). A worker's hours across all projects on a date may not exceed 24. One entry per worker, project,
-sub-project and date (enforced by the database). The 24-hour check is made when an entry is saved: two entries for the same worker
-and date saved at the very same instant on different projects could both pass it, and payroll review would show the excess hours.
+default) and overtime hours, and optionally the night hours (section 6.11). A worker's hours across all projects on a date may not exceed 24, and their **regular hours across all entries of a date may not exceed the paid
+hours per day**: a second entry for the day can only add overtime once the day holds a full day of regular hours ("... already has 8
+regular hours on 5 Oct 2026 on other entries, the most for one day. Enter these hours as overtime."; with some room left, "..., so at
+most 4 more can be regular. Enter the rest as overtime."). The time clock applies the same cap when it proposes a day (section 17.4), and
+payroll refuses to work out a day that still holds more (a safety net for entries saved before the rule, naming the worker and day).
+**Paid hours per day can't change while attendance entries recorded under the old figure wait for an approved payroll** ("Paid hours per day
+can't change while 2 attendance entries from 5 Oct 2026 are not in an approved payroll: they were recorded as 8-hour days. Approve the
+payrolls for those days first, then change this setting."). One entry per worker, project,
+sub-project and date (enforced by the database). The daily regular and total hour checks run in the same transaction as the attendance
+write, so concurrent entries on different projects share the same limits. Recording or removing an entry saves it with its audit line
+and any change to scan settlement. A worker's scans on a project and date wait for review again when the last live attendance entry
+for that project and date is removed.
 A worker can be recorded from the hire date on days they were **active**; one who left only up to the last day they worked; days of
 leave or suspension stay closed **even after the worker is back** (they are not paid time), because the status history is kept. Attendance
 can't be in the future. Removing an entry is refused on an archived project and for attendance a payroll run has taken.
@@ -298,7 +339,8 @@ day** and the year's proclaimed **holidays**. The system does not work shifts ou
 
 ### 6.3 Payroll runs
 1. **Draft:** for a pay period (at most 31 days counting both ends, so 1 to 31 October but not 1 October to 1 November; not ending in
-   the future) the system takes all recorded attendance not yet paid (and the regular holidays owed as not worked, section 6.12),
+   the future, and **not running past 31 December**: "A pay period can't run past 31 December. End this one on 31 Dec 2026 and start the
+   next on 1 Jan 2027.", because the 13th-month pay is worked out by calendar year) the system takes all recorded attendance not yet paid (and the regular holidays owed as not worked, section 6.12),
    calculates every worker's pay, and **locks** that attendance. Locked attendance can't be edited or removed; the same attendance can
    never be in two runs, so nobody is paid twice.
 2. **Deductions** are entered per worker while the run is a draft. Deductions can't exceed pay.
@@ -399,6 +441,9 @@ payroll, shown and exported, but not posted to a project**: the labor cost a pay
 * A holiday on a date that a non-void **approved** payroll covers can't have its type changed or be removed ("A payroll that covers
   this date was approved. Void it before changing this holiday."), and no holiday can be added on such a date ("... Void it before
   adding a holiday on this date."). Renaming it is allowed: the name changes no pay.
+* **Adding, changing the type of, or removing a holiday moves the company settings' version, and so does approving a payroll.** Approving
+  a payroll and changing the calendar at the same moment can no longer both succeed: whoever is second is told to reload (a 409), so a
+  holiday can't slip in under a payroll that was approved without it.
 * A payroll for a year in which the company has entered no holiday at all says so in one line ("No holidays are entered for 2026. Add
   them under Payroll, Holidays if any fall in this period."). It is never a block.
 
@@ -461,8 +506,12 @@ half away from zero; a worker's pay and each project's share are sums of those r
 * **Basic pay** is the plain-rate pay for regular hours (hours × rate, no day factor) of the worker's **approved** regular payrolls whose
   pay period **ends** in that year. Overtime, premiums, night differential and holiday pay are not basic pay. The basic pay is stored on
   each project share of each payroll, so the year's sum is exact.
-* A worker with no basic pay in the year is not included. A worker is in **one standing 13th-month payroll per year** (the database
-  enforces it); a second one for the year includes only workers not already in one, and voiding one frees its workers.
+* A worker with no basic pay in the year is not included. A worker is in **one draft 13th-month payroll per year** (the database
+  enforces it). Once a 13th-month payroll is approved, a later one for the same year pays only **the difference**: a twelfth of the
+  year's basic pay now, less what approved 13th-month payrolls already paid the worker for the year; a worker with nothing left to pay
+  is skipped ("No 13th-month pay is left to pay for 2026. Every worker with approved pay that year is already paid in full or in a
+  13th-month payroll being prepared."). A worker in a draft 13th-month payroll is left out of another one; voiding a payroll frees its
+  workers.
 * **No contributions and no tax** are taken; typed deductions still work. The tax exemption up to the legal ceiling is not tracked, so
   any tax on an excess is a typed deduction.
 * Approving posts the cost to the projects like any payroll, split in proportion to the worker's basic pay on each project over the year
@@ -474,19 +523,19 @@ half away from zero; a worker's pay and each project's share are sums of those r
   sub-project its cost would be charged to is archived, naming them all in one message: "Riverside Residences is archived. Restore it
   to charge its share of the 13th-month pay, then archive it again." (several: "A and B are archived. Restore them to charge their
   share ..., then archive them again."). The archive rule itself is unchanged.
-* **The year's regular payrolls after the 13th-month pay.** While a standing (draft or approved) 13th-month payroll for a year includes
-  any of a regular payroll's workers (the year the regular payroll's period ends in):
-  * **voiding** that approved regular payroll is refused: "The 13th-month pay for 2026 already includes 2 of this payroll's workers.
-    Void the 13th-month pay first, then void this payroll.";
-  * **approving** a regular payroll is refused: "The 13th-month pay for 2026 was already approved for 2 of this payroll's workers, so
-    it would not count this payroll. Void the 13th-month pay first, then approve this payroll." When that 13th-month payroll is still a
-    draft: "The 13th-month pay for 2026 is being prepared for 2 of this payroll's workers. Void the 13th-month pay first, then approve
-    this payroll."
-  So an approved 13th-month pay never goes quietly out of date. Voiding the 13th-month pay, correcting the regular payrolls and
-  preparing it again is the path.
+* **The year's regular payrolls after the 13th-month pay.** A regular payroll can be approved or voided at any time: the 13th-month pay
+  is never re-priced. Pay a regular payroll adds after the 13th-month pay was approved is paid as the difference, by preparing the
+  13th-month pay for the year again (above). The approved regular payroll's page says so ("The 13th-month pay for 2026 was paid before
+  this payroll for 2 of its workers. Prepare the 13th-month pay for 2026 again to pay them the difference."). Voiding a regular payroll
+  whose workers an approved 13th-month payroll already counted is still refused ("The 13th-month pay for 2026 already includes 2 of
+  this payroll's workers. Void the 13th-month pay first, then void this payroll."), so an approved 13th-month pay never goes quietly out
+  of date.
 * Prepared with the permission to run payroll (HR officers, accountants, administrators), approved with the permission to approve
   payroll (accountants, administrators); an approved one is voided by those who approve, a draft by whoever prepares payroll (as for
   any payroll).
+* Worked example of the difference: 800.00 of basic pay pays 66.67; once a second payroll brings the year to 1,600.00, the new
+  13th-month payroll pays 133.33 less 66.67 = 66.66 (the amount is split across projects by the largest remainder of what each project
+  still lacks, so nothing is charged where the target was already met).
 * Worked example: 2,400.00 of basic pay (1,600.00 on Tower A, 800.00 on Warehouse B) gives 200.00, charged 133.33 and 66.67.
 
 ## 7. Inventory (tools, equipment, machinery)
@@ -507,6 +556,9 @@ half away from zero; a worker's pay and each project's share are sums of those r
 * **Archived projects:** stock can't be moved *onto* an archived project. Moving stock *off* one, counting it and writing it off stay
   allowed, so a finished site can be emptied by a warehouse keeper who can't restore the project.
 * A single serial-numbered piece can't be counted into a second place while it is recorded in another; set the other place to 0 first.
+* **Unit costs and charged amounts are costs.** They are shown only to roles that may read costs. A Warehouse Keeper, who is also kept away
+  from prices on the receiving screen, sees items, places and quantities with the cost and the charge blank, and saving an item as a
+  keeper never changes its cost.
 
 ## 8. Reports and exports
 
@@ -532,7 +584,7 @@ Found by reading its source and database model. File references are to the last 
 | 4 | Dates stored as text (`MMM. d, yyy`) with a second text column for sorting | Culture-dependent, unsortable, wrong comparisons | Real dates; business dates in the company time zone |
 | 5 | Totals were summed by project **name**; names copied into every row next to the ids | Same-named projects merged; a rename orphaned lines | Records point at ids; names are looked up |
 | 6 | Dynamic SQL built from text in many places (and a stored procedure that executed it) | SQL injection; restore ran arbitrary SQL from a file | Parameterized queries only; no in-app restore (see operations docs) |
-| 7 | Passwords stored and compared as plain text; capped at 15 characters | Anyone with the database had every password | Salted PBKDF2 hashes; length-based policy; lockout; constant-time check |
+| 7 | Passwords stored and compared as plain text; capped at 15 characters | Anyone with the database had every password | Salted PBKDF2 hashes; length-based policy; per-address sign-in limits; constant-time check |
 | 8 | The app opened with no sign-in; "admin control" asked for no password; anyone at the login screen could create an administrator | No access control | Sign-in required; roles; only administrators manage users |
 | 9 | Empty or mismatched access codes enabled every module | Failing open | No role means no access |
 | 10 | "Archive" copied budget rows to archive tables and deleted the originals; journal rows were not archived; no restore | Data loss and orphans | Archive is a status with a reason; nothing moves; restore exists |
@@ -544,7 +596,7 @@ Found by reading its source and database model. File references are to the last 
 | 16 | Worker rate and designation could be typed over in a grid; promotion/demotion had no checks; no termination status | Silent, unaudited pay changes | Append-only effective-dated pay history with category rules; all statuses constrained |
 | 17 | Worker delete cascaded by first and last **name**; history rows copied the worker's name and could go stale | Workers with the same name lost each other's history | Records link by id; history is never deleted |
 | 18 | Warehouse stock was counted by typed description; the "Warehouse" place was a typed project name; the transfer history was editable | Typos created new stores; stock and history could diverge | Items have ids and balances per place; append-only ledger; reversals |
-| 19 | No check that a transfer didn't exceed stock; negative and fractional quantities accepted | Impossible stock | Never more than held; tools counted, machines single |
+| 19 | No check that a transfer didn't exceed stock; negative and fractional quantities accepted | Impossible stock | Never more than held and never negative; equipment and machinery are single pieces; a tool's quantity may have up to 4 decimals |
 | 20 | Search filters mixed `OR` and `AND` without brackets and escaped only the apostrophe | Wrong results; wildcard characters misbehaved | Server-side search with literal text matching |
 | 21 | Paging loaded the whole table and cut it client-side | Slow and unbounded | Server-side paging, at most 100 per page |
 | 22 | Connection to a database named after the user's PC; commented-out connection strings with credentials; a signing key and a database file committed | Leaked secrets; unportable | Environment-supplied configuration; nothing secret committed (rotate anything the old history contained) |
@@ -645,7 +697,7 @@ These rest on defaults chosen where the owner had not yet decided. Each is rever
 5. A payment can't be dated **before the claim date**; the claim's period can't end after its claim date.
 6. Cancelling an awarded subcontract with no certified work **discards its open draft claim** with the cancel reason.
 7. The posted subcontract cost is counted under the subcontract's **work item** (a standard work-breakdown code chosen while drafting); a
-   subcontract with no work item posts unclassified cost, which the cost summary shows as "Unclassified".
+   subcontract with no work item posts unclassified cost, which the cost summary shows as "Not yet assigned to a division".
 8. A completed subcontract can still have its latest claim voided (as a correction) while retention released stays covered.
 
 **Client billing and retention**
@@ -712,6 +764,9 @@ the recommended defaults below. None is confirmed yet; each is reversible, so co
    counts in its last day's year).
 7. **13th-month pay takes no tax:** the exemption up to the legal ceiling is not tracked, so any tax on an excess is a typed deduction.
 8. **A 13th-month draft is voided by whoever prepares payroll**, like any draft; an approved one needs the permission to approve payroll.
+9. **A payroll approved after the 13th-month pay is never refused for it.** The 13th-month pay stays as approved; the worker is owed the
+   difference, which the approved payroll's page points out and a new 13th-month payroll pays (6.14). The difference is only noticed to
+   the rounding of a twelfth: a payroll adding less than 6 centavos of basic pay is not flagged.
 
 *Deliveries on purchase orders* (section 12.5)
 
@@ -1034,6 +1089,9 @@ it has paid. The system never pays anyone: a payment is a person recording that 
 * Lifecycle: **Draft -> Awarded (Active) -> Completed**, or **Cancelled**. A draft can be edited freely by people who draft subcontracts.
   **Awarding** (an approver) commits the sum to the project. **Completing** (an approver) needs no open draft claim and ends claims.
   **Cancelling**, with a reason, is allowed for a draft (by a drafter) or an awarded subcontract with nothing certified (by an approver).
+  **Reopening** (an approver, the permission that completes it, with a required reason) takes a completed subcontract back to Active so a
+  claim voided after completion can be certified again; it is refused once any retention has been released (void the release first).
+  The reason stays on the record, not in the activity log.
 * A **variation** adds or takes off work as a signed base amount with a description and date. While the subcontract is a draft a drafter
   records it; once awarded, only an approver. The **revised sum** (contract sum plus variations) must stay above zero and never fall below
   the work already certified.
@@ -1152,6 +1210,8 @@ client pays the amount.
    since the draft was prepared, it is refused and the draft must be saved again. A number refused or lost to a failed save leaves a gap.
 3. **Void** (accountants and administrators, with a reason): only the project's **latest** issued bill, and only while no payment is
    recorded against it (void the payments first). The bill before it becomes the latest again.
+4. **Dates.** A billing date and a payment date are not before 1 Jan 2000 or in the future, and a payment is not dated before its
+   bill's billing date.
 
 The issued bills of a project form one unbroken chain, so **billed to date is always the latest issued bill's work completed to
 date**. Two people issuing or voiding bills of the same project at the same moment can't both succeed.
@@ -1159,7 +1219,7 @@ date**. Two people issuing or voiding bills of the same project at the same mome
 ### 14.5 Payments
 
 A payment is recorded against an issued bill: an amount greater than zero and no more than what is still to collect on the bill, the
-date received (not in the future), how the client paid (bank transfer, cheque, cash, other), and an optional reference and note.
+date received (not in the future, not before 1 Jan 2000 and not before the bill's billing date), how the client paid (bank transfer, cheque, cash, other), and an optional reference and note.
 People who prepare bills record payments; accountants and administrators void them with a reason, after which the amount is owed again.
 What is still to collect on a bill is never negative.
 
@@ -1199,7 +1259,7 @@ An archived project's billing is read-only: no new bills, issuing, voiding, paym
 * A **down payment draft** is out of date when what it would ask for now (the contract price now × the terms' down payment rate now,
   within a government client's 15% cap) differs from what it holds, or when the terms no longer take a down payment. Issuing it is
   refused with the usual reload message until it is saved again (or discarded, when the terms take none). Once a progress bill is
-  issued a leftover down payment draft can only be discarded.
+  issued a leftover down payment draft can only be discarded, and it is then left out of "Bills to issue" (section 16).
 * A down payment bill is voided like any bill: only while it is the latest issued bill (no progress bill after it) and with no payment
   recorded; a draft is discarded with a reason.
 * The project's billing shows the down payment billed, recovered and **still to recover**. What is owed counts the down payment bill
@@ -1302,7 +1362,7 @@ bond of another company is "not found".
 * Automatic expiry emails or messages (the register and the project card show what is lapsing; nothing is sent).
 * Bond premiums as a cost.
 
-## 16. Needs your action
+## 16. Needs action
 
 A page (and a number on the navigation entry "Needs action") that lists the work **waiting on the signed-in person**, read from the
 statuses records already have. **The page itself stores, sends and schedules nothing**: no new record and no message. (Tasks and the
@@ -1319,7 +1379,7 @@ entry is shown only to someone who holds at least one permission that yields a g
 | --- | --- | --- | --- |
 | Purchase orders waiting for your approval | Approve purchase orders: Administrator, Project Manager, Accountant | Draft purchase orders | The order total with VAT |
 | Change orders waiting for your approval | Approve change orders: Administrator, Project Manager | Submitted change orders | The budget change with VAT |
-| Bills ready to issue | Issue bills: Administrator, Accountant | Draft client bills (a discarded draft is not one) | The net receivable |
+| Bills ready to issue | Issue bills: Administrator, Accountant | Draft client bills that can still be issued (a discarded draft is not one, and neither is a down payment draft left behind once a progress bill is issued) | The net receivable |
 | Subcontract claims to certify | Certify claims: Administrator, Accountant | Draft subcontract claims | The claim's gross |
 | Payroll waiting for approval | Approve payroll: Administrator, Accountant | Draft payrolls, 13th-month ones included (the row says so) | **None** (pay data): the period and the number of workers |
 | Overdue bills to chase | Draft bills and record payments: Administrator, Project Manager, Accountant | Issued bills past their due date with something still outstanding, the most overdue first | What is still outstanding |
@@ -1412,7 +1472,11 @@ clock is paid exactly like the same hour typed by hand. Typing attendance on the
   (256 random bits) is shown once, when it is registered or given a new key, and stored only as a hash. A new key stops the old one at once;
   revoking stops the machine for good. Scans a machine already sent are kept.
 * A machine's scans belong to the company that registered it and count for its project. A machine can send scans and do nothing else.
-* Each machine may send 120 requests a minute. A batch holds at most 200 scans.
+* Each machine may send 120 requests a minute, and one source address 600 a minute across all its machines. A batch holds at most 200 scans.
+* **Where a machine sends from.** Every accepted batch records the machine's source address and the time (last seen), which only administrators
+  see, in the machines list. An administrator may also list the networks a machine is allowed to send from (for example the site's office
+  network, `203.0.113.0/24`); a machine with a list is refused, in plain words, when it sends from anywhere else, and nothing it sent is
+  kept. With no list the machine may send from anywhere, as before. The key stays the credential; the list limits where a copied key can be used.
 
 ### 17.3 Scans
 
@@ -1434,6 +1498,10 @@ clock is paid exactly like the same hour typed by hand. Typing attendance on the
 * **Not posted.** A worker not posted to the machine's project that day is told so in words; the scan is kept and the day is flagged.
 * **Import.** A machine's exported file (`code,timestamp[,direction]`, at most 5,000 rows) is read under the same rules for one project; a
   time without a time zone is the company's local time. Every row is answered with its number and a reason; the file is not kept.
+* **Settled marker.** Each scan carries a derived `Settled` flag, true while the worker has live attendance on that project and day. It
+  exists only so "what waits for review" reads a small slice of the table (a filtered index) however many years of scans there are: the
+  marker is set when attendance is recorded (typed, batch or confirmed from the time clock) and cleared when that attendance is voided, and
+  the review list still checks for the attendance itself, so a stale marker can cost time but never hides a waiting day.
 * **Supervisor's scan.** A person who confirms days may add a missing scan (time in or out, not in the future, with a reason) or remove a
   wrong one (with a reason). Neither is possible once the day is recorded as attendance: the attendance entry is what changes then.
 
@@ -1447,7 +1515,9 @@ For each worker, project and work date:
    the worker scanned out and back in, that gap was the break and nothing more is taken off.
 3. **Rounding.** The worked time is rounded to the nearest **15 minutes by default** (half a step rounds up; 0 keeps the nearest whole
    minute), once, on the day's total, never on each scan. Hours keep two decimals (247 minutes is 4.12 h).
-4. **Regular hours** are the rounded time up to the company's paid hours per day. **Overtime is the rest and is only proposed**: it is recorded
+4. **Regular hours** are the rounded time up to the company's paid hours per day, **less the regular hours the worker already has on other
+   projects that day** (typed or confirmed; the row says so: "4 regular hours are already recorded on other projects that day."). A
+   worker with a full day recorded elsewhere has every hour proposed as overtime. **Overtime is the rest and is only proposed**: it is recorded
    as overtime only when the reviewer approves it for that row (overtime needs the employer's authorization).
 5. **Night hours** are the worked time between 22:00 and 06:00, rounded the same way, never more than the hours worked (and, when overtime is
    not approved, never more than the regular hours recorded).
@@ -1469,13 +1539,17 @@ Example: 07:02 to 17:03 is 10 h 01 min; less the 60-minute break, 9 h 01 min; ro
   (no exception, and any overtime approved), never rows they did not see; the others are listed with the reason. (The API's `allClean`
   option takes every clean row of the day.)
 * **A row is confirmed only if its scans are the ones the reviewer read.** Each review row carries a stamp of its scans (`scanStamp`) and
-  the page sends it back; if a scan was added, removed or sent late in between, the row is skipped with "The scans changed after you opened
-  this day" and waits for another look, so overtime approved for one figure is never recorded for another.
+  the page sends it back; if a scan was added, removed or sent late in between, or the worker's regular hours on another project changed, the
+  row is skipped with "The scans or this worker's other attendance changed after you opened this day. Reload it and look at this worker
+  again." and waits for another look, so overtime approved for one figure is never recorded for another.
 * **A day whose attendance was voided can be confirmed again**: the voided entry no longer stands in the way, and a double confirm is still
   stopped by the one-live-entry-per-posting-and-day rule.
+* A row whose every hour is overtime because the day's regular hours are already recorded elsewhere is skipped unless its overtime is
+  approved ("Every hour of this day is overtime because regular hours were already recorded on another project. Approve the overtime to
+  record it.").
 * **Never automatic.** No scan, import or push creates attendance or pay on its own; a person confirms.
 
-### 17.6 Needs your action
+### 17.6 Needs action
 
 "Time clock scans to review" (people who confirm days: Administrator, Project Manager, HR Officer): one row per project, not archived, with
 work days before today whose scans are not yet recorded as attendance: "12 workers to review for Sun 1 Nov", or across several days "15
@@ -1511,7 +1585,7 @@ attendance keeps its hours.
 * A rejected scan in a queue the kiosk resends is dropped from the tablet once the server has answered it (the worker has left the gate).
 * The kiosk keeps at most 2,000 unsent scans; beyond that the oldest give way.
 * An import uses the same 7-day bound as a machine: an older file is refused row by row.
-* The "needs a closer look" count in Needs your action and the summary uses the scans' In/Out counts and the not-posted flag recorded when
+* The "needs a closer look" count in Needs action and the summary uses the scans' In/Out counts and the not-posted flag recorded when
   the scan arrived; the review page checks postings as they are now and also flags a day over 16 hours.
 * The kiosk shows the worker's first and last name (not the middle name, never the employee number).
 * The demo kiosk key in `TimeClockDemo` is fixed for development only.
@@ -1589,7 +1663,7 @@ The read of a report (and `GET .../diary/{date}/filled-in`, for a day with no re
 * A panel for the documents added that day is **not built**, though project documents now exist (section 19): the read has no such port, so there is
   nothing to fall back from.
 
-### 18.6 Needs your action: "Site diary not written yesterday"
+### 18.6 Needs action: "Site diary not written yesterday"
 
 Key `diary-not-written`, for people who hold `diary.write` (Administrator, Project Manager, Cost Engineer). One row per **Active** project whose
 report for **yesterday** (on the company's calendar) is missing while **a Posted report exists for the project within the seven days before
@@ -1619,7 +1693,7 @@ count plus its rows when the count is above zero.
 ## 19. Project documents and system readiness
 
 Drawings, contracts, permits and other papers kept per project, with versions, expiry dates and safe file storage. Who may see them is in
-section 2; the documents that need attention are a group on the Needs your action page (section 16).
+section 2; the documents that need attention are a group on the Needs action page (section 16).
 
 ### 19.1 Documents
 
@@ -1635,7 +1709,7 @@ section 2; the documents that need attention are a group on the Needs your actio
   date has passed. The state is worked out when read and never stored, and a voided document has none. A new version of a dated document
   can carry the renewed date in the same change; leaving it empty keeps the old date.
 * **Contracts and insurance reveal prices.** They are shown, downloaded, added or changed only by people who can see budget and costs. To
-  anyone else they do not exist: not in lists, not by id, not by download, not in "Needs your action".
+  anyone else they do not exist: not in lists, not by id, not by download, not in "Needs action".
 * **Voiding, never deleting.** A document added by mistake or no longer in use is voided with a reason (required, up to 300). It stays on
   the list under "Voided", with who and when, and its versions stay downloadable. A voided document takes no new version and no change.
 * **Archived projects.** Their documents can be read and downloaded; nothing can be added or changed until the project is restored.
@@ -1647,8 +1721,8 @@ section 2; the documents that need attention are a group on the Needs your actio
 
 ### 19.2 Files
 
-* **Allowed types**: PDF, JPG/JPEG, PNG, WebP, Word (doc, docx), Excel (xls, xlsx), PowerPoint (ppt, pptx), CSV, text and CAD drawings (dwg,
-  dxf). Anything else (web pages, SVG, scripts, programs, a name without a type) is refused before anything is stored.
+* **Allowed types**: PDF, JPG/JPEG, PNG, WebP, Word (docx), Excel (xlsx), PowerPoint (pptx), CSV, text and CAD drawings (dwg,
+  dxf). Anything else (web pages, SVG, scripts, programs, the older macro-capable doc, xls and ppt formats, a name without a type) is refused before anything is stored; a doc, xls or ppt file stored earlier stays downloadable.
 * **The server looks inside.** A PDF and the image types must really start like one; a file that does not ("This file isn't a real PDF")
   is removed and refused. The type the file is sent back as is decided by the server from its type, never from what the browser said.
 * **Size**: up to 25 MB per file (configurable). A larger file is refused while it arrives, and nothing is kept.
@@ -1733,11 +1807,11 @@ section 2. Rules marked **Default** are choices the owner has not confirmed (lis
 * The bell in the header shows the unread count: nothing at 0, "99+" above 99. It is read when the app opens, when the Notifications page
   opens and when the browser tab comes back to the front; there is no timer.
 
-### 20.4 Tasks on the Needs your action page
+### 20.4 Tasks on the Needs action page
 
 * Group `tasks-assigned` ("Tasks assigned to you"), for people who can work on tasks: your own Open tasks, not on an archived project,
   overdue first (marked urgent), then the soonest due, then those with no due date. Each row shows the title, the project and the due date
-  in words; never an amount. The bell says what happened; "Needs your action" says what waits on you.
+  in words; never an amount. The bell says what happened; "Needs action" says what waits on you.
 
 ### 20.5 Defaults chosen (confirm with the owner)
 

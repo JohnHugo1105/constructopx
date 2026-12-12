@@ -31,7 +31,7 @@ type Show = 'all' | 'unread';
 /**
  * What happened on the work you take part in: tasks given to you, your tasks done, mentions, and your drafts decided. Newest first;
  * unread ones say "New" and are in bold. Tapping one opens the record and marks it read. Shown in the app only: no email is sent (the
- * company has not set up email delivery). "Needs your action" is where waiting work is; this page says what happened.
+ * company has not set up email delivery). "Needs action" is where waiting work is; this page says what happened.
  */
 @Component({
   selector: 'app-notifications-page',

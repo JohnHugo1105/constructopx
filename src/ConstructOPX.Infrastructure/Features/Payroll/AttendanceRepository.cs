@@ -35,16 +35,33 @@ internal sealed class AttendanceRepository(ConstructOpxDbContext db) : IAttendan
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyDictionary<Guid, decimal>> TotalHoursAsync(DateOnly workDate, IReadOnlyCollection<Guid> workerIds, Guid? excludeEntryId,
+    public async Task<IReadOnlyDictionary<Guid, DayHours>> DayHoursAsync(DateOnly workDate, IReadOnlyCollection<Guid> workerIds, Guid? excludeEntryId,
         CancellationToken cancellationToken)
     {
         var wanted = workerIds.ToArray();
         var totals = await db.Set<AttendanceEntry>().AsNoTracking()
             .Where(entry => entry.WorkDate == workDate && entry.Status == AttendanceStatus.Recorded && wanted.Contains(entry.WorkerId) && entry.Id != excludeEntryId)
             .GroupBy(entry => entry.WorkerId)
-            .Select(group => new { WorkerId = group.Key, Hours = group.Sum(entry => entry.RegularHours + entry.OvertimeHours) })
+            .Select(group => new
+            {
+                WorkerId = group.Key,
+                Regular = group.Sum(entry => entry.RegularHours),
+                Total = group.Sum(entry => entry.RegularHours + entry.OvertimeHours)
+            })
             .ToListAsync(cancellationToken);
-        return totals.ToDictionary(item => item.WorkerId, item => item.Hours);
+        return totals.ToDictionary(item => item.WorkerId, item => new DayHours(item.Regular, item.Total));
+    }
+
+    public async Task<AttendanceAwaitingPay> AwaitingPayAsync(CancellationToken cancellationToken)
+    {
+        var runs = db.Set<PayrollRun>();
+        var summary = await db.Set<AttendanceEntry>().AsNoTracking()
+            .Where(entry => entry.Status == AttendanceStatus.Recorded &&
+                (entry.PayrollRunId == null || runs.Any(run => run.Id == entry.PayrollRunId && run.Status == PayrollRunStatus.Draft)))
+            .GroupBy(_ => 1)
+            .Select(group => new { Count = group.Count(), Earliest = group.Min(entry => entry.WorkDate) })
+            .FirstOrDefaultAsync(cancellationToken);
+        return summary is null ? new AttendanceAwaitingPay(0, null) : new AttendanceAwaitingPay(summary.Count, summary.Earliest);
     }
 
     public async Task<IReadOnlyList<AttendanceEntry>> ListUnpaidAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken) =>

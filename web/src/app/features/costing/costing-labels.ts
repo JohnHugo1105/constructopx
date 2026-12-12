@@ -1,6 +1,6 @@
 import { ChipTone } from '../../shared/ui/status-chip/status-chip';
 import { IconName } from '../../shared/ui/icon/icon';
-import { formatScaledDecimal } from '../../shared/presentation/scaled-decimal';
+import { formatQuantity } from '../../shared/presentation/quantity';
 import { CostOrigin, ItemType, VatTreatment } from './costing.models';
 
 // Words for the lists, in one place. They match the labels the API's reference data gives the forms, so a row and the form
@@ -63,10 +63,8 @@ export function systemMadeNote(origin: string): string {
     : `Made by ${presented.label.toLowerCase()}: correct it in ${presented.correctIn}`;
 }
 
-/** A quantity as people write it: 42,000 and 123.4567, never 42,000.0000. */
-export function formatQuantity(quantity: number): string {
-  return formatScaledDecimal(Math.round(quantity * 10_000), 4, { trimZeros: true });
-}
+// One quantity format for the whole client (shared/presentation/quantity.ts); re-exported here so the costing screens keep one import.
+export { formatQuantity };
 
 /** The classification of a line in words, for the line under its description: "3300 Cast-In-Place Concrete". */
 export function describeClassification(line: {

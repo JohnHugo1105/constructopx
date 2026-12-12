@@ -14,7 +14,10 @@ describe('the pay period', () => {
   it('starts as the 14 days that ended yesterday', () => {
     expect(defaultPeriod('2026-11-01')).toEqual({ start: '2026-10-18', end: '2026-10-31' });
     // Across a year end, and a leap day.
-    expect(defaultPeriod('2027-01-05')).toEqual({ start: '2026-12-22', end: '2027-01-04' });
+    // A period never runs past 31 December, so early in January it starts on 1 January.
+    expect(defaultPeriod('2027-01-05')).toEqual({ start: '2027-01-01', end: '2027-01-04' });
+    expect(defaultPeriod('2027-01-16')).toEqual({ start: '2027-01-02', end: '2027-01-15' });
+    expect(defaultPeriod('2027-01-01')).toEqual({ start: '2026-12-18', end: '2026-12-31' });
     expect(defaultPeriod('2028-03-05')).toEqual({ start: '2028-02-20', end: '2028-03-04' });
     expect(daysBetween('2026-10-18', '2026-10-31')).toBe(13);
   });
@@ -45,6 +48,13 @@ describe('the pay period', () => {
     expect(checkPeriod('2026-10-18', '2026-11-02', '2026-11-01').end).toBe(
       "The pay period can't end in the future.",
     );
+  });
+
+  it('refuses a period that runs past 31 December', () => {
+    expect(checkPeriod('2026-12-26', '2027-01-08', '2027-01-20').end).toBe(
+      "A pay period can't run past 31 December. End this one on 31 Dec 2026 and start the next on 1 Jan 2027.",
+    );
+    expect(checkPeriod('2026-12-26', '2026-12-31', '2027-01-20')).toEqual({});
   });
 
   it('refuses a period longer than 31 days', () => {

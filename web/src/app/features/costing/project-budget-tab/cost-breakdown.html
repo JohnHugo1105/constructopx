@@ -45,6 +45,16 @@
                 @if (item.row.note) {
                   <span class="cell-sub">{{ item.row.note }}</span>
                 }
+                @if (item.row.unassigned && canAssign()) {
+                  <button
+                    appButton
+                    variant="ghost"
+                    type="button"
+                    (click)="assignRequested.emit()"
+                  >
+                    Assign to a division
+                  </button>
+                }
                 @if (item.row.attention) {
                   <span class="cell-sub breakdown__attention"
                     >Needs a look: {{ item.row.attention }}</span
@@ -64,10 +74,12 @@
               <td>
                 <span class="breakdown__used">
                   <span class="money">{{ item.figures.used }}</span>
-                  <app-used-bar
-                    [usedBps]="item.row.figures.usedBps"
-                    [health]="item.row.figures.health"
-                  />
+                  @if (!item.row.unassigned) {
+                    <app-used-bar
+                      [usedBps]="item.row.figures.usedBps"
+                      [health]="item.row.figures.health"
+                    />
+                  }
                 </span>
               </td>
               <td class="num">{{ item.figures.budget }}</td>
@@ -138,6 +150,11 @@
           @if (item.row.note) {
             <p class="text-muted text-small">{{ item.row.note }}</p>
           }
+          @if (item.row.unassigned && canAssign()) {
+            <button appButton variant="ghost" type="button" (click)="assignRequested.emit()">
+              Assign to a division
+            </button>
+          }
           @if (item.row.attention) {
             <p class="breakdown__attention text-small">Needs a look: {{ item.row.attention }}</p>
           }
@@ -145,14 +162,19 @@
             <span class="money">{{ item.figures.spent }}</span> spent of
             <span class="money">{{ item.figures.budget }}</span>
           </p>
-          <p class="text-small" [class.breakdown__over]="item.figures.over">
-            <span class="text-muted">Remaining</span>
-            <span class="money"> {{ item.figures.remaining }}</span>
-          </p>
-          <div class="breakdown-card__used">
-            <app-used-bar [usedBps]="item.row.figures.usedBps" [health]="item.row.figures.health" />
-            <span class="money text-small">{{ item.figures.used }} used</span>
-          </div>
+          @if (!item.row.unassigned) {
+            <p class="text-small" [class.breakdown__over]="item.figures.over">
+              <span class="text-muted">Remaining</span>
+              <span class="money"> {{ item.figures.remaining }}</span>
+            </p>
+            <div class="breakdown-card__used">
+              <app-used-bar
+                [usedBps]="item.row.figures.usedBps"
+                [health]="item.row.figures.health"
+              />
+              <span class="money text-small">{{ item.figures.used }} used</span>
+            </div>
+          }
 
           @if (item.open && item.children.length > 0) {
             <ul class="code-list" [id]="'breakdown-card-' + item.row.key">

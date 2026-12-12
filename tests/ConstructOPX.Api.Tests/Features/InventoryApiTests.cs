@@ -764,11 +764,11 @@ public sealed class InventoryApiTests : IClassFixture<ConstructOpxApiFactory>
             ("Inventory.Registered", "Registered Claw hammer and received 10 pc into the warehouse."),
             ("Inventory.Received", "Received 5 pc of Claw hammer into the warehouse."),
             ("Inventory.Updated", "Updated Claw hammer."),
-            ("Inventory.Transferred", "Moved 4 pc of Claw hammer from Warehouse to Tower A. Charged PHP 1,800.00 to the project."),
+            ("Inventory.Transferred", "Moved 4 pc of Claw hammer from Warehouse to Tower A. Charged ₱1,800.00 to the project."),
             ("Inventory.Transferred", "Moved 1 pc of Claw hammer from Warehouse to Mall B."),
             ("Inventory.Adjusted", "Stock count of Claw hammer at Warehouse: counted 8 pc, the records said 10. Reason: Stock count: 2 missing."),
             ("Inventory.WrittenOff", "Wrote off 8 pc of Claw hammer at Warehouse. Reason: Stolen from the yard."),
-            ("Inventory.Reversed", "Reversed the move from Warehouse to Tower A (4 pc of Claw hammer). Reason: Wrong site. The PHP 1,800.00 charge to the project was voided."),
+            ("Inventory.Reversed", "Reversed the move from Warehouse to Tower A (4 pc of Claw hammer). Reason: Wrong site. The ₱1,800.00 charge to the project was voided."),
             ("Inventory.WrittenOff", "Wrote off 4 pc of Claw hammer at Warehouse. Reason: Lost."),
             ("Inventory.WrittenOff", "Wrote off 1 pc of Claw hammer at Mall B. Reason: Lost."),
             ("Inventory.Retired", "Retired Claw hammer. Reason: Obsolete.")

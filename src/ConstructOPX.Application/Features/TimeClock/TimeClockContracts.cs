@@ -19,9 +19,10 @@ public interface ITimeClockDeviceRepository
 
     /// <summary>
     /// Marks the device as seen now, in one statement that changes nothing when it was already seen within the last minute. It does not touch the
-    /// device's version, so an administrator's open form is not made stale by a busy machine.
+    /// device's version, so an administrator's open form is not made stale by a busy machine. The source address is recorded in the same statement
+    /// (and a changed address is written at once, not only after a minute).
     /// </summary>
-    Task TouchLastSeenAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken);
+    Task TouchLastSeenAsync(Guid id, DateTimeOffset now, string? address, CancellationToken cancellationToken);
 
     void Add(TimeClockDevice device);
 }
@@ -57,6 +58,12 @@ public interface ITimePunchRepository
 
     /// <summary>True when the worker already has attendance (not removed) on the project for the day, on any sub-project.</summary>
     Task<bool> DayRecordedAsync(Guid workerId, Guid projectId, DateOnly workDate, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Marks (or unmarks) the scans not removed of these workers on a project and work date as settled: the day has attendance. One statement,
+    /// outside the unit of work, so it never fails the save it follows; the reads still check the attendance itself.
+    /// </summary>
+    Task SetSettledAsync(Guid projectId, DateOnly workDate, IReadOnlyCollection<Guid> workerIds, bool settled, CancellationToken cancellationToken);
 
     /// <summary>Which of these codes some worker of the company already carries.</summary>
     Task<IReadOnlySet<string>> CodesInUseAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken);
@@ -101,7 +108,8 @@ public interface ITimeClockReader
 
 public sealed record TimeClockProject(Guid Id, string Name, bool IsArchived);
 
-public sealed record ReviewWorker(Guid WorkerId, string FirstName, string? MiddleName, string LastName, bool AlreadyRecorded, bool Posted);
+public sealed record ReviewWorker(Guid WorkerId, string FirstName, string? MiddleName, string LastName, bool AlreadyRecorded, bool Posted,
+    decimal RegularRecordedElsewhere = 0m);
 
 public sealed record ReviewPunch(Guid Id, Guid WorkerId, DateTimeOffset PunchedAtUtc, PunchDirection Direction, PunchSource Source, string? DeviceName,
     bool NotPostedHere, string? Reason, int Version);
@@ -160,11 +168,14 @@ public sealed record TimeClockDayListDto(Guid ProjectId, string ProjectName, boo
 /// <c>AlreadyRecorded</c>: the worker already has attendance on this project that day; the row is never confirmed over it.
 /// <c>CanConfirm</c>: no missing scan, hours above zero, not already recorded and the project open. <c>IsClean</c>: no exception and no overtime
 /// waiting, so "Confirm all clean rows" takes it. <c>ScanStamp</c>: a short stamp of the scans the row was worked out from; sent back when
-/// confirming so a row whose scans changed meanwhile is skipped rather than confirmed. Hours only: never a pay figure.
+/// confirming so a row whose scans changed meanwhile is skipped rather than confirmed. <c>RegularRecordedElsewhereHours</c>: regular hours the worker
+/// already has on other projects that day; they use up the paid hours per day, so the regular hours here are what is left and the rest is
+/// proposed overtime. Hours only: never a pay figure.
 /// </summary>
 public sealed record TimeClockDayRowDto(Guid WorkerId, string WorkerName, DateTimeOffset? FirstIn, string? FirstInLocal, DateTimeOffset? LastOut,
     string? LastOutLocal, int BreakMinutes, decimal RegularHours, decimal ProposedOvertimeHours, decimal NightHours, IReadOnlyList<string> Exceptions,
-    bool AlreadyRecorded, bool CanConfirm, bool IsClean, IReadOnlyList<TimeClockPunchDto> Punches, string ScanStamp);
+    bool AlreadyRecorded, bool CanConfirm, bool IsClean, IReadOnlyList<TimeClockPunchDto> Punches, string ScanStamp,
+    decimal RegularRecordedElsewhereHours = 0m);
 
 /// <summary>One scan on the review page. <c>Source</c> is Kiosk, Terminal, Import or Manual; <c>Reason</c> is a supervisor's reason for a manual scan.</summary>
 public sealed record TimeClockPunchDto(Guid Id, DateTimeOffset PunchedAtUtc, string LocalTime, string Direction, string Source, string? DeviceName,
@@ -202,9 +213,15 @@ public sealed record VoidPunchRequest(string? Reason, int Version);
 /// <param name="Kind">Kiosk (a tablet at the gate with a scanner) or Terminal (a time clock machine).</param>
 public sealed record RegisterDeviceRequest(string? Name, Guid ProjectId, string? Kind, string? ClientRequestId);
 
-/// <summary>A registered time clock. Never its key or the key's hash.</summary>
+/// <summary>
+/// A registered time clock. Never its key or the key's hash. <c>LastSeenAddress</c> is where its last accepted push came from and
+/// <c>AllowedNetworks</c> the optional list of networks it may send from (null: anywhere); both are for administrators, who alone read this list.
+/// </summary>
 public sealed record TimeClockDeviceDto(Guid Id, string Name, Guid ProjectId, string ProjectName, string Kind, string Status,
-    DateTimeOffset? LastSeenAtUtc, DateTimeOffset CreatedAtUtc, int Version);
+    DateTimeOffset? LastSeenAtUtc, DateTimeOffset CreatedAtUtc, int Version, string? LastSeenAddress = null, string? AllowedNetworks = null);
+
+/// <param name="AllowedNetworks">Networks such as <c>203.0.113.0/24, 198.51.100.7</c> separated by commas; empty or left out means anywhere.</param>
+public sealed record SetAllowedNetworksRequest(string? AllowedNetworks, int Version);
 
 /// <summary>A device with its key. The key is in this answer only, once: it is never stored or shown again.</summary>
 public sealed record DeviceKeyDto(TimeClockDeviceDto Device, string Key);

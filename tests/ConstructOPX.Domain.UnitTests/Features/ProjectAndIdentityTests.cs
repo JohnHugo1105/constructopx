@@ -138,32 +138,24 @@ public sealed class UserTests
     }
 
     [Fact]
-    public void Five_failed_sign_ins_lock_the_account_for_fifteen_minutes_and_success_clears_the_count()
-    {
-        var user = NewUser();
-        for (var i = 0; i < 4; i++) user.RecordSignInFailure(TestData.Now);
-        Assert.False(user.IsLockedOut(TestData.Now));
-
-        user.RecordSignInFailure(TestData.Now);
-        Assert.True(user.IsLockedOut(TestData.Now));
-        Assert.False(user.CanSignIn(TestData.Now.AddMinutes(14)));
-        Assert.True(user.CanSignIn(TestData.Now.AddMinutes(16)));
-
-        user.RecordSignInFailure(TestData.Now.AddMinutes(16));
-        user.RecordSignInSuccess(TestData.Now.AddMinutes(17));
-        Assert.Equal(0, user.FailedSignInCount);
-    }
-
-    [Fact]
-    public void A_deactivated_account_can_not_sign_in_and_is_not_counted_as_an_administrator()
+    public void A_deactivated_account_is_not_counted_as_an_administrator_until_it_is_turned_back_on()
     {
         var admin = NewUser(AccessRole.Administrator);
         Assert.True(admin.IsActiveAdministrator);
         admin.Deactivate(TestData.Now);
-        Assert.False(admin.CanSignIn(TestData.Now));
+        Assert.False(admin.IsActive);
         Assert.False(admin.IsActiveAdministrator);
         admin.Reactivate(TestData.Now);
-        Assert.True(admin.CanSignIn(TestData.Now));
+        Assert.True(admin.IsActive);
+        Assert.True(admin.IsActiveAdministrator);
+    }
+
+    [Fact]
+    public void A_successful_sign_in_records_when_it_happened_and_nothing_locks_the_account()
+    {
+        var user = NewUser();
+        user.RecordSignInSuccess(TestData.Now.AddMinutes(17));
+        Assert.Equal(TestData.Now.AddMinutes(17), user.LastSignInUtc);
     }
 
     [Fact]
@@ -176,6 +168,61 @@ public sealed class UserTests
         Assert.Contains(PasswordPolicy.Check("maria-secret-1", "maria"), message => message.Contains("username"));
         Assert.Empty(PasswordPolicy.Check(new string('a', 20) + "1" + new string('b', 100), "maria"));
         Assert.NotEmpty(PasswordPolicy.Check(new string('a', 130) + "1", "maria"));
+    }
+
+    [Theory]
+    [InlineData("password123")]
+    [InlineData("Password123")]
+    [InlineData("QWERTY12345")]
+    [InlineData("1q2w3e4r5t")]
+    [InlineData("  welcome2026  ")]
+    public void A_common_password_is_refused_even_though_it_passes_the_length_letter_and_number_rules(string password) =>
+        Assert.Equal([PasswordPolicy.TooCommon], PasswordPolicy.Check(password, "maria", "GSG Builders"));
+
+    [Fact]
+    public void A_password_that_is_not_on_the_list_passes_and_the_list_is_a_few_hundred_long()
+    {
+        Assert.Empty(PasswordPolicy.Check("Correct-horse-7-battery", "maria", "GSG Builders"));
+        Assert.False(CommonPasswords.Contains(null));
+        Assert.False(CommonPasswords.Contains(""));
+    }
+
+    [Theory]
+    [InlineData("GSG Builders", "Crane-gsg builders-77")]
+    [InlineData("GSG Builders", "my-GSGBUILDERS-pass9")]
+    public void A_password_with_the_company_name_in_it_is_refused(string company, string password) =>
+        Assert.Contains(PasswordPolicy.Check(password, "maria", company), message => message.Contains("company name"));
+
+    [Fact]
+    public void A_very_short_company_name_is_not_held_against_a_password() =>
+        Assert.Empty(PasswordPolicy.Check("Crane-abc-yard-77", "maria", "Abc"));
+}
+
+public sealed class KnownSignInAddressTests
+{
+    [Fact]
+    public void An_address_is_kept_only_as_a_salted_hash_that_matches_the_same_address_and_no_other()
+    {
+        var first = KnownSignInAddress.Create(TestData.Tenant, Guid.NewGuid(), "203.0.113.9", TestData.Now);
+        var second = KnownSignInAddress.Create(TestData.Tenant, Guid.NewGuid(), "203.0.113.9", TestData.Now);
+
+        Assert.True(first.Matches("203.0.113.9"));
+        Assert.False(first.Matches("203.0.113.10"));
+        Assert.DoesNotContain("203.0.113.9", first.AddressHash);
+        Assert.DoesNotContain("203.0.113.9", first.Salt);
+        Assert.NotEqual(first.Salt, second.Salt);
+        Assert.NotEqual(first.AddressHash, second.AddressHash);
+    }
+
+    [Fact]
+    public void An_address_is_remembered_for_thirty_days_after_it_was_last_seen()
+    {
+        var known = KnownSignInAddress.Create(TestData.Tenant, Guid.NewGuid(), "203.0.113.9", TestData.Now);
+
+        Assert.True(known.IsRecent(TestData.Now.AddDays(30)));
+        Assert.False(known.IsRecent(TestData.Now.AddDays(30).AddMinutes(1)));
+        known.Seen(TestData.Now.AddDays(20));
+        Assert.True(known.IsRecent(TestData.Now.AddDays(45)));
     }
 }
 
@@ -202,6 +249,31 @@ public sealed class OrganizationTests
             VarianceBasis.IncludingVat, TestData.Now));
 
         Assert.Equal(6, ex.Errors.Count);
+    }
+
+    [Theory]
+    [InlineData("USD")]
+    [InlineData("eur")]
+    public void A_currency_from_the_list_is_accepted_in_any_letter_case(string code)
+    {
+        var organization = Organization.Create(TestData.Tenant, "GSG Builders", TestData.Now);
+        organization.UpdateSettings("GSG Builders", code, 1_200, "Asia/Manila", 8m, 12_500, VarianceBasis.IncludingVat, TestData.Now);
+
+        Assert.Equal(code.ToUpperInvariant(), organization.CurrencyCode);
+    }
+
+    [Theory]
+    [InlineData("ZZZ")]
+    [InlineData("XYZ")]
+    public void A_currency_that_is_not_on_the_list_is_refused_with_a_message_on_the_currency_field(string code)
+    {
+        var organization = Organization.Create(TestData.Tenant, "GSG Builders", TestData.Now);
+
+        var ex = Assert.Throws<ValidationFailedException>(() => organization.UpdateSettings("GSG Builders", code, 1_200, "Asia/Manila", 8m, 12_500,
+            VarianceBasis.IncludingVat, TestData.Now));
+
+        Assert.Equal("Choose a currency from the list.", ex.Errors["currencyCode"].Single());
+        Assert.Equal("PHP", organization.CurrencyCode);
     }
 
     [Fact]

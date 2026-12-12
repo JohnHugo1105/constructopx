@@ -22,6 +22,8 @@ const device = (overrides: Partial<TimeClockDevice> = {}): TimeClockDevice => ({
   lastSeenAtUtc: null,
   createdAtUtc: '2026-11-01T00:00:00Z',
   version: 1,
+  lastSeenAddress: null,
+  allowedNetworks: null,
   ...overrides,
 });
 
@@ -34,6 +36,7 @@ async function open(list: TimeClockDeviceList) {
     ),
     rotateKey: vi.fn<Call>(() => of({ device: device(), key: 'A-NEW-KEY' })),
     revoke: vi.fn<Call>(() => of(device({ status: 'Revoked' }))),
+    setAllowedNetworks: vi.fn<Call>(() => of(device({ allowedNetworks: '203.0.113.0/24' }))),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -50,20 +53,29 @@ async function open(list: TimeClockDeviceList) {
 }
 
 describe('TimeClockDevicesPage', () => {
-  it('says the time clock needs setup until a device connects, and that attendance is typed by hand until then', async () => {
+  it('says the time clock needs setup while no clock is registered, and that attendance is typed by hand until then', async () => {
     const { root } = await open({
-      items: [device()],
-      capability: {
-        status: 'NeedsSetup',
-        message:
-          "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab.",
-      },
+      items: [],
+      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab." },
     });
 
     expect(text(root, '.alert__title')).toBe('Time clock: Needs setup');
     expect(text(root, '.alert__text')).toBe(
       "Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab.",
     );
+  });
+
+  it('does not say register one below above a clock that is registered but has sent no scans yet', async () => {
+    const { root } = await open({
+      items: [device()],
+      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab." },
+    });
+
+    expect(text(root, '.alert__title')).toBe('Time clock: No scans yet');
+    expect(text(root, '.alert__text')).toBe(
+      "A time clock is registered but has not sent any scans yet. Enter its key on the machine. Until scans arrive, record attendance on the project's Team tab.",
+    );
+    expect(root.querySelector('.alert__text')!.textContent).not.toContain('Register a time clock below');
     expect(texts(root, '.chip')).toEqual(['Not connected yet']);
   });
 
@@ -84,6 +96,40 @@ describe('TimeClockDevicesPage', () => {
     expect(texts(root, '.chip')).toEqual(['Connected', 'Revoked']);
     expect(root.textContent).toContain('Last sent scans 2 Nov 2026, 8:05 am');
     expect(root.querySelectorAll('.devices__actions')).toHaveLength(1);
+  });
+
+  it('shows where a device last sent from and where it may send from', async () => {
+    const { root } = await open({
+      items: [
+        device({ lastSeenAtUtc: '2026-11-02T00:05:00Z', lastSeenAddress: '198.51.100.20' }),
+        device({ id: 'd2', name: 'Back gate', allowedNetworks: '203.0.113.0/24, 198.51.100.7/32' }),
+      ],
+      capability: { status: 'Available', message: 'Time clock: Available.' },
+    });
+
+    expect(root.textContent).toContain('Last sent scans 2 Nov 2026, 8:05 am from 198.51.100.20');
+    expect(root.textContent).toContain('May send from anywhere');
+    expect(root.textContent).toContain('May send only from 203.0.113.0/24, 198.51.100.7/32');
+  });
+
+  it('saves the networks a device may send from, and clears the list when it is emptied', async () => {
+    const { fixture, root, api } = await open({
+      items: [device({ allowedNetworks: '198.51.100.7/32' })],
+      capability: { status: 'NeedsSetup', message: 'Time clock: Needs setup.' },
+    });
+
+    buttonNamed(root, 'Where it may send from').click();
+    await settle(fixture);
+    const networks = document.querySelector<HTMLTextAreaElement>(
+      '[formControlName="allowedNetworks"]',
+    )!;
+    expect(networks.value).toBe('198.51.100.7/32');
+    networks.value = '203.0.113.0/24';
+    networks.dispatchEvent(new Event('input', { bubbles: true }));
+    buttonNamed(document.body, 'Save networks').click();
+    await settle(fixture);
+    await flushMicrotasks();
+    expect(api.setAllowedNetworks).toHaveBeenCalledWith('d1', '203.0.113.0/24', 1);
   });
 
   it('registers a device and shows its key once, with a copy button', async () => {

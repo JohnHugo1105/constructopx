@@ -24,8 +24,11 @@ public sealed class AuditEntry
     public string Summary { get; private set; } = "";
     public string? CorrelationId { get; private set; }
 
+    /// <summary>Where a sign-in or failed sign-in came from. Kept on those entries only, so a guessing campaign can be traced to a source.</summary>
+    public string? SourceAddress { get; private set; }
+
     public static AuditEntry Record(Guid tenantId, Guid? userId, string userName, string action, string entityType, Guid entityId,
-        string summary, string? correlationId, DateTimeOffset now)
+        string summary, string? correlationId, DateTimeOffset now, string? sourceAddress = null)
     {
         if (tenantId == Guid.Empty) throw new ArgumentException("An audit entry needs an organization.", nameof(tenantId));
         return new AuditEntry
@@ -39,7 +42,8 @@ public sealed class AuditEntry
             EntityType = Limit(entityType, 80),
             EntityId = entityId,
             Summary = Limit(summary, 500),
-            CorrelationId = correlationId is null ? null : Limit(correlationId, 80)
+            CorrelationId = correlationId is null ? null : Limit(correlationId, 80),
+            SourceAddress = string.IsNullOrWhiteSpace(sourceAddress) ? null : Limit(sourceAddress, 45)
         };
     }
 

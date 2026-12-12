@@ -45,7 +45,7 @@ import { dateNotAfter, dateNotBefore, greaterThanZero } from './stock-validators
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p class="item-line">
           <strong>{{ item().description }}</strong>
@@ -96,14 +96,14 @@ import { dateNotAfter, dateNotBefore, greaterThanZero } from './stock-validators
             >
               <select appControl formControlName="to">
                 <option value="">Choose a place</option>
-                <option [value]="warehouseKey">{{ warehouseName }}</option>
+                <option [value]="warehouseKey">Main warehouse</option>
                 @for (option of openProjects(); track option.value) {
                   <option [value]="option.value">{{ option.label }}</option>
                 }
                 @if (archivedProjects().length > 0) {
                   <optgroup label="Archived projects (can't receive stock)">
                     @for (option of archivedProjects(); track option.value) {
-                      <option [value]="option.value">{{ option.label }}</option>
+                      <option [value]="option.value">{{ option.label }} (archived)</option>
                     }
                   </optgroup>
                 }

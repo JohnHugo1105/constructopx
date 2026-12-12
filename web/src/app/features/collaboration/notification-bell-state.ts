@@ -11,7 +11,7 @@ const MIN_FOCUS_REFRESH_MS = 30_000;
 /**
  * How many of the signed-in person's notifications are unread, for the bell in the header. It is read once when the shell starts, again
  * when the browser tab becomes visible, and taken from the Notifications page whenever that page marks something read, so the bell and the
- * page never disagree. There is no timer: nothing polls. The bell says what happened; "Needs your action" says what waits on you.
+ * page never disagree. There is no timer: nothing polls. The bell says what happened; "Needs action" says what waits on you.
  */
 @Injectable({ providedIn: 'root' })
 export class NotificationBellState {

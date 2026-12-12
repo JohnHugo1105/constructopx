@@ -9,7 +9,7 @@ status change or void request, `PagedResult<T>` lists with `page` and `pageSize`
 
 Pay is confidential. A worker's rate and pay history are returned only to callers who hold `payroll.read` (Administrator, HR Officer,
 Accountant). For everyone else `currentRateMinor` and `currentRateUnit` are `null` and `rates` is `[]`; a project manager or viewer still
-sees who the worker is, their designation, where they are posted, their status and their cases. Attendance never carries pay. No audit line,
+sees who the worker is, their designation, where they are posted and their status. Sensitive personal details (date of birth, marital status, spouse, religion, addresses) and cases are returned only to callers who hold `workforce.manage` or `payroll.read`; for everyone else they are `null` (cases `[]`). Attendance never carries pay. No audit line,
 log line or error message carries a pay figure.
 
 ## Endpoints
@@ -18,27 +18,28 @@ log line or error message carries a pay figure.
 | --- | --- | --- |
 | `GET /api/workers?search=&status=&projectId=` | workforce.read | `search` matches name or employee number. `projectId` is the current posting. Returns `WorkerListItemDto`. |
 | `GET /api/workers/lookup?search=&includeLeft=` | workforce.read | Picker rows (`WorkerLookupDto`), at most 500. Workers who left (Resigned, Retired, Terminated) only with `includeLeft=true`. |
-| `GET /api/workers/{id}` | workforce.read | `WorkerDetailDto`: profile, current posting, full posting history, pay history (if allowed), cases. |
+| `GET /api/workers/{id}` | workforce.read | `WorkerDetailDto`: profile, current posting, full posting history, pay history (if allowed), cases. `dateOfBirth`, `maritalStatus`, `spouseName`, `religion`, `presentAddress`, `provincialAddress` and `cases` are `null` / empty unless the caller holds workforce.manage or payroll.read. |
+| `POST /api/payroll-holidays` | payrollrules.manage | `clientRequestId` (optional) makes a repeated submission return the holiday the first one made. |
 | `POST /api/workers` | workforce.manage | Hire. 201. `clientRequestId` makes a repeated submission return the same worker. |
 | `PUT /api/workers/{id}` | workforce.manage | Profile (name, birth date, contacts, addresses) and `restDay`: a day of the week, `"None"`, or left out to keep it. The hire request takes `restDay` too (default none). `WorkerDetailDto.restDay` is the day or `null`. |
 | `POST /api/workers/{id}/change-rate` | workforce.manage | `category` Promotion, Demotion or RateAdjustment; adds a pay-history line, never edits one. |
 | `POST /api/workers/{id}/assign` | workforce.manage | Post to a project (and optional sub-project) from a date. Ends the previous posting on that date. |
 | `POST /api/workers/assign` | workforce.manage | Crew: `workerIds`, `projectId`, `subProjectId`, `startDate`. All or nothing; a refusal is 422 with `errors.workers`, one message per worker who couldn't be posted. |
 | `POST /api/workers/{id}/release` | workforce.manage | End the current posting with no new one. |
-| `POST /api/workers/{id}/status` | workforce.manage | Active, OnLeave, Suspended, Resigned, Retired, Terminated. Suspending or terminating needs a reason. Leaving ends the posting. |
+| `POST /api/workers/{id}/status` | workforce.manage | Active, OnLeave, Suspended, Resigned, Retired, Terminated. Suspending or terminating needs a reason. Leaving ends the posting the day after the effective date. A date before the last status change is refused (422 on `effectiveDate`). |
 | `POST /api/workers/{id}/reinstate` | workforce.manage | Bring back a worker who left. Reason required. |
 | `POST /api/workers/{id}/cases` | workforce.manage | Add an incident note (never edited). |
 | `GET /api/attendance?workerId=&projectId=&from=&to=&includeVoided=` | workforce.read | Newest day first. Each entry carries `nightHours` and `dayType` (Ordinary, RestDay, Special, SpecialRestDay, RegularHoliday, RegularHolidayRestDay, decided from the calendar and the worker's rest day as they are now). |
 | `GET /api/projects/{projectId}/attendance?date=` | workforce.read | `AttendanceSheetDto`: the day's entries, totals, `crewWithoutEntry` (workers posted to the project that day with no entry yet), and `holidayName`/`holidayType` of the company holiday on the day (or `null`). Today when no date. |
 | `POST /api/attendance` | attendance.write | One entry (`nightHours` optional, 0 up to the hours worked). 201. `clientRequestId` for double clicks. Refused (422 on `workDate`) on a day a standing payroll already paid the worker as an unworked regular holiday. |
-| `POST /api/attendance/batch` | attendance.write | A crew's day: `projectId`, `subProjectId`, `workDate`, `entries[] {workerId, regularHours, overtimeHours, nightHours, remarks}`, `clientRequestId` (at most 40 characters). All or nothing. Field errors are keyed `entries[3].regularHours`. |
+| `POST /api/attendance/batch` | attendance.write | A crew's day: `projectId`, `subProjectId`, `workDate`, `entries[] {workerId, regularHours, overtimeHours, nightHours, remarks}`, `clientRequestId` (at most 40 characters). All or nothing. Field errors are keyed `entries[3].regularHours`. A worker's regular hours across all of a day's entries can't pass the paid hours per day (422 on `regularHours`): the rest is entered as overtime. |
 | `PUT /api/attendance/{id}` | attendance.write | Revise hours (including `nightHours`), sub-project, remarks. |
 | `POST /api/attendance/{id}/void` | attendance.write | Reason required. |
 | `GET /api/payroll-runs?status=` | payroll.read | Newest first, with totals, `kind` (Regular or ThirteenthMonth) and `year`. |
 | `GET /api/payroll-runs/{id}` | payroll.read | `PayrollRunDto`: header (`kind`, `year`, `holidaysMissingForYear`), totals, every line with deductions and project shares. A line's gross is `regularPayMinor + premiumPayMinor + overtimePayMinor + nightPayMinor + holidayPayMinor + thirteenthMonthPayMinor`; it also carries `nightHours`, `holidayDates` and `thirteenthMonthBasisMinor`. |
 | `GET /api/payroll-runs/{id}/export` | payroll.read | Register as CSV (UTF-8 with BOM, amounts like `1050.00`), with night hours, premium, night, holiday and 13th-month columns before the gross. |
 | `POST /api/payroll-runs` | payroll.run | `{periodStart, periodEnd, clientRequestId}`. Calculates a Draft from recorded, unpaid attendance in the period (and unworked regular holidays) and locks that attendance. |
-| `POST /api/payroll-runs/thirteenth-month` | payroll.run | `{year, clientRequestId}`. A 13th-month Draft for the year (not a future one): a twelfth of each worker's basic pay from the year's approved payrolls, for workers not already in a standing 13th-month payroll for the year. 201. No contributions or tax. |
+| `POST /api/payroll-runs/thirteenth-month` | payroll.run | `{year, clientRequestId}`. A 13th-month Draft for the year (not a future one): a twelfth of each worker's basic pay from the year's approved payrolls, less what approved 13th-month payrolls already paid the worker for the year (so a second payroll pays only the difference); workers in a draft 13th-month payroll for the year are left out. 201, or 409 when nothing is left to pay. Each line carries `thirteenthMonthEarlierMinor`; an approved regular run carries `thirteenthMonthDifferenceWorkers` (workers paid their 13th-month pay before it was approved). No contributions or tax. |
 | `PUT /api/payroll-runs/{id}/workers/{workerId}/deductions` | payroll.run | Replaces that worker's deductions `[{description, amountMinor}]` with the run's `version`. Draft only. |
 | `POST /api/payroll-runs/{id}/recalculate-statutory` | payroll.run | `{version}`. Works a draft out again: the pay from the current rules, holidays, rest days, postings and company settings, then contributions and tax. Typed deductions are kept (refused when they would pass the new pay). A 13th-month draft is worked out again from its year. |
 | `POST /api/payroll-runs/{id}/approve` | payroll.approve | Approves and posts one labor cost per project and sub-project. Refused (409) when the draft no longer matches a fresh calculation; recalculate first. |

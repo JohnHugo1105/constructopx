@@ -1,4 +1,4 @@
-<app-page-header title="Needs your action" />
+<app-page-header title="Needs action" />
 
 <div class="stack">
   @if (error(); as problem) {
@@ -23,14 +23,18 @@
       <section class="card group" [attr.aria-labelledby]="'group-' + group.key">
         <h2 class="group__heading" [id]="'group-' + group.key">
           <span>{{ group.heading }}</span>
-          <span class="group__count">{{ group.count }}</span>
+          @if (group.count > 1) {
+            <span class="group__count">{{ group.count }}</span>
+          }
         </h2>
 
         <ul class="group__rows">
           @for (row of group.rows; track row.key) {
-            <li class="item">
+            <li class="item item--linked">
               <div class="item__text">
-                <p class="item__label">{{ row.label }}</p>
+                <p class="item__label">
+                  <a class="item__link row-link--stretch" [routerLink]="row.link" [queryParams]="row.queryParams">{{ row.label }}</a>
+                </p>
                 @if (row.project) {
                   <p class="text-small text-muted">{{ row.project }}</p>
                 }
@@ -43,14 +47,6 @@
                 @if (row.amount) {
                   <span class="money item__amount">{{ row.amount }}</span>
                 }
-                <a
-                  appButton
-                  [variant]="row.primary ? 'primary' : 'secondary'"
-                  [routerLink]="row.link"
-                  [queryParams]="row.queryParams"
-                  [attr.aria-label]="row.openLabel"
-                  >Open</a
-                >
               </div>
             </li>
           }

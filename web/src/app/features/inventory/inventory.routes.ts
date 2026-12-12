@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { leaveGuard } from '../../core/navigation/leave-guard';
 import { permissionGuard } from '../../core/session/auth-guards';
 import { Permission } from '../../core/session/permissions';
 
@@ -15,12 +16,16 @@ export const INVENTORY_ROUTES: Routes = [
   },
   {
     path: 'new',
+    title: 'New item',
     canActivate: [permissionGuard(Permission.inventoryManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./item-form-page').then((m) => m.ItemFormPage),
   },
   {
     path: ':id/edit',
+    title: 'Edit item',
     canActivate: [permissionGuard(Permission.inventoryManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./item-form-page').then((m) => m.ItemFormPage),
   },
   {

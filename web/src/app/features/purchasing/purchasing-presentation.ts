@@ -1,3 +1,4 @@
+import { formatQuantity } from '../../shared/presentation/quantity';
 import { formatDate } from '../../shared/presentation/business-time';
 import { formatMoney } from '../../shared/presentation/money';
 import { IconName } from '../../shared/ui/icon/icon';
@@ -125,10 +126,8 @@ export function listDeliveryChip(order: {
     : null;
 }
 
-/** A quantity as a person says it: no trailing zeros, at most four decimals ("2.5", "10"). */
-export function formatQuantity(quantity: number): string {
-  return quantity.toLocaleString('en-US', { maximumFractionDigits: 4 });
-}
+// One quantity format for the whole client (shared/presentation/quantity.ts); re-exported here so the purchasing screens keep one import.
+export { formatQuantity };
 
 /** "Ordered 10 pc · Received 4 pc · Invoiced ₱2,000.00": the three honest numbers of one line. */
 export function lineFlow(

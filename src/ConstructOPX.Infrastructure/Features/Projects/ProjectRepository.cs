@@ -15,6 +15,10 @@ internal sealed class ProjectRepository(ConstructOpxDbContext db) : IProjectRepo
     public Task<bool> NameExistsAsync(string normalizedName, Guid? excludeProjectId, CancellationToken cancellationToken) =>
         db.Set<Project>().AnyAsync(project => project.NormalizedName == normalizedName && project.Id != excludeProjectId, cancellationToken);
 
+    public async Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken) =>
+        await db.Set<Project>().AsNoTracking().Where(project => project.ClientRequestId == clientRequestId).Select(project => (Guid?)project.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public void Add(Project project) => db.Set<Project>().Add(project);
 }
 

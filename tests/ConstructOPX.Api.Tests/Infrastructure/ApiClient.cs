@@ -17,6 +17,13 @@ public sealed class ApiClient : IDisposable
     private readonly HttpClient _http;
     private readonly WebApplicationFactory<Program> _factory;
     private string? _csrf;
+    private readonly string? _address;
+
+    /// <summary>
+    /// A caller on another address. The test server has none of its own, so this is sent as the proxy's X-Forwarded-For header, which the
+    /// API's forwarded-headers middleware applies exactly as it does behind the real reverse proxy.
+    /// </summary>
+    public ApiClient(WebApplicationFactory<Program> factory, string address) : this(factory) => _address = address;
 
     public ApiClient(WebApplicationFactory<Program> factory)
     {
@@ -40,6 +47,7 @@ public sealed class ApiClient : IDisposable
     {
         if (withCsrf && _csrf is null && !HttpMethods.IsGet(method.Method)) await GetAsync("/api/identity/csrf");
         var request = new HttpRequestMessage(method, url);
+        if (_address is not null) request.Headers.Add("X-Forwarded-For", _address);
         if (body is not null) request.Content = JsonContent.Create(body, options: Json);
         if (withCsrf && _csrf is not null && !HttpMethods.IsGet(method.Method)) request.Headers.Add("X-XSRF-TOKEN", _csrf);
         var response = await _http.SendAsync(request);

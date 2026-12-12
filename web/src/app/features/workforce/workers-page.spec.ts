@@ -166,6 +166,20 @@ describe('WorkersPage', () => {
     expect(router.url).toBe('/workers?status=Suspended&project=p1&search=ana');
   });
 
+  it('folds the rarely used statuses under Former workers, one tap away, and says what the tick boxes are for', async () => {
+    const { root, harness, router } = await open({ permissions: HR_PERMISSIONS });
+
+    expect(texts(root, '.filter-chip')).toEqual(['All', 'Active', 'On leave', 'Suspended', 'Former workers']);
+    expect(root.textContent).toContain('Tick workers to post several to a project at once.');
+
+    buttonNamed(root, 'Former workers').click();
+    await settle(harness.fixture);
+    expect(texts(root, '.filter-chip')).toEqual(['All', 'Active', 'On leave', 'Suspended', 'Resigned', 'Retired', 'Terminated']);
+    buttonNamed(root, 'Retired').click();
+    await settle(harness.fixture);
+    expect(router.url).toContain('status=Retired');
+  });
+
   it('shows nothing to search yet, and the one next step, when there are no workers at all', async () => {
     const { root } = await open({ items: [], permissions: HR_PERMISSIONS });
 

@@ -57,25 +57,31 @@ public sealed class Project : AggregateRoot
 
     public const string BudgetLockedMessage = "The budget is locked. Record a change order to change it.";
 
+    /// <summary>The id the form sent when it created this project, so a retried create returns this project instead of making a second.</summary>
+    public string? ClientRequestId { get; private set; }
+
     public static Project Create(Guid id, Guid tenantId, string name, string? client, string? location, long? contractPriceMinor,
-        DateOnly startDate, DateOnly? targetEndDate, DateTimeOffset now)
+        DateOnly startDate, DateOnly? targetEndDate, DateTimeOffset now, string? clientRequestId = null)
     {
         var project = new Project();
         project.Initialize(id, tenantId, now);
         project.ApplyDetails(name, client, location, contractPriceMinor, startDate, targetEndDate);
+        project.ClientRequestId = Guard.OptionalText(clientRequestId, "clientRequestId", "the request id", 80);
         return project;
     }
 
+    /// <param name="billedToDateMinor">What the project's issued progress bills add up to now. The Application layer reads it in the same
+    /// unit of work as the save; a price cut below it (or clearing the price) is refused.</param>
     public void UpdateDetails(string name, string? client, string? location, long? contractPriceMinor, DateOnly startDate,
-        DateOnly? targetEndDate, DateTimeOffset now)
+        DateOnly? targetEndDate, DateTimeOffset now, long billedToDateMinor = 0)
     {
         EnsureNotArchived();
-        ApplyDetails(name, client, location, contractPriceMinor, startDate, targetEndDate);
+        ApplyDetails(name, client, location, contractPriceMinor, startDate, targetEndDate, billedToDateMinor);
         Touch(now);
     }
 
     private void ApplyDetails(string name, string? client, string? location, long? contractPriceMinor, DateOnly startDate,
-        DateOnly? targetEndDate)
+        DateOnly? targetEndDate, long billedToDateMinor = 0)
     {
         var errors = new ValidationErrors();
         string? cleanName = null;
@@ -90,6 +96,10 @@ public sealed class Project : AggregateRoot
         var firstPriceOnLockedBudget = IsBudgetLocked && ContractPriceMinor is null && BaselineContractPriceMinor is null;
         if (IsBudgetLocked && contractPriceMinor != ContractPriceMinor && !firstPriceOnLockedBudget)
             errors.Add("contractPriceMinor", "The contract price is locked with the budget. Record a change order to change it.");
+        // A lower price that would sit under what is already billed leaves the rest of the contract unbillable; refuse it.
+        var lowersPrice = contractPriceMinor is null ? ContractPriceMinor is not null : ContractPriceMinor is { } current && contractPriceMinor < current;
+        if (lowersPrice && billedToDateMinor > 0 && (contractPriceMinor is null || contractPriceMinor < billedToDateMinor))
+            errors.Add("contractPriceMinor", PriceBelowBilledMessage(billedToDateMinor));
         errors.ThrowIfAny();
         if (firstPriceOnLockedBudget && contractPriceMinor is not null) BaselineContractPriceMinor = contractPriceMinor;
 
@@ -229,6 +239,26 @@ public sealed class Project : AggregateRoot
         EnsureNotArchived();
         if (IsBudgetLocked) throw new DomainRuleException(BudgetLockedMessage);
     }
+
+    public static string PriceBelowBilledMessage(long billedToDateMinor) =>
+        $"₱{(billedToDateMinor / 100m).ToString("N2", System.Globalization.CultureInfo.InvariantCulture)} is already billed on this project. The contract price can't go below that.";
+
+    /// <summary>
+    /// Refuses a change order decision whose price change would take the contract price below what is already billed. A change that
+    /// doesn't lower the price is never refused here, so a project already below its billed amount can still be corrected upward.
+    /// </summary>
+    internal void EnsurePriceChangeKeepsBilled(long deltaMinor, long billedToDateMinor)
+    {
+        if (deltaMinor >= 0 || billedToDateMinor <= 0) return;
+        if (ContractPriceAfter(deltaMinor, "contractPriceDeltaMinor") < billedToDateMinor)
+            throw new DomainRuleException(PriceBelowBilledMessage(billedToDateMinor));
+    }
+
+    /// <summary>
+    /// Marks the project changed when a progress bill is issued, so a price cut decided at the same moment (which read the billed amount
+    /// before this bill was saved) can't also be saved: whichever saves second is asked to reload.
+    /// </summary>
+    internal void NoteBillIssued(DateTimeOffset now) => Touch(now);
 
     /// <summary>The contract price after adding <paramref name="deltaMinor"/>, or a field error when it would leave the allowed range.</summary>
     public long ContractPriceAfter(long deltaMinor, string field)

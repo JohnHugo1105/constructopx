@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  Signal,
   OnInit,
   afterNextRender,
   computed,
@@ -17,7 +18,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
-import { Observable, firstValueFrom, merge, startWith } from 'rxjs';
+import { Observable, firstValueFrom, map, merge, startWith } from 'rxjs';
 import { ApiError, asApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { SessionState } from '../../../core/session/session-state';
@@ -40,11 +41,11 @@ import { PurchasingApi } from '../../purchasing/purchasing-api';
 import { openLineLabel } from '../../purchasing/purchasing-presentation';
 import { OpenPurchaseOrderLine } from '../../purchasing/purchasing.models';
 import { ProjectContext } from '../../projects/project-context';
-import { ClientRequestId } from '../client-request-id';
+import { ClientRequestId } from '../../../shared/request-id';
 import { CostingApi } from '../costing-api';
 import { CostingReferenceState } from '../costing-reference';
 import { BudgetLine, CostEntry, CostEntryFields, LineFields } from '../costing.models';
-import { lineTotalMinor } from '../line-amount';
+import { lineTotalPreview } from '../line-total-preview';
 import {
   CUSTOM_CODE,
   LineForm,
@@ -99,6 +100,8 @@ export class LineDialog implements OnInit {
   readonly kind = input.required<LineKind>();
   /** The record to edit; leave it out to add a new one. */
   readonly line = input<BudgetLine | CostEntry | null>(null);
+  /** A new cost that starts matched to this purchase order (from the order's "Record invoice"): its first open line is chosen. */
+  readonly forOrderId = input<string | null>(null);
 
   /** The record was saved: the page refreshes its list and the dialog closes. */
   readonly saved = output<BudgetLine | CostEntry>();
@@ -135,7 +138,8 @@ export class LineDialog implements OnInit {
   protected readonly showSummary = signal(false);
   /** Set when the server says this supplier invoice is already recorded: the date of the earlier entry, if it named one. */
   protected readonly duplicate = signal<{ readonly date: string | null } | null>(null);
-  protected readonly previewMinor = signal<number | null>(null);
+  /** The line total as the server works it out, asked for once typing pauses. Set when the form is created. */
+  protected previewMinor: Signal<number | null> = signal(null);
   protected readonly division = signal('');
   protected readonly wbsChoice = signal('');
 
@@ -219,11 +223,17 @@ export class LineDialog implements OnInit {
     this.form = createLineForm(this.kind(), this.today);
 
     const controls = this.form.controls;
+    this.previewMinor = lineTotalPreview(
+      this.form.valueChanges.pipe(
+        startWith(null),
+        map(() => this.form.getRawValue()),
+      ),
+      this.injector,
+    );
     this.form.valueChanges
       .pipe(startWith(null), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         const value = this.form.getRawValue();
-        this.previewMinor.set(lineTotalMinor(value.quantity, value.unitCostMinor));
         this.division.set(value.division);
         this.wbsChoice.set(value.wbsChoice);
       });
@@ -246,6 +256,12 @@ export class LineDialog implements OnInit {
   private async loadOpenLines(): Promise<void> {
     try {
       this.openLines.set(await firstValueFrom(this.purchasing.openLines(this.context.project().id)));
+      const orderId = this.forOrderId();
+      const match = orderId ? this.openLines().find((line) => line.orderId === orderId) : undefined;
+      if (match && this.form.controls.purchaseOrderLineId.value === '') {
+        this.form.controls.purchaseOrderLineId.setValue(match.lineId);
+        this.orderLineChosen();
+      }
     } catch {
       this.openLines.set([]);
     }
@@ -342,8 +358,13 @@ export class LineDialog implements OnInit {
     const current = this.loaded();
     if (this.isCost()) {
       const cost = fields as CostEntryFields;
+      // Leaving the choice empty means "not against an order": an edit says so, because a missing field keeps the match.
+      const edited: CostEntryFields =
+        current && 'purchaseOrderLineId' in current && current.purchaseOrderLineId && !cost.purchaseOrderLineId
+          ? { ...cost, clearPurchaseOrderLine: true }
+          : cost;
       return current
-        ? this.api.updateCostEntry(current.id, cost, current.version)
+        ? this.api.updateCostEntry(current.id, edited, current.version)
         : this.api.createCostEntry(projectId, cost, this.requestId.current);
     }
     return current

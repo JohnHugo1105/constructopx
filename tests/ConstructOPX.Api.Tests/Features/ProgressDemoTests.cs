@@ -63,7 +63,7 @@ public sealed class ProgressDemoTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(ev.ForecastMinor - ev.BudgetMinor, row.ProgressForecast.OverBudgetMinor);
         Assert.True(dashboard.Totals.ForecastOverBudgetCount >= 1);
 
-        var rebar = report.Divisions.SelectMany(division => division.Lines).Single(line => line.WbsCode == "3200");
+        var rebar = (await client.GetAsync<PagedResult<ProgressLineDto>>($"/api/projects/{riverside.Id}/progress/lines?division=3")).Items.Single(line => line.WbsCode == "3200");
         Assert.Equal(9_000, rebar.PercentBps);
         var history = await client.GetAsync<PagedResult<ProgressHistoryItemDto>>($"/api/budget-lines/{rebar.BudgetLineId}/progress");
         Assert.Equal([9_000, 8_500, 6_500, 7_000, 3_500], history.Items.Select(item => item.PercentBps));

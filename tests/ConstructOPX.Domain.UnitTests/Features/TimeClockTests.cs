@@ -415,6 +415,20 @@ public sealed class TimeClockTests
         Assert.False(day.IsCleanWithout(true));
     }
 
+    [Theory]
+    [InlineData(0, 8, 2)]
+    [InlineData(6, 2, 8)]
+    [InlineData(8, 0, 10)]
+    [InlineData(12, 0, 10)]
+    public void Regular_hours_recorded_on_another_project_use_up_the_paid_day(int alreadyRecorded, int regular, int overtime)
+    {
+        // 07:00 to 18:00 less the 60-minute break is 10 hours worked.
+        var day = TimeClockDay.Work([In(Local(11, 2, 7, 0)), Out(Local(11, 2, 18, 0))], Manila, notPostedHere: false, alreadyRecorded);
+
+        Assert.Equal((regular, overtime), ((int)day.RegularHours, (int)day.ProposedOvertimeHours));
+        Assert.Equal(10m, day.TotalHours);
+    }
+
     [Fact]
     public void A_worker_not_posted_here_and_a_day_over_sixteen_hours_are_flagged()
     {

@@ -83,11 +83,11 @@ describe('SuppliersPage', () => {
 
   it('gives people who manage firms the next step and nobody else', async () => {
     const manager = await open(SuppliersPage, '/purchasing/suppliers');
-    expect(buttonNamed(manager.root.querySelector('.toolbar')!, 'Add a firm').getAttribute('href')).toBe('/purchasing/suppliers/new');
+    expect(buttonNamed(manager.root.querySelector('.toolbar')!, 'Add a supplier').getAttribute('href')).toBe('/purchasing/suppliers/new');
     TestBed.resetTestingModule();
 
     const reader = await open(SuppliersPage, '/purchasing/suppliers', {}, READER);
-    expect(reader.root.textContent).not.toContain('Add a firm');
+    expect(reader.root.textContent).not.toContain('Add a supplier');
   });
 });
 
@@ -97,12 +97,12 @@ describe('SupplierFormPage', () => {
     root.querySelector<HTMLInputElement>('[formControlName="isSupplier"]')!.click();
     await settle(harness.fixture);
 
-    buttonNamed(root, 'Add firm').click();
+    buttonNamed(root, 'Add supplier').click();
     await settle(harness.fixture);
 
     expect(purchasing.createSupplier).not.toHaveBeenCalled();
-    expect(root.textContent).toContain("Enter the firm's name.");
-    expect(root.textContent).toContain('Choose whether this firm is a supplier, a subcontractor, or both.');
+    expect(root.textContent).toContain("Enter the supplier's name.");
+    expect(root.textContent).toContain('Choose whether this supplier supplies goods, does subcontract work, or both.');
   });
 
   it('adds a firm with the kinds ticked', async () => {
@@ -110,37 +110,39 @@ describe('SupplierFormPage', () => {
 
     type(root, '[formControlName="name"]', 'Cebu Formworks');
     root.querySelector<HTMLInputElement>('[formControlName="isSubcontractor"]')!.click();
-    buttonNamed(root, 'Add firm').click();
+    buttonNamed(root, 'Add supplier').click();
     await settle(harness.fixture);
 
     expect(purchasing.createSupplier).toHaveBeenCalledTimes(1);
     expect(purchasing.createSupplier.mock.calls[0]![0]).toMatchObject({ name: 'Cebu Formworks', isSupplier: true, isSubcontractor: true, email: null, tin: null });
+    // The request id lets the server answer a repeated send with the firm it already made.
+    expect(purchasing.createSupplier.mock.calls[0]![1]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('saves a change with the version it opened and archives with a confirmation', async () => {
     const { harness, root, purchasing } = await open(SupplierFormPage, '/purchasing/suppliers/f1');
 
     type(root, '[formControlName="phone"]', '0917 000 1111');
-    buttonNamed(root, 'Save firm').click();
+    buttonNamed(root, 'Save supplier').click();
     await settle(harness.fixture);
     expect(purchasing.updateSupplier.mock.calls[0]![2]).toBe(0);
 
-    buttonNamed(root, 'Archive firm').click();
+    buttonNamed(root, 'Archive supplier').click();
     await settle(harness.fixture);
-    expect(document.body.textContent).toContain('Archive this firm?');
-    Array.from(document.querySelectorAll<HTMLElement>('app-confirm-dialog button')).find((button) => button.textContent?.trim() === 'Archive firm')!.click();
+    expect(document.body.textContent).toContain('Archive this supplier?');
+    Array.from(document.querySelectorAll<HTMLElement>('app-confirm-dialog button')).find((button) => button.textContent?.trim() === 'Archive supplier')!.click();
     await settle(harness.fixture);
 
     expect(purchasing.archiveSupplier).toHaveBeenCalledWith(FIRM_ID, 1);
-    expect(root.textContent).toContain('This firm is archived');
-    expect(buttonNamed(root, 'Restore firm')).toBeTruthy();
+    expect(root.textContent).toContain('This supplier is archived');
+    expect(buttonNamed(root, 'Restore supplier')).toBeTruthy();
   });
 
   it('shows the details to someone who may not change firms, without buttons that change them', async () => {
     const { root } = await open(SupplierFormPage, '/purchasing/suppliers/f1', {}, READER);
 
     expect(root.querySelector<HTMLInputElement>('[formControlName="name"]')!.disabled).toBe(true);
-    expect(root.textContent).not.toContain('Save firm');
-    expect(root.textContent).not.toContain('Archive firm');
+    expect(root.textContent).not.toContain('Save supplier');
+    expect(root.textContent).not.toContain('Archive supplier');
   });
 });

@@ -99,6 +99,7 @@ public static class ProgressRecorder
         errors.ThrowIfAny();
 
         if (planned.Count == 0) throw new ValidationFailedException("lines", "Nothing changed. Change the progress of at least one line before saving.");
+        foreach (var entry in planned) activeLines[entry.BudgetLineId].NoteProgressRecorded(now);
         return new ProgressBatchPlan(planned, unchanged);
     }
 }
