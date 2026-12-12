@@ -61,7 +61,13 @@ public sealed class IdentityEndpoints : IEndpointModule
             return Results.NoContent();
         }).AllowAnonymous();
 
-        group.MapGet("/session", async (AuthService auth, CancellationToken ct) => Results.Ok(await auth.GetSessionAsync(ct)));
+        group.MapGet("/session", async (AuthService auth, IMemoryCache cache, CancellationToken ct) =>
+        {
+            var session = await auth.GetSessionAsync(ct);
+            // A trusted operator may have confirmed a plan in another process. Refresh the next policy check as well.
+            SessionValidator.Forget(cache, session.Username);
+            return Results.Ok(session);
+        });
 
         group.MapPost("/change-password", async (ChangePasswordRequest request, HttpContext context, AuthService auth, IMemoryCache cache, CancellationToken ct) =>
         {

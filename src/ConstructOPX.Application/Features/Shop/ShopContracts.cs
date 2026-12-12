@@ -16,7 +16,7 @@ public sealed record GiveStock(Guid ClientRequestId, Guid WorkerId, Guid ItemId,
     DateOnly Date, DateOnly? Due = null, string? JobNumber = null);
 public sealed record ReturnStock(Guid ClientRequestId, Guid Id, int Version, decimal Quantity, string Inspection, DateOnly Date);
 public sealed record Saved(Guid Id);
-public sealed record PartyOption(Guid Id, string Name);
+public sealed record PartyOption(Guid Id, string Name, bool Loan = false, bool CanChargeJob = false);
 public sealed record RegisterQuery(string? Search, bool Open, DateOnly? From, DateOnly? To, PageRequest Page);
 public sealed record JobRow(Guid Id, int Version, string Number, string Department, string Customer, string Description,
     JobKind Kind, JobStage Stage, DateOnly Date, DateOnly? Due, DateOnly? Promised, string? Reference, string? Statement,
@@ -28,12 +28,15 @@ public sealed record EntryRow(Guid Id, int Version, EntryKind Kind, EntryState S
     string? Department, string? Reference, string? Payee, string? Tin, string? Address, TaxBasis Tax, long VatMinor, string Currency, string? Reason);
 public sealed record SupplyRow(Guid Id, int Version, string Employee, string Item, string Unit, string Department, DateOnly Date,
     DateOnly? Due, DateOnly? ReturnedOn, decimal Quantity, decimal Outstanding, bool Loan, string? Inspection, string? JobNumber);
-public sealed record DepartmentSales(string Department, int Jobs, long SalesMinor, long InternalMinor, long DirectCostMinor, long ContributionMinor);
+public sealed record DepartmentSales(string Department, int Jobs, long SalesMinor, long InternalMinor, long DirectCostMinor, long ContributionMinor, Balances Collections);
 public sealed record Receivable(string Customer, string? Tin, long BalanceMinor, long PendingMinor, long OverdueMinor);
 public sealed record BillingStatement(string Company, string Number, DateOnly Date, JobRow[] Jobs, long TotalMinor, long PaidMinor, long BalanceMinor, string BalanceInWords);
 public sealed record ShopSummary(string Currency, DateOnly Date, int Jobs, long SalesMinor, long InternalMinor, long ContributionMinor,
     long OutstandingMinor, long OverdueMinor, long PendingMinor, long CollectionsMinor, long ExpensesMinor, long DueMinor,
-    Balances? Expected, Balances? Counted, Balances? Variance, DateOnly? ClosedThrough, string? Explanation, Balances? Collections);
+    Balances? Expected, Balances? Counted, Balances? Variance, DateOnly? ClosedThrough, string? Explanation, Balances Collections)
+{
+    public long NetMinor => checked(CollectionsMinor - ExpensesMinor);
+}
 public interface IShopRepository
 {
     Task<OperationReceipt?> ReceiptAsync(Guid key, CancellationToken ct);

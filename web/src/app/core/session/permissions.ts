@@ -3,6 +3,8 @@
  * Use these constants with `permissionGuard(...)` and `SessionState.can(...)` instead of typing the strings.
  */
 export const Permission = {
+  shopManage: 'shop.manage',
+  cashManage: 'cash.manage',
   projectsRead: 'projects.read',
   projectsManage: 'projects.manage',
   costsRead: 'costs.read',

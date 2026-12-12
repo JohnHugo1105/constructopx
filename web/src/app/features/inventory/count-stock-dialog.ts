@@ -40,7 +40,12 @@ function zeroOrOneForSinglePiece(single: () => boolean) {
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, NumberInput, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [hasChanges]="form.dirty" title="Count stock" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog
+      [hasChanges]="form.dirty"
+      title="Count stock"
+      [locked]="saving()"
+      (closed)="dismissed.emit()"
+    >
       <div class="stack">
         <p>
           <strong>{{ item().description }}</strong>
@@ -136,7 +141,11 @@ export class CountStockDialog extends StockActionDialog {
   /** Every place a count can be made, with what the records say where they say something. */
   protected readonly placeOptions = computed(() => {
     const item = this.item();
-    const recorded = new Map(item.balances.map((balance) => [balanceKey(balance), balance]));
+    const recorded = new Map(
+      item.balances
+        .filter((b) => b.location !== 'Custody')
+        .map((balance) => [balanceKey(balance), balance]),
+    );
     const label = (key: string, name: string) => {
       const balance = recorded.get(key);
       return balance ? `${name} (${quantityWithUnit(balance.quantity, item.unit)})` : name;
@@ -172,7 +181,7 @@ export class CountStockDialog extends StockActionDialog {
     ]);
     this.form.controls.counted.updateValueAndValidity({ emitEvent: false });
     // With stock in only one place, that is the place to count.
-    const [only, ...others] = item.balances;
+    const [only, ...others] = item.balances.filter((b) => b.location !== 'Custody');
     if (only && others.length === 0) this.form.controls.place.setValue(balanceKey(only));
   }
 

@@ -82,7 +82,7 @@ public sealed class CommentService(ICommentRepository comments, ICommentReader r
     /// </summary>
     private async Task<CollaborationTarget> ReadableTargetAsync(RecordKind kind, Guid targetId, CancellationToken cancellationToken)
     {
-        if (!CollaborationAccess.CanReadKind(currentUser.Roles, kind)) throw new UnauthorizedAccessException("You can't open this record.");
+        if (!CollaborationAccess.CanReadKind(currentUser, kind)) throw new UnauthorizedAccessException("You can't open this record.");
         var target = await targets.FindAsync(kind, targetId, cancellationToken);
         if (target is null || !CollaborationAccess.CanRead(currentUser.UserId, currentUser.Roles, target))
             throw new NotFoundException(kind == RecordKind.Task ? "that task" : "that record");

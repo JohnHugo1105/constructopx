@@ -18,14 +18,14 @@ public sealed class WorkerService(IWorkerRepository workers, IWorkerReader reade
 {
     private const int MaximumBulkWorkers = 200;
 
-    private bool CanSeePay => Permissions.IsAllowed(currentUser.Roles, Permissions.PayrollRead);
+    private bool CanSeePay => currentUser.Grants.Allows(Permissions.PayrollRead) && Permissions.IsAllowed(currentUser.Roles, Permissions.PayrollRead);
 
     /// <summary>
     /// Date of birth, religion, marital status, spouse, addresses and disciplinary cases are sensitive personal information: only people who
     /// manage the workforce or may see pay get them. Everyone else who can read a worker gets those fields empty.
     /// </summary>
     private bool CanSeeSensitiveDetails =>
-        Permissions.IsAllowed(currentUser.Roles, Permissions.WorkforceManage) || Permissions.IsAllowed(currentUser.Roles, Permissions.PayrollRead);
+        Permissions.IsAllowed(currentUser.Roles, Permissions.WorkforceManage) || CanSeePay;
 
     public async Task<PagedResult<WorkerListItemDto>> ListAsync(WorkerListQuery query, PageRequest page, CancellationToken cancellationToken) =>
         await reader.ListAsync(query, await TodayAsync(cancellationToken), page, cancellationToken);

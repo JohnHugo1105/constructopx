@@ -28,9 +28,7 @@ internal static class ManualSubscriptions
     {
         using var scope = app.Services.CreateScope();
         var service = scope.ServiceProvider.GetRequiredService<SubscriptionService>();
-        if (args.Length != 4 || !Guid.TryParse(args[2], out var id) || !long.TryParse(args[3], out var amount))
-            throw new InvalidOperationException("Use confirm-plan <tenant> <order> <centavos> and provide the verified reference on standard input.");
-        var result = await service.ConfirmAsync(id, amount, Console.ReadLine() ?? "", CancellationToken.None);
+        var result = await service.ConfirmAsync(Guid.Parse(args[2]), long.Parse(args[3]), Console.ReadLine() ?? "", CancellationToken.None);
         Console.WriteLine($"Payment confirmed for order {result}.");
     }
 

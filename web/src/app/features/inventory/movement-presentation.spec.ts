@@ -29,6 +29,9 @@ describe('movementEnds', () => {
 
   it('has a word and a look for every kind of line', () => {
     expect(Object.values(MOVEMENT_TYPE).map((entry) => entry.label)).toEqual([
+      'Loan',
+      'Issued',
+      'Returned',
       'Purchase',
       'Transfer',
       'Count',

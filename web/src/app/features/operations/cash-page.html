@@ -1,0 +1,195 @@
+<div class="stack">
+  <div class="bar">
+    <h1>Daily cash</h1>
+    @if (mode() === 'Day') {
+      <button class="btn btn--primary" (click)="mode.set('Record'); kind.set('Expense')">
+        Record movement
+      </button>
+    } @else {
+      <button class="btn" [disabled]="busy()" (click)="mode.set('Day'); load(date())">
+        Back to day
+      </button>
+    }
+  </div>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+    <button class="btn" (click)="load(date())">Refresh balances</button>
+  }
+  @if (notice()) {
+    <p role="status">{{ notice() }}</p>
+  }
+  @if (mode() === 'Entries') {
+    <app-entries (updated)="load(date())" />
+  } @else if (mode() === 'Record') {
+    <form class="card stack" (submit)="record($event)">
+      <h2>Record movement</h2>
+      <div class="row">
+        <label
+          >Type<select class="input" #type (change)="kind.set(type.value)">
+            <option value="Expense">Expense paid</option>
+            <option value="Payable">Schedule a bill</option>
+            <option value="Transfer">Transfer or remittance</option>
+            <option value="Opening">Opening balance</option>
+          </select></label
+        >
+        <label
+          >Entry date<input
+            type="date"
+            class="input"
+            name="date"
+            [value]="date()"
+            [max]="today"
+            required
+        /></label>
+      </div>
+      <label>Description<input name="description" class="input" required maxlength="200" /></label>
+      <div class="row">
+        <label>Amount (₱)<input name="amount" class="input" inputmode="decimal" required /></label>
+        <label
+          >{{ kind() === 'Transfer' ? 'From' : 'Account'
+          }}<select class="input" name="account">
+            @for (a of accounts; track a.key) {
+              <option>{{ a.label }}</option>
+            }
+          </select></label
+        >
+        @if (kind() === 'Transfer') {
+          <label
+            >To<select class="input" name="destination">
+              <option>Bank</option>
+              <option>Cash</option>
+              <option>GCash</option>
+            </select></label
+          >
+        }
+      </div>
+      @if (kind() === 'Payable') {
+        <div class="row">
+          <label>First due date<input type="date" class="input" name="due" required /></label
+          ><label
+            >Monthly payments<input
+              type="number"
+              class="input"
+              min="1"
+              max="24"
+              name="months"
+              value="1"
+              required
+          /></label>
+        </div>
+        <small
+          >Each month creates a separate bill for this amount. Money moves only when you confirm
+          payment.</small
+        >
+      }
+      @if (kind() === 'Payable' || kind() === 'Expense') {
+        <div class="row">
+          <label>Department<input name="department" class="input" required maxlength="80" /></label>
+          <label>Payee<input name="payee" class="input" maxlength="120" /></label>
+        </div>
+        <details>
+          <summary>Tax and payee details</summary>
+          <div class="stack compact">
+            <label
+              >Tax treatment<select name="tax" class="input">
+                <option value="Unclassified">For review</option>
+                <option value="Included">VAT included</option>
+                <option>Exempt</option>
+                <option value="ZeroRated">Zero rated</option>
+              </select></label
+            >
+            <label>Tax number<input name="tin" class="input" maxlength="30" /></label
+            ><label>Address<input name="address" class="input" maxlength="250" /></label>
+          </div>
+        </details>
+      }
+      <label>Reference (optional)<input name="reference" class="input" maxlength="80" /></label>
+      <button class="btn btn--primary" [disabled]="busy()">
+        {{ kind() === 'Payable' ? 'Schedule bill' : 'Save movement' }}
+      </button>
+    </form>
+  } @else if (info(); as data) {
+    <div class="row">
+      <label
+        >Business day<input
+          class="input"
+          type="date"
+          #when
+          [value]="date()"
+          [max]="today"
+          [disabled]="busy()"
+          (change)="when.value && load(when.value)"
+      /></label>
+      <button class="btn" (click)="mode.set('Entries')">Movements and bills</button>
+    </div>
+    <section class="card stack compact">
+      <h2>{{ day(data.date) }}</h2>
+      <div class="bar">
+        Collections <strong>{{ money(data.collectionsMinor) }}</strong>
+      </div>
+      <div class="bar">
+        Expenses paid <strong>{{ money(data.expensesMinor) }}</strong>
+      </div>
+      <div class="bar">
+        Net collections after expenses <strong>{{ money(data.netMinor) }}</strong>
+      </div>
+      @if (data.dueMinor) {
+        <div class="bar">
+          Unpaid through the next 30 days <strong>{{ money(data.dueMinor) }}</strong>
+        </div>
+      }
+    </section>
+    @if (data.expected; as expected) {
+      <section class="card stack compact">
+        <h2>Expected balances</h2>
+        @for (a of accounts; track a.key) {
+          <div class="bar">
+            <span>{{ a.label }}</span
+            ><strong>{{ money(expected[a.key]) }}</strong>
+          </div>
+          @if (data.counted && data.variance) {
+            <small
+              >Counted {{ money(data.counted[a.key]) }} · Difference
+              {{ money(data.variance[a.key]) }}</small
+            >
+          }
+        }
+        @if (data.explanation) {
+          <p>{{ data.explanation }}</p>
+        }
+        @if (data.closedThrough && date() <= data.closedThrough) {
+          <p>Closed through {{ day(data.closedThrough) }}</p>
+        } @else {
+          <details>
+            <summary>Reconcile and close</summary>
+            <form class="stack" (submit)="close($event)">
+              <div class="grid">
+                @for (a of accounts; track a.key) {
+                  <label
+                    >Actual {{ a.label }} (₱)<input
+                      [name]="a.key"
+                      inputmode="decimal"
+                      class="input"
+                      required
+                  /></label>
+                }
+              </div>
+              <label
+                >Explain any difference<input class="input" name="explanation" maxlength="300"
+              /></label>
+              <p>
+                Closing locks entries through {{ day(data.date) }}. Review outstanding payments
+                first.
+              </p>
+              <button class="btn btn--primary" [disabled]="busy()">
+                Close through {{ day(data.date) }}
+              </button>
+            </form>
+          </details>
+        }
+      </section>
+    }
+  } @else if (busy()) {
+    <p role="status">Loading balances…</p>
+  }
+</div>

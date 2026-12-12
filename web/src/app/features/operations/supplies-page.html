@@ -1,0 +1,150 @@
+<div class="stack">
+  <div class="bar">
+    <h1>Employee supplies</h1>
+    @if (!adding()) {
+      <button
+        class="btn btn--primary"
+        [disabled]="busy()"
+        (click)="adding.set(true); notice.set(''); error.set('')"
+      >
+        Issue stock
+      </button>
+    } @else {
+      <button class="btn" [disabled]="busy()" (click)="load(query())">Back to issues</button>
+    }
+  </div>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (notice()) {
+    <p role="status">{{ notice() }}</p>
+  }
+  @if (adding()) {
+    <form class="card stack" (submit)="issue($event)">
+      <h2>Issue supplies or lend a tool</h2>
+      <div class="grid">
+        <app-stock-picker field="workerId" label="employee" />
+        <app-stock-picker field="itemId" label="item" (chosen)="item.set($event)" />
+      </div>
+      @if (item(); as selected) {
+        <div class="grid">
+          <label
+            >Quantity<input
+              type="number"
+              class="input"
+              name="quantity"
+              min="0.0001"
+              step="any"
+              value="1"
+              required
+          /></label>
+          <label
+            >Issue date<input
+              type="date"
+              class="input"
+              name="date"
+              [value]="today"
+              [max]="today"
+              required
+          /></label>
+          <label>Department<input class="input" name="department" maxlength="80" required /></label>
+          @if (selected.loan) {
+            <label>Return due (optional)<input class="input" name="due" type="date" /></label>
+          } @else if (selected.canChargeJob) {
+            <label
+              >Open job (optional)<input
+                class="input"
+                name="job"
+                maxlength="40"
+                placeholder="JO-00001"
+            /></label>
+          }
+        </div>
+        <button class="btn btn--primary" [disabled]="busy()">
+          {{ selected.loan ? 'Record loan' : 'Issue consumables' }}
+        </button>
+      }
+    </form>
+  } @else {
+    <app-register-controls
+      hint="Employee, item or department"
+      [query]="query()"
+      [busy]="busy()"
+      openLabel="Outstanding loans"
+      (changed)="load($event)"
+    />
+    @if (page(); as data) {
+      @for (row of data.items; track row.id) {
+        <section class="record stack compact">
+          <div class="bar">
+            <strong>{{ row.employee }} · {{ row.item }}</strong
+            ><strong>{{ row.quantity }} {{ row.unit }}</strong>
+          </div>
+          <p>{{ row.department }} · {{ day(row.date) }} {{ row.jobNumber }}</p>
+          @if (row.loan && row.outstanding) {
+            <p>
+              On loan · {{ row.outstanding }} {{ row.unit }}
+              @if (row.due) {
+                · Due {{ day(row.due) }}
+              }
+            </p>
+          } @else {
+            <small>{{
+              row.loan ? 'Returned' : row.returnedOn ? 'Issue reversed' : 'Consumed'
+            }}</small>
+          }
+          @if (row.returnedOn) {
+            <small>{{ day(row.returnedOn) }} · {{ row.inspection }}</small>
+          }
+          @if (row.outstanding || (!row.loan && !row.returnedOn)) {
+            @if (edit() === row.id) {
+              <form class="stack compact" (submit)="receive($event, row)">
+                <div class="row">
+                  <label
+                    >Date<input
+                      type="date"
+                      class="input"
+                      name="date"
+                      [value]="today"
+                      [max]="today"
+                      required
+                  /></label>
+                  @if (row.loan) {
+                    <label
+                      >Returned quantity<input
+                        class="input"
+                        name="quantity"
+                        type="number"
+                        min="0.0001"
+                        step="any"
+                        [max]="row.outstanding"
+                        [value]="row.outstanding"
+                        required
+                    /></label>
+                  }
+                  <label
+                    >{{ row.loan ? 'Inspection result' : 'Reason for reversal'
+                    }}<input class="input" name="inspection" maxlength="120" required
+                  /></label>
+                </div>
+                <div class="row">
+                  <button class="btn btn--primary" [disabled]="busy()">Return to stock</button
+                  ><button type="button" class="btn" (click)="edit.set('')">Cancel</button>
+                </div>
+              </form>
+            } @else {
+              <div>
+                <button class="btn" (click)="edit.set(row.id)">
+                  {{ row.loan ? 'Inspect return' : 'Reverse issue' }}
+                </button>
+              </div>
+            }
+          }
+        </section>
+      } @empty {
+        <p>No matching issues. Issue a tool or consumables from warehouse stock.</p>
+      }
+      <app-register-pages [page]="data" [busy]="busy()" (moved)="next($event)" />
+    }
+  }
+</div>

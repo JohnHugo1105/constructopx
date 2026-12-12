@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ConstructOPX.Infrastructure.Features.Shop;
 
-internal sealed class ShopReader(ConstructOpxDbContext db, IShopRepository store) : IShopReader
+internal sealed class ShopReader(ConstructOpxDbContext db, IShopRepository store, ICurrentUser user) : IShopReader
 {
     private IQueryable<ShopJob> Jobs => db.Set<ShopJob>().AsNoTracking();
     private IQueryable<AccountEntry> Entries => db.Set<AccountEntry>().AsNoTracking();
@@ -76,16 +76,18 @@ internal sealed class ShopReader(ConstructOpxDbContext db, IShopRepository store
         if (search?.Trim() is { Length: > 0 } text)
             rows = rows.Where(w => w.FirstName.Contains(text) || w.LastName.Contains(text) || w.EmployeeNumber.Contains(text));
         return PageAsync(rows.OrderBy(w => w.LastName).ThenBy(w => w.Id)
-            .Select(w => new PartyOption(w.Id, w.LastName + ", " + w.FirstName + " · " + w.EmployeeNumber)), page, ct);
+            .Select(w => new PartyOption(w.Id, w.LastName + ", " + w.FirstName + " · " + w.EmployeeNumber, false, false)), page, ct);
     }
 
     public Task<PagedResult<PartyOption>> ItemsAsync(string? search, PageRequest page, CancellationToken ct)
     {
+        var shop = user.Grants.HasFlag(Domain.Features.Subscriptions.Module.Shop);
         var rows = db.Set<InventoryItem>().Where(x => x.Status == InventoryItemStatus.Active &&
             (x.Category == InventoryCategory.Tool || x.Category == InventoryCategory.Consumable) && x.Balances.Any(b => b.LocationKey == "W"));
         if (search?.Trim() is { Length: > 0 } text) rows = rows.Where(x => x.Description.Contains(text));
         return PageAsync(rows.OrderBy(x => x.Description).ThenBy(x => x.Id)
-            .Select(x => new PartyOption(x.Id, x.Description + " · " + (x.Category == InventoryCategory.Tool ? "Loan" : "Consumable") + " · " + x.Unit)), page, ct);
+            .Select(x => new PartyOption(x.Id, x.Description + " · " + (x.Category == InventoryCategory.Tool ? "Loan" : "Consumable") + " · " + x.Unit,
+                x.Category == InventoryCategory.Tool, shop && x.Category == InventoryCategory.Consumable)), page, ct);
     }
 
     public Task<PagedResult<Receivable>> ReceivablesAsync(DateOnly today, PageRequest page, CancellationToken ct) =>
@@ -94,12 +96,35 @@ internal sealed class ShopReader(ConstructOpxDbContext db, IShopRepository store
             .Select(g => new Receivable(g.Key.Customer, g.Key.Tin, g.Sum(j => j.AmountMinor - j.PaidMinor),
                 g.Sum(j => j.PendingMinor), g.Sum(j => j.Due < today ? j.AmountMinor - j.PaidMinor : 0))), page, ct);
 
-    public Task<PagedResult<DepartmentSales>> DepartmentsAsync(DateOnly date, PageRequest page, CancellationToken ct) =>
-        PageAsync(Jobs.Where(j => j.Date == date && j.Stage != JobStage.Void).GroupBy(j => j.Department)
-            .OrderBy(g => g.Key).Select(g => new DepartmentSales(g.Key, g.Count(),
-                g.Sum(j => j.Kind == JobKind.Internal ? 0 : j.AmountMinor), g.Sum(j => j.Kind == JobKind.Internal ? j.AmountMinor : 0),
-                g.Sum(j => j.MaterialsMinor + j.IssuedMinor + j.LaborMinor + j.CommissionMinor),
-                g.Sum(j => j.Kind == JobKind.Internal ? 0 : j.AmountMinor - j.CommissionMinor - j.LaborMinor - j.MaterialsMinor - j.IssuedMinor))), page, ct);
+    public Task<PagedResult<DepartmentSales>> DepartmentsAsync(DateOnly date, PageRequest page, CancellationToken ct)
+    {
+        // Sales belong to the job date. Payments can arrive later and span departments, including days with no new jobs.
+        var work = Jobs.Where(j => j.Date == date && j.Stage != JobStage.Void)
+            .Select(j => new
+            {
+                j.Department, Jobs = 1, Sales = j.Kind == JobKind.Internal ? 0 : j.AmountMinor,
+                Internal = j.Kind == JobKind.Internal ? j.AmountMinor : 0,
+                Cost = j.MaterialsMinor + j.IssuedMinor + j.LaborMinor + j.CommissionMinor,
+                Contribution = j.Kind == JobKind.Internal ? 0 : j.AmountMinor - j.CommissionMinor - j.LaborMinor - j.MaterialsMinor - j.IssuedMinor,
+                Cash = 0L, Wallet = 0L, Bank = 0L
+            });
+        var collections = from e in Entries
+                          where e.PostedOn != null && (e.PostedOn == date || e.ReversedOn == date)
+                          from share in e.Shares
+                          join job in Jobs on share.JobId equals job.Id
+                          let value = (e.PostedOn == date ? share.AmountMinor : 0) - (e.ReversedOn == date ? share.AmountMinor : 0)
+                          select new
+                          {
+                              job.Department, Jobs = 0, Sales = 0L, Internal = 0L, Cost = 0L, Contribution = 0L,
+                              Cash = e.Account == MoneyAccount.Cash ? value : 0,
+                              Wallet = e.Account == MoneyAccount.GCash ? value : 0,
+                              Bank = e.Account == MoneyAccount.Bank ? value : 0
+                          };
+        return PageAsync(work.Concat(collections).GroupBy(x => x.Department).OrderBy(g => g.Key)
+            .Select(g => new DepartmentSales(g.Key, g.Sum(x => x.Jobs), g.Sum(x => x.Sales),
+                g.Sum(x => x.Internal), g.Sum(x => x.Cost), g.Sum(x => x.Contribution),
+                new Balances(g.Sum(x => x.Cash), g.Sum(x => x.Wallet), g.Sum(x => x.Bank)))), page, ct);
+    }
 
     public async Task<BillingStatement> StatementAsync(Guid job, string company, CancellationToken ct)
     {

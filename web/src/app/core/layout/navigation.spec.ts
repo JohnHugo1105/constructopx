@@ -81,6 +81,8 @@ describe('navigation', () => {
 
     expect(labels(primary)).toEqual(['Dashboard', 'Needs action', 'Tasks', 'Projects']);
     expect(labels(overflow)).toEqual([
+      'Shop',
+      'Cash and funding',
       'Purchasing',
       'Subcontracts',
       'Billing',
@@ -139,11 +141,14 @@ describe('navigation', () => {
   });
 
   it('files the entries under Money, People and Site, with the everyday ones and Admin standing without a heading', () => {
-    const sections = sectionsOf(NAV_ITEMS).map((section) => [section.heading, labels(section.items)]);
+    const sections = sectionsOf(NAV_ITEMS).map((section) => [
+      section.heading,
+      labels(section.items),
+    ]);
 
     expect(sections).toEqual([
       [null, ['Dashboard', 'Needs action', 'Tasks', 'Projects']],
-      ['Money', ['Purchasing', 'Subcontracts', 'Billing', 'Bonds']],
+      ['Money', ['Shop', 'Cash and funding', 'Purchasing', 'Subcontracts', 'Billing', 'Bonds']],
       ['People', ['Workers', 'Time clock', 'Payroll']],
       ['Site', ['Stock', 'Receiving']],
       [null, ['Admin']],
@@ -151,7 +156,10 @@ describe('navigation', () => {
   });
 
   it('shows a heading only when the person can see an entry under it', () => {
-    const keeper = visibleNavItems(NAV_ITEMS, allowing(Permission.projectsRead, Permission.inventoryRead));
+    const keeper = visibleNavItems(
+      NAV_ITEMS,
+      allowing(Permission.projectsRead, Permission.inventoryRead),
+    );
 
     expect(sectionsOf(keeper).map((section) => section.heading)).toEqual([null, 'Site']);
   });
@@ -161,9 +169,9 @@ describe('navigation', () => {
 
     expect(links).toContain('/bonds');
     expect(links).toContain('/time-clock');
-    expect(
-      labels(visibleNavItems(NAV_ITEMS, allowing(Permission.timeClockReview))),
-    ).toContain('Time clock');
+    expect(labels(visibleNavItems(NAV_ITEMS, allowing(Permission.timeClockReview)))).toContain(
+      'Time clock',
+    );
     expect(labels(visibleNavItems(NAV_ITEMS, allowing(Permission.bondsRead)))).toEqual(['Bonds']);
   });
 

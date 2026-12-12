@@ -31,6 +31,9 @@ public static class CollaborationAccess
     public static AccessRole ReadingRoles(RecordKind kind) =>
         ReadPermission(kind) is { } permission ? Permissions.RolesFor(permission) : AccessRole.Administrator;
 
+    public static bool CanReadKind(ICurrentUser user, RecordKind kind) =>
+        CanReadKind(user.Roles, kind) && (ReadPermission(kind) is not { } permission || user.Grants.Allows(permission));
+
     /// <summary>True when the roles may read records of this kind at all. A task is decided per task (see <see cref="CanRead"/>).</summary>
     public static bool CanReadKind(AccessRole roles, RecordKind kind) => kind == RecordKind.Task || roles.HasAny(ReadingRoles(kind));
 

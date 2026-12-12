@@ -185,9 +185,9 @@ public sealed class CostEntryService(ICostEntryRepository entries, ICostEntryRea
     /// </summary>
     private async Task<PurchaseOrderLineRef?> MatchedLineAsync(Guid projectId, Guid? lineId, Guid? currentLineId, CancellationToken cancellationToken)
     {
-        if (lineId is null) return null;
         if (lineId != currentLineId && !currentUser.Grants.Allows(Permissions.PurchasingManage))
             throw new AccessRefusedException("Purchasing is not active for this company.");
+        if (lineId is null) return null;
         var line = await purchaseOrderLines.FindAsync(lineId.Value, cancellationToken) ??
             throw new ValidationFailedException("purchaseOrderLineId", "That purchase order line wasn't found. Choose one from the list, or leave it empty.");
         if (lineId != currentLineId)

@@ -45,7 +45,12 @@ import { dateNotAfter, dateNotBefore, greaterThanZero } from './stock-validators
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog
+      [hasChanges]="form.dirty"
+      [title]="title()"
+      [locked]="saving()"
+      (closed)="dismissed.emit()"
+    >
       <div class="stack">
         <p class="item-line">
           <strong>{{ item().description }}</strong>
@@ -232,10 +237,12 @@ export class MoveStockDialog extends StockActionDialog {
   protected readonly singlePiece = computed(() => categoryRules(this.item().category).singlePiece);
 
   protected readonly fromOptions = computed(() =>
-    this.item().balances.map((balance) => ({
-      value: balanceKey(balance),
-      label: `${balanceName(balance)} (${quantityWithUnit(balance.quantity, this.item().unit)})`,
-    })),
+    this.item()
+      .balances.filter((b) => b.location !== 'Custody')
+      .map((balance) => ({
+        value: balanceKey(balance),
+        label: `${balanceName(balance)} (${quantityWithUnit(balance.quantity, this.item().unit)})`,
+      })),
   );
 
   /** For the shortcut: where it is leaving, with how much is there. */
@@ -309,7 +316,7 @@ export class MoveStockDialog extends StockActionDialog {
 
     this.places.load();
     // With only one place to take it from there is nothing to choose.
-    const [only, ...others] = item.balances;
+    const [only, ...others] = item.balances.filter((b) => b.location !== 'Custody');
     if (only && others.length === 0) from.setValue(balanceKey(only));
   }
 

@@ -62,8 +62,8 @@ public sealed class PlanCatalog(IReadOnlyDictionary<Module, long> prices, IReadO
             .Where(x => x.Price < list).OrderBy(x => x.Price).ThenBy(x => x.Offer.Name, StringComparer.Ordinal).FirstOrDefault();
         var monthly = best.Offer == null ? list : best.Price;
         var total = checked(monthly * request.Months);
-        var lines = items.Select(x => $"{x.Name} PHP {x.MonthlyMinor!.Value / 100m:0.00}").ToList();
-        if (best.Offer != null) lines.Add($"{best.Offer.Name} saving PHP {(list - monthly) / 100m:0.00}");
+        var lines = items.Select(x => FormattableString.Invariant($"{x.Name} PHP {x.MonthlyMinor!.Value / 100m:0.00}")).ToList();
+        if (best.Offer != null) lines.Add(FormattableString.Invariant($"{best.Offer.Name} saving PHP {(list - monthly) / 100m:0.00}"));
         var breakdown = string.Join(" · ", lines);
         var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{(int)selected}|{request.Months}|{total}|{breakdown}")));
         return new(Codes(selected), request.Months, total, (list - monthly) * request.Months, best.Offer?.Name, breakdown, key);

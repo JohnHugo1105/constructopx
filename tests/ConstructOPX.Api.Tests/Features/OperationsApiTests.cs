@@ -57,6 +57,20 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
     }
 
     [SqlServerFact]
+    public async Task Shop_clerk_can_collect_without_access_to_accounts_payroll_or_project_charges()
+    {
+        using var clerk = await ClientAsync(Modules.All, AccessRole.ShopClerk);
+        await clerk.PostAsync<Saved>("/api/shop/jobs", Job(50000));
+        var day = await clerk.GetAsync<ShopSummary>("/api/shop/day?date=2026-10-08");
+        Assert.Equal(50000, day.CollectionsMinor);
+        Assert.Null(day.Expected);
+        var internalJob = new NewJob(Guid.NewGuid(), new(Day, "Shop", "Fitting", JobKind.Internal, "Site", 20000, ProjectId: Guid.NewGuid()));
+        Assert.Equal(HttpStatusCode.Forbidden, (await clerk.PostAsync("/api/shop/jobs", internalJob)).StatusCode);
+        foreach (var path in new[] { "/api/cash/day", "/api/subscription", "/api/supplies/issues", "/api/payroll-runs" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await clerk.GetAsync(path)).StatusCode);
+    }
+
+    [SqlServerFact]
     public async Task One_entry_updates_sales_accounts_and_close_without_counting_transfers()
     {
         using var client = await ClientAsync();
@@ -73,14 +87,16 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
         await client.PostAsync<Saved>("/api/cash/entries", new RecordEntry(Guid.NewGuid(), new(EntryKind.Transfer, Day, 20000, "Transfer", MoneyAccount.GCash, MoneyAccount.Cash)));
         var after = await factory.Sql.MeasureAsync(async () => { await client.GetAsync<ShopSummary>(url); });
         Assert.Equal(before, after);
-        Assert.InRange(after, 1, 9);
+        Assert.Equal(8, after);
         var summary = await client.GetAsync<ShopSummary>(url);
         Assert.Equal(1963400, summary.SalesMinor);
         Assert.Equal(1963400, summary.CollectionsMinor);
         Assert.Equal(241300, summary.ExpensesMinor);
         Assert.Equal(new Balances(1492100, 230000, 0), summary.Expected);
         Assert.Equal(3, (await client.GetAsync<PagedResult<JobRow>>("/api/shop/jobs?pageSize=1")).Total);
-        Assert.Single((await client.GetAsync<PagedResult<DepartmentSales>>("/api/shop/departments?date=2026-10-08")).Items);
+        Assert.Equal(1722100, summary.NetMinor);
+        var department = Assert.Single((await client.GetAsync<PagedResult<DepartmentSales>>("/api/shop/departments?date=2026-10-08")).Items);
+        Assert.Equal(new Balances(1713400, 250000, 0), department.Collections);
         var close = new CloseDay(Guid.NewGuid(), Day, summary.Expected!, new(1492101, 230000, 0), null);
         Assert.False((await client.PostAsync("/api/cash/close", close)).IsSuccessStatusCode);
         await client.PostAsync<Saved>("/api/cash/close", close with { Explanation = "One centavo over" });
@@ -134,7 +150,7 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
         Task<HttpResponseMessage> Pay() => client.PostAsync("/api/shop/payments", new TakePayment(Guid.NewGuid(),
             new(EntryKind.Collection, Day, 10000, "Payment", MoneyAccount.Cash), [new(credit.Id, 10000)]));
         var attempts = await Task.WhenAll(Pay(), Pay());
-        Assert.Single(attempts.Where(x => x.IsSuccessStatusCode));
+        Assert.Single(attempts, x => x.IsSuccessStatusCode);
         Assert.Single((await client.GetAsync<PagedResult<EntryRow>>("/api/shop/payments")).Items);
     }
 

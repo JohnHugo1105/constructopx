@@ -82,7 +82,11 @@ export function permissionGuard(...permissions: readonly string[]): CanActivateF
  */
 export const homeGuard: CanActivateFn = () =>
   inject(Router).createUrlTree([
-    inject(SessionState).hasAnyPermission(Permission.costsRead) ? '/dashboard' : '/projects',
+    inject(SessionState).hasAnyPermission(Permission.costsRead)
+      ? '/dashboard'
+      : inject(SessionState).can(Permission.shopManage)
+        ? '/shop'
+        : '/projects',
   ]);
 
 /** The Administration area opens for anyone who may use at least one of its pages. */

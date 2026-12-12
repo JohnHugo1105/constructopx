@@ -41,6 +41,13 @@ public sealed class ShopService(IShopRepository store, IShopReader reader, ICurr
         }, token);
     }
 
+    private bool Can(string permission) => user.Grants.Allows(permission) && Permissions.IsAllowed(user.Roles, permission);
+
+    private void RequireProjectCostAccess()
+    {
+        if (!Can(Permissions.CostsWrite)) throw new AccessRefusedException("Ask the accountant to charge the project.");
+    }
+
     private async Task OpenAsync(DateOnly date, CancellationToken ct)
     {
         if (date <= await store.ClosedThroughAsync(ct))
@@ -58,12 +65,13 @@ public sealed class ShopService(IShopRepository store, IShopReader reader, ICurr
     {
         var input = request.Job ?? throw new DomainRuleException("Enter the job details.");
         await OpenAsync(input.Date, ct);
-        if (input.Kind == JobKind.Counter && request.PaidInto == null || input.Kind == JobKind.Internal && request.PaidInto != null)
+        if (input.Kind == JobKind.Counter && request.PaidInto == null || input.Kind != JobKind.Counter && request.PaidInto != null)
             throw new DomainRuleException("Choose a payment account for counter sales only or record the job on account.");
         var number = $"JO-{await numbers.NextAsync("shop-job", ct):D5}";
         var job = ShopJob.Open(user.TenantId, number, input, step.Company.CurrencyCode, step.Company.VatRateBps, step.Today, step.Now);
         if (job.ProjectId is { } id)
         {
+            RequireProjectCostAccess();
             var project = await projects.GetAsync(id, ct) ?? throw new NotFoundException("the project");
             project.EnsureCanReceiveRecordsFor(null);
         }
@@ -90,6 +98,7 @@ public sealed class ShopService(IShopRepository store, IShopReader reader, ICurr
     {
         var job = (await JobsAsync([request.Id], ct))[request.Id];
         ConcurrencyGuard.Ensure(job.Version, request.Version);
+        if (job.ProjectId != null) RequireProjectCostAccess();
         if (request.Stage == JobStage.Void)
         {
             await OpenAsync(job.Date, ct);
@@ -215,6 +224,6 @@ public sealed class ShopService(IShopRepository store, IShopReader reader, ICurr
         var company = await companies.GetCurrentAsync(ct);
         var today = company.TodayLocal(clock.UtcNow);
         ShopRules.Date(date ?? today, today);
-        return await reader.SummaryAsync(date ?? today, today, company.CurrencyCode, user.Grants.HasFlag(Module.Shop), user.Grants.HasFlag(Module.Cash), ct);
+        return await reader.SummaryAsync(date ?? today, today, company.CurrencyCode, Can(Permissions.ShopManage), Can(Permissions.CashManage), ct);
     }
 }

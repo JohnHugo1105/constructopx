@@ -82,7 +82,7 @@ public static class Permissions
     private static readonly Dictionary<string, AccessRole> Matrix = new(StringComparer.Ordinal)
     {
         // Everyone who signs in with a role can see the project list; only managers change it.
-        [ShopManage] = Admin | Acct,
+        [ShopManage] = Admin | Acct | AccessRole.ShopClerk,
         [CashManage] = Admin | Acct,
         [ProjectsRead] = AccessRoles.All,
         [ProjectsManage] = Admin | Pm,

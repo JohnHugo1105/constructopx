@@ -24,7 +24,9 @@ public sealed class CostReportService(ICostReportReader reader, IProjectReposito
         var actuals = await reader.SumByProjectAsync(CostMeasure.Actual, includeArchived, cancellationToken);
         var commitments = new List<ProjectAmounts>();
         foreach (var source in commitmentSources) commitments.AddRange(await source.OpenCommitmentsAsync(null, includeArchived, cancellationToken));
-        var progress = await progressForecast.ForecastInputsAsync(null, includeArchived, organization.TodayLocal(clock.UtcNow), cancellationToken);
+        var progress = organization.ActiveModules(clock.UtcNow).Allows(Permissions.ProgressRead)
+            ? await progressForecast.ForecastInputsAsync(null, includeArchived, organization.TodayLocal(clock.UtcNow), cancellationToken)
+            : null;
         return CostReportBuilder.BuildDashboard(organization.VarianceBasis, headers, budgets, actuals, commitments, progress, page);
     }
 
@@ -69,7 +71,7 @@ public sealed class CostReportService(ICostReportReader reader, IProjectReposito
                 commitment += new MeasuredAmounts(open.NetMinor, open.GrossMinor);
 
         // The export has no use for the forecast, so it does not pay for it.
-        var progress = withProgressForecast
+        var progress = withProgressForecast && organization.ActiveModules(clock.UtcNow).Allows(Permissions.ProgressRead)
             ? (await progressForecast.ForecastInputsAsync(projectId, includeArchived: true, organization.TodayLocal(clock.UtcNow), cancellationToken))
                 .SingleOrDefault()
             : null;

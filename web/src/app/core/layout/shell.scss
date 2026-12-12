@@ -268,3 +268,19 @@
     padding: var(--space-6) var(--space-8) var(--space-12);
   }
 }
+
+@media print {
+  .shell:has(.statement-heading) {
+    display: block;
+    min-height: 0;
+    .header,
+    .rail,
+    .bottom-nav {
+      display: none;
+    }
+    .main {
+      padding: 0;
+      max-width: none;
+    }
+  }
+}
