@@ -219,6 +219,17 @@ Keep this in mind for every user-facing design or change unless the request says
 
 Detail: `.agents/references/ui-ux-design-standards.md`.
 
+### Minimize GitHub Actions by default
+
+* Check locally first. Run the smallest affected checks and the secret guard before pushing. Batch related
+  fixes, keep unfinished PRs in draft and avoid pushes made just to trigger CI.
+* Reuse green evidence for unchanged work. Use one hosted run on the final reviewable revision when needed.
+  Inspect failures before retrying. Rerun only failed jobs for a transient failure. Cancel superseded work
+  only on this task’s branch. Keep builds, artifacts and smoke tests reusable across jobs.
+* Preserve required checks and security gates. A cancelled, skipped or outdated job cannot prove a change.
+  After a squash, verify tree equality locally. Reserve an extra hosted run for a changed tree, missing required
+  evidence or an explicitly requested check. Follow the [CI rules](docs/development/testing.md#github-actions).
+
 ### One-pass delivery flow
 
 When PR delivery is authorized, start a draft with the first meaningful commit or continue the designated PR.

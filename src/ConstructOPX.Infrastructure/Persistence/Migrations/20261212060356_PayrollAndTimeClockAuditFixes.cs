@@ -71,9 +71,23 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                 filter: "[ThirteenthMonthYear] IS NOT NULL");
         }
 
-        /// <remarks>Fails once a worker has two approved 13th-month lines for one year (the second 13th-month payroll pays the difference): the old unique index can no longer be rebuilt. That is intended, as rolling back would lose what was paid.</remarks>
+        /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                EXEC(N'
+                    IF EXISTS (SELECT 1 FROM [PayrollLines] WHERE [ThirteenthMonthEarlierMinor] <> 0)
+                        THROW 51002, ''Cannot roll back while 13th-month payroll lines carry earlier payments.'', 1;
+                    IF EXISTS (
+                        SELECT 1 FROM [PayrollLines]
+                        WHERE [ThirteenthMonthYear] IS NOT NULL
+                        GROUP BY [TenantId], [WorkerId], [ThirteenthMonthYear]
+                        HAVING COUNT_BIG(*) > 1
+                    )
+                        THROW 51003, ''Cannot restore the former 13th-month payroll index while worker-year records duplicate.'', 1;
+                ');
+                """);
+
             migrationBuilder.DropIndex(
                 name: "IX_TimePunches_Waiting",
                 table: "TimePunches");

@@ -34,6 +34,16 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                EXEC(N'
+                    IF EXISTS (
+                        SELECT 1 FROM [Subcontracts]
+                        WHERE [ReopenReason] IS NOT NULL OR [ReopenedAtUtc] IS NOT NULL OR [ReopenedByUserId] IS NOT NULL
+                    )
+                        THROW 51000, ''Cannot roll back SubcontractReopen while subcontract reopening evidence exists.'', 1;
+                ');
+                """);
+
             migrationBuilder.DropColumn(
                 name: "ReopenReason",
                 table: "Subcontracts");

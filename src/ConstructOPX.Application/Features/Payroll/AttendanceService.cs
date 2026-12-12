@@ -169,17 +169,15 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
     /// Records confirmed time-clock days on one project and date through the same rules as a typed entry (an active worker on the day, the project
     /// open, one entry per worker, project and day, 24 hours across projects, a holiday already paid as not worked). A worker who already has
     /// attendance on the project that day, on any sub-project, is never overwritten. Each worker is decided on their own: those that pass are saved
-    /// together, the rest come back with the reason. Each entry carries the first in, the last out and the break taken, for explanation.
+    /// together, the rest come back with the reason. The caller's transaction covers the reads that produced these lines and their save.
     /// </summary>
-    public Task<TimeClockAttendanceOutcome> RecordFromTimeClockAsync(Guid projectId, DateOnly workDate, IReadOnlyList<TimeClockAttendanceLine> lines,
-        CancellationToken cancellationToken) => lines.Count == 0
-        ? Task.FromResult(new TimeClockAttendanceOutcome([], new Dictionary<Guid, string>()))
-        : unitOfWork.ExecuteSerializableAsync(ct => RecordClockDaysAsync(projectId, workDate, lines, ct), cancellationToken);
-
-    private async Task<TimeClockAttendanceOutcome> RecordClockDaysAsync(Guid projectId, DateOnly workDate, IReadOnlyList<TimeClockAttendanceLine> lines,
+    internal async Task<TimeClockAttendanceOutcome> RecordClockDaysInTransactionAsync(Guid projectId, DateOnly workDate,
+        IReadOnlyList<TimeClockAttendanceLine> lines,
         CancellationToken cancellationToken)
     {
         var refused = new Dictionary<Guid, string>();
+        if (lines.Count == 0) return new TimeClockAttendanceOutcome([], refused);
+
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var today = organization.TodayLocal(clock.UtcNow);
         var project = await LoadProjectAsync(projectId, cancellationToken);

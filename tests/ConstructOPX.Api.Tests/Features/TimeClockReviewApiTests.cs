@@ -150,6 +150,85 @@ public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITes
         Assert.Equal(crew[1].Worker.Id, entry.WorkerId);
     }
 
+    [SqlServerTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_confirm_retry_rechecks_the_reviewers_stamp_after_attendance_or_scans_change(bool removeScan)
+    {
+        var (admin, user) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 1);
+        var worker = crew[0];
+        var date = Today.AddDays(-1);
+        var other = await NewProjectAsync(admin, "Other project");
+        var elsewhere = await RecordAsync(admin, worker.Worker.Id, other.Id, Iso(date), 8m);
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        await PushAsync(_factory, key, Scan("retry-in", worker.Code, At(1, 7, 0)), Scan("retry-out", worker.Code, At(1, 16, 0)));
+        var day = Assert.Single((await DayAsync(admin, project.Id, date)).Items);
+        Assert.Equal((0m, 8m), (day.RegularHours, day.ProposedOvertimeHours));
+
+        var gate = new PauseConfirmationRetry();
+        using var host = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IInterceptor>(gate)));
+        using var reviewer = new ApiClient(host);
+        await reviewer.SignInAsync(user.Username, user.Password);
+        gate.Arm();
+        var confirmation = ConfirmSeenAsync(reviewer, project.Id, date, (worker.Worker.Id, true, day.ScanStamp));
+        try
+        {
+            await gate.RetryReady.WaitAsync(TimeSpan.FromSeconds(20));
+            if (removeScan)
+            {
+                var scan = day.Punches.Single(punch => punch.Direction == "Out");
+                await admin.PostAsync<TimeClockPunchDto>($"/api/timeclock/punches/{scan.Id}/void", new { reason = "Wrong scan", version = scan.Version });
+            }
+            else
+            {
+                await admin.PutAsync<AttendanceEntryDto>($"/api/attendance/{elsewhere.Id}",
+                    new { regularHours = 0m, overtimeHours = 1m, version = elsewhere.Version });
+            }
+        }
+        finally
+        {
+            gate.Continue();
+        }
+
+        var result = await confirmation;
+        Assert.Empty(result.Confirmed);
+        Assert.Contains("changed after you opened this day", Assert.Single(result.Skipped).Reason);
+        Assert.Empty((await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries);
+    }
+
+    /// <summary>Fails the first commit and holds the retry after rollback so a separate request can change the reviewed facts.</summary>
+    private sealed class PauseConfirmationRetry : DbTransactionInterceptor
+    {
+        private readonly TaskCompletionSource _retryReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _continue = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _armed;
+        private int _attempts;
+
+        public Task RetryReady => _retryReady.Task;
+        public void Arm() => _armed = true;
+        public void Continue() => _continue.TrySetResult();
+
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
+            TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (_armed && Interlocked.Increment(ref _attempts) == 2)
+            {
+                _retryReady.TrySetResult();
+                await _continue.Task.WaitAsync(TimeSpan.FromSeconds(20), cancellationToken);
+            }
+            return result;
+        }
+
+        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction, TransactionEventData eventData,
+            InterceptionResult result, CancellationToken cancellationToken = default) =>
+            _armed && _attempts == 1
+                ? throw new TimeoutException("Test timeout before committing attendance.")
+                : ValueTask.FromResult(result);
+    }
+
     [SqlServerFact]
     public async Task Confirm_all_clean_rows_skips_rows_with_an_exception_or_overtime_not_approved_and_never_overwrites_typed_attendance()
     {

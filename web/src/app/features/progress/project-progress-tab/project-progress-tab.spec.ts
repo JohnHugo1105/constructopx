@@ -362,6 +362,38 @@ describe('ProjectProgressTab: recording', () => {
     expect(text(root, '.savebar__count')).toBe('1 line changed');
   });
 
+  it('sends the percentage originally edited after a refresh reveals a newer saved percentage', async () => {
+    const original = progressFixture();
+    const current = progressFixture({
+      divisions: original.divisions.map((division) => ({
+        ...division,
+        lines: division.lines.map((line) => line.budgetLineId === FOOTINGS_ID ? { ...line, percentBps: 5500 } : line),
+      })),
+    });
+    const get = stub(() => of(current)).mockReturnValueOnce(of(original));
+    const conflict = new ApiError({
+      status: 409,
+      title: 'This record changed',
+      detail: 'Someone else changed this record while you were editing.',
+      code: 'concurrency_conflict',
+    });
+    const record = stub(() => throwError(() => conflict));
+    const { harness, root } = await open({ api: { get, record } });
+    await typePercent(harness, root, 'Footings', '70');
+
+    harness.routeDebugElement!.injector.get(ProgressState).reload();
+    await settle(harness.fixture);
+    expect(percentField(root, 'Footings')?.value).toBe('70');
+    buttonNamed(root, 'Save progress').click();
+    await settle(harness.fixture);
+
+    expect(record).toHaveBeenCalledWith(PROJECT_ID, expect.objectContaining({
+      lines: [{ budgetLineId: FOOTINGS_ID, percentBps: 7000, note: null, expectedPercentBps: 5000 }],
+    }));
+    expect(text(root, '.savebar')).toContain('This record changed');
+    expect(text(root, '.savebar__count')).toBe('1 line changed');
+  });
+
   it('discards the edits when asked', async () => {
     const { harness, root } = await open();
     await typePercent(harness, root, 'Footings', '60');
@@ -466,6 +498,46 @@ describe('ProjectProgressTab: the schedule view', () => {
 
     expect(root.querySelector('app-schedule-view')).not.toBeNull();
     expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it('keeps and saves inline edits with a second division when returning to a report that now needs paging', async () => {
+    const concrete = progressFixture().divisions[0]!;
+    const otherDivision = (count: number) => ({ ...manyLinesFixture(count).divisions[0]!, division: 4, name: 'Masonry' });
+    const inline = progressFixture({ divisions: [concrete, otherDivision(23)] });
+    const larger = progressFixture({ divisions: [concrete, otherDivision(24)] });
+    const get = stub(() => of(withoutLines(larger))).mockReturnValueOnce(of(inline));
+    const concretePage = new Subject<ReturnType<typeof linesPage>>();
+    const lines = stub((_project, division) => division === 3
+      ? concretePage
+      : of(linesPage(larger, 4, 1, 40)));
+    const { harness, root, api } = await open({ permissions: SCHEDULER, api: { get, lines } });
+    await typePercent(harness, root, 'Footings', '70');
+
+    buttonNamed(root, 'Schedule').click();
+    await settle(harness.fixture);
+    buttonNamed(root, 'Update progress').click();
+    await settle(harness.fixture);
+    await settle(harness.fixture);
+
+    expect(get).toHaveBeenCalledTimes(2);
+    expect(percentField(root, 'Footings')?.value).toBe('70');
+    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    root.querySelectorAll<HTMLButtonElement>('.division__head')[1]!.click();
+    await settle(harness.fixture);
+    await typePercent(harness, root, 'Line 1', '35');
+    expect(text(root, '.savebar__count')).toBe('2 lines changed');
+
+    buttonNamed(root, 'Save progress').click();
+    await settle(harness.fixture);
+    expect(api.record).toHaveBeenCalledWith(PROJECT_ID, expect.objectContaining({
+      lines: [
+        { budgetLineId: FOOTINGS_ID, percentBps: 7000, note: null, expectedPercentBps: 5000 },
+        { budgetLineId: larger.divisions[1]!.lines[0]!.budgetLineId, percentBps: 3500, note: null, expectedPercentBps: 1000 },
+      ],
+    }));
+    concretePage.next(linesPage(larger, 3, 1, 40));
+    concretePage.complete();
+    await flushMicrotasks(8);
   });
 
   it('says when the planned value follows the schedule', async () => {

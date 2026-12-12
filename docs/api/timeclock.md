@@ -162,6 +162,8 @@ is never confirmed; a row already recorded is left as it is. Each confirmed row 
 through the attendance rules, marked `source: "TimeClock"` with `clockFirstIn`, `clockLastOut` and `clockBreakMinutes`. The answer is
 `{ "confirmed": [workerIds], "skipped": [{ "workerId", "workerName", "reason" }] }`. Confirming again records nothing new. A worker's
 scans on a project and date return to review when the last live attendance entry for that project and date is removed.
+Confirmation checks the review stamp and recalculates the proposed hours in the same transaction that records attendance. If a
+database failure requires retrying, the current scans and regular hours elsewhere are checked again before any hours are saved.
 
 `POST /api/timeclock/punches/manual` takes `{ "projectId", "workerId", "at": "2026-11-01T17:00", "direction": "Out", "reason", "clientRequestId" }`.
 `at` is the company's wall clock. Refused (`422`) without a direction or reason, in the future, within 60 seconds of another scan of the

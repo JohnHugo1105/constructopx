@@ -3,12 +3,13 @@
 One immutable image per approved commit, deployed by exact commit id. Images: `constructopx-api:<sha>` (`src/ConstructOPX.Api/Dockerfile`) and
 `constructopx-web:<sha>` (`deploy/web/Dockerfile`). `deploy/docker-compose.yml` runs SQL Server, the API and the web server.
 
-> **Verification status.** Every push builds the images and starts the whole compose stack in CI (the `compose-smoke` job in
-> `.github/workflows/ci.yml`): a throwaway database, the migrations, the application login, the API and the web server, then
+> **Verification status.** CI runs on reviewable code PRs and by manual dispatch. The `compose-smoke` job in
+> `.github/workflows/ci.yml` uses the tested migration script, a temporary database and the application login.
+> It builds and starts both tagged images. Then
 > `scripts/smoke-compose.sh` checks the health endpoints, the web app, its version marker and an API call through the web proxy. Verify
 > the `compose-smoke` result for the exact release SHA before deploying, and run
 > `scripts/smoke-compose.sh` once against your own deployment (`scripts/smoke-compose.sh http://127.0.0.1:8080 <sha>`). The API, the migrations
-> and the health endpoints were also run and tested directly (see `docs/development/testing.md`).
+> and the health endpoints were also run and tested directly (see [Testing](../development/testing.md#github-actions)).
 
 ## Topology
 
@@ -51,28 +52,32 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 
 ## Release steps
 
-1. **Pick the commit** that passed CI. Record its full SHA.
+1. **Pick the approved commit** and record its full SHA. A passing PR validates the tested tree. Its temporary merge
+   SHA can differ from the squash commit. For a direct change, a different tree or missing release-SHA evidence,
+   run the CI workflow manually on the intended ref and verify that the successful run used the exact release SHA.
 2. **Build** both images tagged with the SHA (`--build-arg CONSTRUCTOPX_RELEASE_SHA=<sha>`); the API reports the SHA at `/health/version`, the
    web server at `/version.json`.
-3. **Back up** the database and, if the release has a migration, review and apply the script
-   (`docs/operations/database-and-migrations.md`).
+3. **Back up** the database. If the release has a migration, block application writes and device intake before applying the reviewed
+   script ([Database and migrations](database-and-migrations.md)).
 4. **Start the candidate** (`CONSTRUCTOPX_RELEASE_SHA=<sha> docker compose -f deploy/docker-compose.yml up -d --no-build`).
 5. **Check**: `GET /health/live` 200; `GET /health/ready` 200 (`database: ok`, `migrations: current`); `GET /health/version` shows
    the SHA you deployed, and so does `/version.json` on the web server. A deploy is healthy only when both report the commit that was
    deployed.
-6. **Smoke test** by hand: sign in, open the dashboard, open a project.
+6. **Restore traffic and smoke test** the verified candidate: sign in, open the dashboard, open a project.
 7. **Record**: SHA, who approved, when (UTC), the migration decision, and the previous tags for rollback.
 
 ## Rollback
 
-Keep the previous image tags. If readiness or version checks fail after a deploy, start the previous tags. A rollback does **not**
-undo a migration; additive migrations are compatible with the previous version, which is why they are required. An untested rollback
-is labelled untested in the release record.
+Keep the previous image tags. If readiness or version checks fail, keep application writes and device intake blocked. Start an
+earlier image only for diagnostics against the migrated database. Its health and version checks can run while traffic stays blocked.
+Resume traffic only after a compatible roll-forward or a verified reconciliation with a compatible release. In particular, an earlier
+image can void attendance without clearing settled scans, leaving them missing from time clock review.
+Record the rollback and its verification status in the release record. [Database and migrations](database-and-migrations.md)
 
 The sign-in migration retains `Users.FailedSignInCount` and `Users.LockedUntilUtc` for the previous image.
 A named zero default on the legacy non-null failure count lets the new image create users without writing that column.
-Rolling back the database migration removes its compatibility default and the new sign-in table and column. It preserves both legacy
-columns and their values.
+The database Down migration can remove the compatibility default and the new sign-in table and column only while no addresses have
+been recorded there. It preserves both legacy columns and their values.
 
 ## Configuration
 

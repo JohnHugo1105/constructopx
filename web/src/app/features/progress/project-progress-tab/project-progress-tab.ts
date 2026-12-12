@@ -133,12 +133,14 @@ export class ProjectProgressTab {
       const key = divisionKey(division);
       const fetched = this.state.linesOf(division);
       const shown = fetched?.lines ?? [];
+      const loadedCount = this.state.loadedCount(division);
       return {
         key,
         division,
-        open: toggled.get(key) ?? openByDefault,
+        open: toggled.get(key) ?? (openByDefault || this.state.hasEditsIn(division)),
         shown,
-        hidden: Math.max(0, division.lineCount - shown.length),
+        loadedCount,
+        hidden: Math.max(0, division.lineCount - loadedCount),
         loading: fetched?.loading ?? false,
         failure: fetched?.error ?? null,
       };
@@ -149,7 +151,7 @@ export class ProjectProgressTab {
     // An open division shows its lines: fetch the first page as soon as it is open (and not yet fetched).
     effect(() => {
       for (const item of this.divisions()) {
-        if (item.open && item.shown.length === 0 && !item.loading && !item.failure && item.division.lineCount > 0)
+        if (item.open && item.loadedCount === 0 && !item.loading && !item.failure && item.division.lineCount > 0)
           untracked(() => void this.state.load(item.division));
       }
     });

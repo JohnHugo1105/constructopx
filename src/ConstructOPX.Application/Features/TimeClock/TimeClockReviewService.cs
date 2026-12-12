@@ -15,7 +15,8 @@ namespace ConstructOPX.Application.Features.TimeClock;
 /// reviewer confirms rows, approving overtime row by row, and confirming creates the attendance entries through the attendance rules. Nothing is
 /// confirmed automatically, and a day that already has attendance is never overwritten.
 /// </summary>
-public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizationRepository organizations, AttendanceService attendance, IClock clock)
+public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizationRepository organizations, AttendanceService attendance,
+    IClock clock, IUnitOfWork unitOfWork)
 {
     private static readonly TimeClockException[] ExceptionOrder =
         [TimeClockException.MissingTimeIn, TimeClockException.MissingTimeOut, TimeClockException.NotPostedHere, TimeClockException.TooLong];
@@ -52,7 +53,7 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
     /// overtime is recorded only where approved. "Confirm all clean rows" (<c>AllClean</c>) takes only rows with no exception and no unapproved overtime.
     /// Confirming twice records nothing new.
     /// </summary>
-    public async Task<ConfirmTimeClockResultDto> ConfirmAsync(ConfirmTimeClockDaysRequest request, CancellationToken cancellationToken)
+    public Task<ConfirmTimeClockResultDto> ConfirmAsync(ConfirmTimeClockDaysRequest request, CancellationToken cancellationToken)
     {
         var chosen = request.Rows ?? [];
         var errors = new ValidationErrors();
@@ -61,6 +62,12 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
         if (request.WorkDate == default) errors.Add("workDate", "Choose the day.");
         errors.ThrowIfAny();
 
+        return unitOfWork.ExecuteSerializableAsync(ct => ConfirmDayAsync(request, chosen, ct), cancellationToken);
+    }
+
+    private async Task<ConfirmTimeClockResultDto> ConfirmDayAsync(ConfirmTimeClockDaysRequest request, IReadOnlyList<ConfirmTimeClockRow> chosen,
+        CancellationToken cancellationToken)
+    {
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var today = organization.TodayLocal(clock.UtcNow);
         if (request.WorkDate > today) throw new ValidationFailedException("workDate", "Choose today or an earlier day.");
@@ -109,7 +116,7 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
                 new TimeClockEvidence(row.Day.FirstIn, row.Day.LastOut, row.Day.BreakMinutes)));
         }
 
-        var outcome = await attendance.RecordFromTimeClockAsync(project.Id, request.WorkDate, lines, cancellationToken);
+        var outcome = await attendance.RecordClockDaysInTransactionAsync(project.Id, request.WorkDate, lines, cancellationToken);
         foreach (var (workerId, message) in outcome.Refused)
             skipped.Add(new ConfirmSkipDto(workerId, names.GetValueOrDefault(workerId, ""), message));
         return new ConfirmTimeClockResultDto(outcome.Recorded, skipped);

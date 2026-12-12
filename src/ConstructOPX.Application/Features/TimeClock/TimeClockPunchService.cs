@@ -153,7 +153,10 @@ public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClo
 
     // ---- A supervisor's scan, and removing a scan ---------------------------------------------------------------------------------
 
-    public async Task<TimeClockPunchDto> AddManualAsync(AddManualPunchRequest request, CancellationToken cancellationToken)
+    public Task<TimeClockPunchDto> AddManualAsync(AddManualPunchRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(ct => AddManualInTransactionAsync(request, ct), cancellationToken);
+
+    private async Task<TimeClockPunchDto> AddManualInTransactionAsync(AddManualPunchRequest request, CancellationToken cancellationToken)
     {
         var requestId = string.IsNullOrWhiteSpace(request.ClientRequestId) ? null : request.ClientRequestId.Trim();
         if (requestId is not null &&
@@ -210,7 +213,10 @@ public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClo
         return ToDto(punch, settings.TimeZone);
     }
 
-    public async Task<TimeClockPunchDto> VoidAsync(Guid id, VoidPunchRequest request, CancellationToken cancellationToken)
+    public Task<TimeClockPunchDto> VoidAsync(Guid id, VoidPunchRequest request, CancellationToken cancellationToken) =>
+        unitOfWork.ExecuteSerializableAsync(ct => VoidInTransactionAsync(id, request, ct), cancellationToken);
+
+    private async Task<TimeClockPunchDto> VoidInTransactionAsync(Guid id, VoidPunchRequest request, CancellationToken cancellationToken)
     {
         var punch = await punches.GetAsync(id, cancellationToken) ?? throw new NotFoundException("that scan");
         ConcurrencyGuard.Ensure(punch.Version, request.Version);

@@ -22,6 +22,22 @@ dotnet test ConstructOPX.sln --configuration Release
 
 CI runs the same with a SQL Server service container.
 
+## GitHub Actions
+
+Use focused local checks while editing, including `npm run check:secret-hygiene` before pushing. Group related
+fixes. Keep the PR in draft until the local checks and review are complete. Markdown-only changes use local
+link, content and secret checks. Draft PRs allocate no CI runners.
+
+For code changes, opening or reopening a ready PR, marking it ready or updating its head starts CI. Wait for
+the current revision’s .NET and web jobs, then the Compose smoke test. Compose uses the migration script from
+the .NET job and builds both release-tagged images once. Check actual results before merging. A skipped draft
+run is insufficient. Diagnose failures locally and retry only the failed jobs when the cause was transient.
+
+Before merging, verify the tested base and head are still current and all three jobs succeeded on the same run.
+After merging, compare the tested merge tree to the squash commit locally. CI does not automatically repeat on
+push to the base branch. Use the manual CI trigger for an unverified direct change, a release requiring fresh
+evidence or an explicitly requested check. Keep required branch checks compatible with these triggers.
+
 ## What "tested" means here
 
 A rule is covered when a test asserts the exact outcome: the centavo, the status code, the field that carries the error. Tests do not

@@ -42,6 +42,11 @@ interface DivisionRequest {
   refresh?: { readonly report: Progress; readonly division: ProgressDivision; readonly throughPage: number };
 }
 
+interface EditedLine extends LineDraft {
+  readonly original: ProgressLine;
+  readonly division: string;
+}
+
 export function divisionKey(division: ProgressDivision): string {
   return division.division === null ? 'unclassified' : `division-${division.division}`;
 }
@@ -91,12 +96,42 @@ export class ProgressState {
     computation: () => new Map(),
   });
 
-  /** Every line fetched so far, in the order shown, for building a request and counting changes. */
-  readonly lines = computed<readonly ProgressLine[]>(() =>
-    (this.report()?.divisions ?? []).flatMap((division) => this.linesOf(division)?.lines ?? []),
-  );
+  private readonly displayed = computed(() => {
+    const states = new Map<string, DivisionLines>();
+    const loadedIds = new Set<string>();
+    for (const division of this.report()?.divisions ?? []) {
+      const current = this.loadedLinesOf(division) ?? { lines: [], loading: false, error: null };
+      for (const line of current.lines) loadedIds.add(line.budgetLineId);
+      states.set(divisionKey(division), current);
+    }
+    const retained = new Map<string, ProgressLine[]>();
+    for (const edit of this.drafts().values()) {
+      if (loadedIds.has(edit.original.budgetLineId) || !states.has(edit.division)) continue;
+      const lines = retained.get(edit.division) ?? [];
+      lines.push(edit.original);
+      retained.set(edit.division, lines);
+    }
+    for (const [key, lines] of retained) {
+      const current = states.get(key)!;
+      states.set(key, { ...current, lines: [...current.lines, ...lines] });
+    }
+    return states;
+  });
 
   linesOf(division: ProgressDivision): DivisionLines | undefined {
+    return this.displayed().get(divisionKey(division));
+  }
+
+  loadedCount(division: ProgressDivision): number {
+    return this.loadedLinesOf(division)?.lines.length ?? 0;
+  }
+
+  hasEditsIn(division: ProgressDivision): boolean {
+    const key = divisionKey(division);
+    return [...this.drafts().values()].some((edit) => edit.division === key);
+  }
+
+  private loadedLinesOf(division: ProgressDivision): DivisionLines | undefined {
     if (division.lines.length === division.lineCount) {
       return { lines: division.lines, loading: false, error: null };
     }
@@ -156,12 +191,6 @@ export class ProgressState {
           const lines = new Map<string, ProgressLine>();
           if (fromPage > 1) for (const line of previous.lines) lines.set(line.budgetLineId, line);
           for (const page of pages) for (const line of page.items) lines.set(line.budgetLineId, line);
-          // An edited line can fall beyond the refreshed pages if someone added or moved a budget line meanwhile.
-          for (const line of previous.lines) {
-            if (!lines.has(line.budgetLineId) && this.drafts().has(line.budgetLineId)) {
-              lines.set(line.budgetLineId, line);
-            }
-          }
           this.setFetched(key, { lines: [...lines.values()], pages: throughPage, loading: false, error: null });
         },
         (failure: unknown) => {
@@ -197,15 +226,14 @@ export class ProgressState {
 
   // ---- Unsaved edits --------------------------------------------------------------------------------------------------------
 
-  readonly drafts = linkedSignal<string | null, ReadonlyMap<string, LineDraft>>({
+  private readonly drafts = linkedSignal<string | null, ReadonlyMap<string, EditedLine>>({
     source: this.context.projectId,
     computation: () => new Map(),
   });
 
-  readonly changedLines = computed(() => {
-    const drafts = this.drafts();
-    return this.lines().filter((line) => isChanged(line, drafts.get(line.budgetLineId)));
-  });
+  private readonly changedLines = computed(() => [...this.drafts().values()]
+    .filter((edit) => isChanged(edit.original, edit))
+    .map((edit) => edit.original));
   readonly changedCount = computed(() => this.changedLines().length);
 
   /** The date the progress is true on; today until the person picks another. */
@@ -234,7 +262,7 @@ export class ProgressState {
   }
 
   setPercentText(line: ProgressLine, text: string): void {
-    this.update(line.budgetLineId, { text, note: this.draftOf(line.budgetLineId)?.note ?? '' });
+    this.update(line, { text, note: this.draftOf(line.budgetLineId)?.note ?? '' });
   }
 
   step(line: ProgressLine, direction: 1 | -1): void {
@@ -243,7 +271,7 @@ export class ProgressState {
 
   setNote(line: ProgressLine, note: string): void {
     const draft = this.draftOf(line.budgetLineId);
-    if (draft) this.update(line.budgetLineId, { text: draft.text, note });
+    if (draft) this.update(line, { text: draft.text, note });
   }
 
   setDate(date: string): void {
@@ -272,7 +300,7 @@ export class ProgressState {
     const drafts = this.drafts();
     // A typed percent that is not a percent is shown on its line and blocks the save.
     if (!projectId || this.changedLines().some((line) => percentProblem(drafts.get(line.budgetLineId)))) return false;
-    const request = buildRequest(this.lines(), drafts, this.asOfDate(), this.requestId.current);
+    const request = buildRequest(this.changedLines(), drafts, this.asOfDate(), this.requestId.current);
     if (!request) return false;
 
     this.saving.set(true);
@@ -303,12 +331,19 @@ export class ProgressState {
     }
   }
 
-  private update(lineId: string, draft: LineDraft): void {
+  private update(line: ProgressLine, draft: LineDraft): void {
+    const lineId = line.budgetLineId;
     const next = new Map(this.drafts());
-    const line = this.lines().find((item) => item.budgetLineId === lineId);
-    // Typing back to the saved percent (with nothing to explain) is no edit at all.
-    if (line && draftBps(draft) === line.percentBps && draft.note.trim() === '') next.delete(lineId);
-    else next.set(lineId, draft);
+    const existing = next.get(lineId);
+    const original = existing?.original ?? line;
+    const division = this.report()?.divisions.find((item) =>
+      this.loadedLinesOf(item)?.lines.some((loaded) => loaded.budgetLineId === lineId),
+    );
+    const key = division ? divisionKey(division) : existing?.division;
+    if (!key) return;
+    // Refreshes may update the display; the save still uses the percentage the person first edited.
+    if (draftBps(draft) === original.percentBps && draft.note.trim() === '') next.delete(lineId);
+    else next.set(lineId, { ...draft, original, division: key });
     this.drafts.set(next);
     if (this.lineProblems().has(lineId)) {
       const problems = new Map(this.lineProblems());

@@ -70,6 +70,16 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                EXEC(N'
+                    IF EXISTS (SELECT 1 FROM [Users] WHERE [ClientRequestId] IS NOT NULL)
+                        OR EXISTS (SELECT 1 FROM [Suppliers] WHERE [ClientRequestId] IS NOT NULL)
+                        OR EXISTS (SELECT 1 FROM [Projects] WHERE [ClientRequestId] IS NOT NULL)
+                        OR EXISTS (SELECT 1 FROM [CompanyHolidays] WHERE [ClientRequestId] IS NOT NULL)
+                        THROW 51005, ''Cannot roll back CreateRequestIds while create request identifiers are recorded.'', 1;
+                ');
+                """);
+
             migrationBuilder.DropIndex(
                 name: "IX_Users_TenantId_ClientRequestId",
                 table: "Users");

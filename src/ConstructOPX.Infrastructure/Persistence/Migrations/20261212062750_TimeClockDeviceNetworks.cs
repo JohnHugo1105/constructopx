@@ -28,6 +28,16 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            migrationBuilder.Sql("""
+                EXEC(N'
+                    IF EXISTS (
+                        SELECT 1 FROM [TimeClockDevices]
+                        WHERE [AllowedNetworks] IS NOT NULL OR [LastSeenAddress] IS NOT NULL
+                    )
+                        THROW 51004, ''Cannot roll back TimeClockDeviceNetworks while device networks or source addresses are recorded.'', 1;
+                ');
+                """);
+
             migrationBuilder.DropColumn(
                 name: "AllowedNetworks",
                 table: "TimeClockDevices");
