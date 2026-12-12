@@ -24,3 +24,66 @@ A construction company can keep project controls, choose individual capabilities
 - Exercise sales versus later collections, internal charging, partial payments across jobs, cheque clearance, consumables and loans, reversals, transfers, due items and closing variance on isolated SQL Server. Reconcile a synthetic day of ₱19,634 receipts, ₱2,413 cash expenses and a ₱200 wallet-to-cash transfer to ₱17,221 combined change.
 - Check clean and populated upgrades, model drift and idempotent replay. Run focused tests first, then applicable shared-access checks. Verify the real API round trip and rendered phone/tablet/desktop flows. Request an independent read-only review after validation.
 - Performance: access checks, new lists, reporting and writes change. Compare bounded statement counts and initial row counts on small and populated data. Preserve complete totals across pages.
+
+## Delivery and verification
+
+See [business rules](../business-rules.md#optional-features-and-paid-terms) and [operator instructions](../operations/modular-subscriptions.md). Code through c89ba96 was independently reviewed. The browser exercised synthetic data only, with local Angular, ASP.NET Core and an isolated SQL Server 2022. Nothing was imported from a customer ledger. Prices in Development are examples.
+
+### Presentation review
+
+Local Chrome at localhost:4200, against a9f282d and the working changes delivered in f3cc6cb and 57ae7a0. The administrator chose the plan, acted as counter clerk and accountant for the payment and close screens, and issued and received tools as warehouse staff. A separate restricted-role API test established the clerk's permission boundary. Review covered core workflows and error paths described below. It did not test every role in the browser, every historical screen, other engines or assistive technology.
+
+#### 1. How complex is the page to the target end user?
+
+Manageable. The administrator can pick from eight features and one term. The clerk opens New job, with price and payment on the first form. Costs, references and tax stay folded. Warehouse staff see the next fields after picking an item. Reconciliation is a disclosure on the daily cash page.
+
+#### 2. How much information is given? is it too much or to little?
+
+Enough for the checked tasks. A partial payment changed the current balance to ₱6,262.00. The report distinguishes today's sales from posted receipts. The cash page now identifies the current funding window even when looking at a past day.
+
+#### 3. Are the text, wordings, descriptions too vague, too technical?
+
+Clear after changing the generic date disclosure on lists without export and distinguishing “Funding received” from job collections. An active subscription explains when selection can change. A company using another operating currency sees why Shop and Cash are unavailable.
+
+#### 4. How is the design of the UI presented in terms of visually, does the elements, components are grouped and visually leads the user naturally making sense of what's the intent of the UI
+
+Initially the stock search overlapped the supplies link. Search and category filters now wrap. The final 375, 768 and 1440 px checks found no horizontal document overflow. The billing print check hid the app header and retained the current balance. The fully rendered sample also verified letter amounts, reversal labels and current totals.
+
+#### 5. Are there redundant controls, text, or values that do not add sense or value?
+
+Removed repeated item text and the export label from lists without an export action. A billed job offers payment and an existing statement. The renewal view locks changes that would fail before expiry.
+
+### Measured checks
+
+Phone at 375 × 812, using document height divided by viewport height, main-region innerText tokens and rendered button elements. Native select options count toward the text measure. Links styled as buttons remain links. The baseline build used the same local data and API. Newly introduced workflows have no prior page.
+
+| View | Before, screens / words / buttons | After, screens / words / buttons |
+| --- | --- | --- |
+| Admin settings with navigation | 2.55 / 235 / 2 | 2.55 / 234 / 2 |
+| New user | 2.10 / 138 / 2 | 2.25 / 151 / 2 |
+| Stock | 1.15 / 63 / 4 | 1.28 / 66 / 5 |
+| Subcontracts without Purchasing | 1.00 / 60 / 5 | 1.14 / 61 / 5 |
+| New subcontract with existing firms | 1.75 / 886 / 1 | 1.75 / 886 / 1 |
+| Supplier list without Purchasing | Access refused | 1.79 / 87 / 3 |
+| Subscription with active term | New | 2.25 / 188 / 2 |
+| Jobs, two rows | New | 1.20 / 64 / 8 |
+| Internal work, reference section expanded | New | 1.90 / 56 / 2 |
+| Current statement | New | 1.00 / 54 / 2 |
+| Daily report | New | 1.00 / 65 / 2 |
+| Daily cash, no standalone funding | New | 1.00 / 33 / 3 |
+| Reconcile | New | 1.49 / 61 / 3 |
+| Schedule a bill | New | 1.66 / 58 / 2 |
+| Employee supplies | New | 1.00 / 34 / 2 |
+| Tool loan | New | 1.42 / 68 / 4 |
+
+Chrome main-region axe checks at 375 px returned no violations in the sampled states. Existing small inputs in company settings and the subcontract form predate this change. The table is a measure of these fixtures, not a universal accessibility certification.
+
+Performance: the warmed daily summary used 8 SQL statements with one job and 8 with three jobs, an expense and a transfer. OperationsApiTests asserts both counts, complete totals and a one-row page with three matching records. New registers default to 25 rows, capped at 100. No production load or long-history latency test was run.
+
+### Failure and retest record
+
+- An initial inventory test predated the tool purchase. Used the acquisition date and passed the loan and correction checks. SQLCMD needed quoted identifiers for filtered indexes. With `-I`, clean creation and populated upgrade each passed two script runs. The existing company retained mask 63 and no paid modules. EF reported no pending model changes.
+- The navigation and inventory tests initially omitted new options. Updated their explicit expectations. Production Angular build and all 1,514 tests passed. Release .NET build and 1,451 tests passed, including 596 API and 23 persistence tests against SQL Server. Source guards passed. The npm high-severity gate passed with an existing moderate css-what advisory. The NuGet audit reported no affected packages.
+- The real browser selected Shop, Cash and Stock. The server applied the development bundle and quoted ₱318.00. The operator command rejected ₱317.99, accepted the exact receipt and accepted an identical retry. The browser recorded a wallet sale, a billed job, a part payment, an expense, additional funding, a loan and inspection, and downloaded the job CSV. The corrected bill kept the void line and printed zero in words. No external money moved.
+- Independent review identified currency eligibility, standalone funding, supplier access and correction of an unpaid billing error. Fixed all four. On re-review, a settings race required invalidating the organization's version on a new peso order. After that final fix the Release build and 10 focused SQL operations tests passed, including stale settings, pending settings, stale quote, currency-first and retry behavior. The reviewer approved c89ba96 and identified no outstanding blocker or cross-company grant.
+- GitHub gates skip draft PRs. Local verification did not include the release-only Compose image smoke job. Run the repository CI workflow before merge, including `bash scripts/smoke-compose.sh http://127.0.0.1:8080 "$GITHUB_SHA"` against its isolated stack.
