@@ -84,6 +84,15 @@ public sealed class Organization : AggregateRoot
             throw new DomainRuleException("Shop and Cash require a company that keeps its accounts in Philippine pesos.");
     }
 
+    // A settings editor who already checked for pending orders must lose the currency-change race
+    // if a peso order commits first. Touch even when the test clock or database timestamp is unchanged.
+    public void NoteSubscriptionRequest(Module selection, DateTimeOffset now)
+    {
+        EnsureSupported(selection);
+        if ((selection & PesoRegisters) != 0)
+            Touch(now == UpdatedAtUtc ? now.AddTicks(1) : now);
+    }
+
     public void ApplyPayment(SubscriptionOrder order, long amount, string receipt, DateTimeOffset now)
     {
         EnsureSupported(order.Selection);

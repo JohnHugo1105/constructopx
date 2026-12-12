@@ -45,8 +45,14 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
         Assert.Equal(14900, quote.TotalMinor);
         var order = selection with { ClientRequestId = "req", QuoteKey = quote.QuoteKey };
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/subscription/orders", order with { QuoteKey = "stale" })).StatusCode);
+        var before = await client.GetAsync<OrganizationDto>("/api/organization");
         var saved = await client.PostAsync<OrderView>("/api/subscription/orders", order);
+        var after = await client.GetAsync<OrganizationDto>("/api/organization");
+        Assert.Equal(before.Version + 1, after.Version);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsync("/api/organization", before with { CurrencyCode = "USD" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PutAsync("/api/organization", after with { CurrencyCode = "USD" })).StatusCode);
         Assert.Equal(saved.Id, (await client.PostAsync<OrderView>("/api/subscription/orders", order)).Id);
+        Assert.Equal(after.Version, (await client.GetAsync<OrganizationDto>("/api/organization")).Version);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/api/shop/jobs", Job(100))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/timeclock/devices")).StatusCode);
         Assert.DoesNotContain(Permissions.ShopManage, (await client.GetAsync<SessionDto>("/api/identity/session")).Permissions);

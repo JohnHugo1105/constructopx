@@ -62,6 +62,7 @@ public sealed class SubscriptionService(PlanCatalog catalog, ISubscriptionReposi
         if (company.PaidThroughUtc > clock.UtcNow && selection != company.PaidModules)
             throw new DomainRuleException("Your current term is still active. Renew the same features now or choose different features after it ends.");
         var order = SubscriptionOrder.Request(user.TenantId, selection, quote.Breakdown, quote.Months, quote.TotalMinor, quote.QuoteKey, key, clock.UtcNow);
+        company.NoteSubscriptionRequest(selection, clock.UtcNow);
         orders.Add(order);
         audit.Record("Plan.Requested", nameof(SubscriptionOrder), order.Id, "Requested a manual subscription payment.");
         await work.SaveChangesAsync(ct);
