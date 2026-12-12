@@ -9,7 +9,7 @@ status change or void request, `PagedResult<T>` lists with `page` and `pageSize`
 
 Pay is confidential. A worker's rate and pay history are returned only to callers who hold `payroll.read` (Administrator, HR Officer,
 Accountant). For everyone else `currentRateMinor` and `currentRateUnit` are `null` and `rates` is `[]`; a project manager or viewer still
-sees who the worker is, their designation, where they are posted, their status and their cases. Attendance never carries pay. No audit line,
+sees who the worker is, their designation, where they are posted and their status. Sensitive personal details (date of birth, marital status, spouse, religion, addresses) and cases are returned only to callers who hold `workforce.manage` or `payroll.read`; for everyone else they are `null` (cases `[]`). Attendance never carries pay. No audit line,
 log line or error message carries a pay figure.
 
 ## Endpoints
@@ -18,7 +18,7 @@ log line or error message carries a pay figure.
 | --- | --- | --- |
 | `GET /api/workers?search=&status=&projectId=` | workforce.read | `search` matches name or employee number. `projectId` is the current posting. Returns `WorkerListItemDto`. |
 | `GET /api/workers/lookup?search=&includeLeft=` | workforce.read | Picker rows (`WorkerLookupDto`), at most 500. Workers who left (Resigned, Retired, Terminated) only with `includeLeft=true`. |
-| `GET /api/workers/{id}` | workforce.read | `WorkerDetailDto`: profile, current posting, full posting history, pay history (if allowed), cases. |
+| `GET /api/workers/{id}` | workforce.read | `WorkerDetailDto`: profile, current posting, full posting history, pay history (if allowed), cases. `dateOfBirth`, `maritalStatus`, `spouseName`, `religion`, `presentAddress`, `provincialAddress` and `cases` are `null` / empty unless the caller holds workforce.manage or payroll.read. |
 | `POST /api/workers` | workforce.manage | Hire. 201. `clientRequestId` makes a repeated submission return the same worker. |
 | `PUT /api/workers/{id}` | workforce.manage | Profile (name, birth date, contacts, addresses) and `restDay`: a day of the week, `"None"`, or left out to keep it. The hire request takes `restDay` too (default none). `WorkerDetailDto.restDay` is the day or `null`. |
 | `POST /api/workers/{id}/change-rate` | workforce.manage | `category` Promotion, Demotion or RateAdjustment; adds a pay-history line, never edits one. |

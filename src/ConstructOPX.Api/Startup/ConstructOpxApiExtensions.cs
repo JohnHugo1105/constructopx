@@ -109,13 +109,11 @@ public static class ConstructOpxApiExtensions
                 "Too many attempts", "Wait a minute, then try again.", "rate_limited"));
         });
 
-        services.Configure<ForwardedHeadersOptions>(options =>
-        {
-            options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            // The API runs behind the reverse proxy in its own network, so the proxy's address is not known in advance.
-            options.KnownIPNetworks.Clear();
-            options.KnownProxies.Clear();
-        });
+        // Forwarded headers are believed only from the networks in Proxy:TrustedNetworks (the compose network in a standard install) and are
+        // ignored when none are listed. A bad entry throws here, so the API refuses to start.
+        var trustedNetworks = configuration[ProxyTrust.Setting];
+        ProxyTrust.Parse(trustedNetworks);
+        services.Configure<ForwardedHeadersOptions>(options => ProxyTrust.Apply(options, trustedNetworks));
 
         services.AddOpenApi();
         return services;
@@ -151,7 +149,9 @@ public static class ConstructOpxApiExtensions
             await ApiProblems.WriteAsync(http, status, title, detail, code);
         });
         BootstrapGate.WarnIfNotConfigured(app);
-        app.UseForwardedHeaders();
+        // The middleware refuses to be built with no headers enabled, so it is added only when Proxy:TrustedNetworks lists a network.
+        if (app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<ForwardedHeadersOptions>>().Value.ForwardedHeaders != ForwardedHeaders.None)
+            app.UseForwardedHeaders();
         if (!app.Environment.IsDevelopment()) app.UseHsts();
 
         app.Use(async (context, next) =>
@@ -201,8 +201,16 @@ public static class ConstructOpxApiExtensions
         if (db.Database.GetMigrations().Any()) await db.Database.MigrateAsync();
         else await db.Database.EnsureCreatedAsync();
 
-        // Demo data: development only, only when asked for, and only into an empty database.
+        // Demo data: development only, only when asked for, and only into an empty database. The documented demo password is used only
+        // when every address the API listens on is this machine; otherwise Seeding:DemoPassword must be set, or nothing is seeded.
         if (app.Environment.IsDevelopment() && app.Configuration.GetValue("Seeding:Enabled", false))
-            await scope.ServiceProvider.GetRequiredService<ConstructOPX.Infrastructure.Seeding.DevelopmentSeeder>().SeedAsync();
+        {
+            var listening = app.Urls.Concat(app.Configuration.GetSection("Kestrel:Endpoints").GetChildren().Select(endpoint => endpoint["Url"]).OfType<string>());
+            var password = DemoSeedPolicy.Resolve(app.Configuration[DemoSeedPolicy.PasswordSetting], listening, ConstructOPX.Infrastructure.Seeding.DevelopmentSeeder.DemoPassword);
+            if (password is null)
+                app.Logger.LogWarning("Demo data was not added: the API listens on more than this machine and {Setting} is not set. Set it to seed demo data.", DemoSeedPolicy.PasswordSetting);
+            else
+                await scope.ServiceProvider.GetRequiredService<ConstructOPX.Infrastructure.Seeding.DevelopmentSeeder>().SeedAsync(password);
+        }
     }
 }

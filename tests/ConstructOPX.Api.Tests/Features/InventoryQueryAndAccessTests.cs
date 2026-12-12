@@ -178,6 +178,38 @@ public sealed class InventoryQueryAndAccessTests : IClassFixture<ConstructOpxApi
     }
 
     [SqlServerFact]
+    public async Task Unit_costs_and_charged_amounts_are_blank_for_roles_that_cannot_read_costs_and_a_keeper_never_overwrites_a_cost()
+    {
+        using var world = await StartAsync(_factory);
+        var site = await world.ProjectAsync("Tower A");
+        var hammer = await world.RegisterToolAsync("Claw hammer", 10m, unitCostMinor: 45_000);
+        await world.TransferAsync(hammer, Warehouse, At(site.Id), 4m, charge: true);
+
+        // The roles that read costs see the cost and the charge.
+        foreach (var role in new[] { AccessRole.Administrator, AccessRole.ProjectManager, AccessRole.CostEngineer, AccessRole.Viewer })
+        {
+            var person = role == AccessRole.Administrator ? world.Client : await world.ColleagueAsync(role);
+            Assert.Equal(45_000, (await person.GetAsync<InventoryItemDto>(Url(hammer.Id))).UnitCostMinor);
+            Assert.Equal(45_000, (await person.GetAsync<PagedResult<InventoryListItemDto>>(ItemsUrl)).Items.Single().UnitCostMinor);
+            Assert.Equal(180_000, (await person.GetAsync<PagedResult<StockMovementDto>>(Url(hammer.Id, "movements"))).Items.Max(movement => movement.ChargedAmountMinor));
+        }
+
+        // The warehouse keeper sees quantities and places, and no money.
+        var keeper = await world.ColleagueAsync(AccessRole.WarehouseKeeper);
+        var seen = await keeper.GetAsync<InventoryItemDto>(Url(hammer.Id));
+        Assert.Equal((0L, 6m), (seen.UnitCostMinor, QuantityAt(seen, "Warehouse")));
+        Assert.Equal(0, (await keeper.GetAsync<PagedResult<InventoryListItemDto>>(ItemsUrl)).Items.Single().UnitCostMinor);
+        var movements = (await keeper.GetAsync<PagedResult<StockMovementDto>>(Url(hammer.Id, "movements"))).Items;
+        Assert.NotEmpty(movements);
+        Assert.All(movements, movement => Assert.Equal(0, movement.ChargedAmountMinor));
+
+        // Saving the item as the keeper (whose form holds the blank) keeps the real cost.
+        var edited = await keeper.PutAsync<InventoryItemDto>(Url(hammer.Id), UpdateBody(seen, brand: "Estwing"));
+        Assert.Equal(("Estwing", 0L), (edited.Brand, edited.UnitCostMinor));
+        Assert.Equal(45_000, (await world.GetAsync(hammer.Id)).UnitCostMinor);
+    }
+
+    [SqlServerFact]
     public async Task Nobody_signed_out_can_reach_the_warehouse()
     {
         using var world = await StartAsync(_factory);

@@ -8,7 +8,7 @@ name: constructopx
 
 services:
   sql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb  # 2022-latest
     restart: unless-stopped
     environment:
       ACCEPT_EULA: "Y"
@@ -18,7 +18,10 @@ services:
       - "127.0.0.1:1433:1433"   # loopback only; the database is never published to the network
     volumes:
       - sql-data:/var/opt/mssql
-      - ../backups:/var/opt/mssql/backup
+      # Backups are written outside the repository folder. The folder must exist and be writable by SQL Server's user (uid 10001):
+      #   sudo install -d -m 700 -o 10001 -g 0 /var/backups/constructopx
+      # Backups are encrypted by scripts/backup-database.sh and the plain file is deleted (docs/operations/backup-and-restore.md).
+      - ${CONSTRUCTOPX_BACKUP_HOST_DIR:-/var/backups/constructopx}:/var/opt/mssql/backup
     healthcheck:
       # The password goes in through the environment, not -P, so it never shows in the process list.
       test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q \"SELECT 1\" -b -o /dev/null"]
@@ -30,7 +33,7 @@ services:
   # One-shot: creates the database and the constructopx_app login (read and write, no schema changes). Safe to run again; running it again with
   # a new CONSTRUCTOPX_APP_DB_PASSWORD rotates the password.
   db-init:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: mcr.microsoft.com/mssql/server:2022-latest@sha256:f30bcdd9ede0bc9edcea5423ce88a9aa1d67dd9ff91d0fd69b137a902b27acbb  # 2022-latest
     restart: "no"
     depends_on:
       sql:
@@ -65,6 +68,9 @@ services:
       # The setup code the first-time setup page asks for. Without it, setup is not offered even when it is switched on.
       Bootstrap__Token: ${CONSTRUCTOPX_BOOTSTRAP_TOKEN:-}
       Database__MigrateOnStartup: "false"
+      # Forwarded headers (the person's address and https) are believed only from this network: the compose network below, where the web
+      # container's nginx is the one proxy. Anything else, including a caller's own X-Forwarded-For, is ignored.
+      Proxy__TrustedNetworks: ${CONSTRUCTOPX_SUBNET:-172.30.84.0/24}
     volumes:
       - api-keys:/var/lib/constructopx/keys
       - api-files:/var/lib/constructopx/files
@@ -82,8 +88,22 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    environment:
+      # The one address of a reverse proxy in front of this container that nginx believes about the person's address. Empty-safe default:
+      # nothing outside can connect from loopback, so nginx uses the connecting address. A proxy on the Docker host appears as the
+      # network's gateway (172.30.84.1 for the default subnet): set CONSTRUCTOPX_UPSTREAM_PROXY to that.
+      CONSTRUCTOPX_UPSTREAM_PROXY: ${CONSTRUCTOPX_UPSTREAM_PROXY:-127.0.0.1}
     ports:
-      - "8080:8080"
+      # Plain HTTP, so loopback only by default: put a TLS reverse proxy on this machine in front of it. To publish elsewhere, set
+      # CONSTRUCTOPX_WEB_BIND deliberately (docs/operations/deployment.md); never expose this port to the internet without TLS.
+      - "${CONSTRUCTOPX_WEB_BIND:-127.0.0.1}:8080:8080"
+
+# A fixed subnet, so the API can be told exactly which addresses are its proxy. Change it (and CONSTRUCTOPX_SUBNET) only on a clash.
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${CONSTRUCTOPX_SUBNET:-172.30.84.0/24}
 
 volumes:
   sql-data:

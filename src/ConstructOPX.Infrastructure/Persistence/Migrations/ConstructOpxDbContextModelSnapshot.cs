@@ -3585,6 +3585,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AllowedNetworks")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<string>("ClientRequestId")
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
@@ -3608,6 +3612,10 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("LastSeenAddress")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
 
                     b.Property<DateTimeOffset?>("LastSeenAtUtc")
                         .HasColumnType("datetimeoffset");

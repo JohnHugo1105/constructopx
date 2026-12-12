@@ -38,6 +38,10 @@ ProjectStock       { itemId, description, category, brand?, serialNumber?, unit,
 Location (request) { kind: "Warehouse" } | { kind: "Project", projectId }
 ```
 
+Costs are blanked for roles that may not read costs (everyone who reads stock except the Warehouse Keeper can): `unitCostMinor` and
+`chargedAmountMinor` come back as `0`, which the web app shows as nothing. The same person cannot overwrite a cost they cannot see: on
+`PUT` the item's existing unit cost is kept whatever `unitCostMinor` the request carries.
+
 `type` is `Purchase`, `Transfer`, `Adjustment`, `WriteOff` or `Reversal`. A missing `fromName` or `toName` means that side is outside
 the system (a supplier, a write-off, a stock count), and `type` says which. `chargedAmountMinor` is above zero only on a charged
 transfer. Show "Reverse" on a line only when `type` is not `Reversal` and `isReversed` is false.

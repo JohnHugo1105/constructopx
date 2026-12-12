@@ -20,6 +20,13 @@ public sealed class WorkerService(IWorkerRepository workers, IWorkerReader reade
 
     private bool CanSeePay => Permissions.IsAllowed(currentUser.Roles, Permissions.PayrollRead);
 
+    /// <summary>
+    /// Date of birth, religion, marital status, spouse, addresses and disciplinary cases are sensitive personal information: only people who
+    /// manage the workforce or may see pay get them. Everyone else who can read a worker gets those fields empty.
+    /// </summary>
+    private bool CanSeeSensitiveDetails =>
+        Permissions.IsAllowed(currentUser.Roles, Permissions.WorkforceManage) || Permissions.IsAllowed(currentUser.Roles, Permissions.PayrollRead);
+
     public async Task<PagedResult<WorkerListItemDto>> ListAsync(WorkerListQuery query, PageRequest page, CancellationToken cancellationToken) =>
         await reader.ListAsync(query, await TodayAsync(cancellationToken), page, cancellationToken);
 
@@ -269,8 +276,16 @@ public sealed class WorkerService(IWorkerRepository workers, IWorkerReader reade
     private async Task<DateOnly> TodayAsync(CancellationToken cancellationToken) =>
         (await organizations.GetCurrentAsync(cancellationToken)).TodayLocal(clock.UtcNow);
 
-    private async Task<WorkerDetailDto> ReadAsync(Guid id, DateOnly today, CancellationToken cancellationToken) =>
-        await reader.GetAsync(id, CanSeePay, today, cancellationToken) ?? throw new NotFoundException("that worker");
+    private async Task<WorkerDetailDto> ReadAsync(Guid id, DateOnly today, CancellationToken cancellationToken)
+    {
+        var detail = await reader.GetAsync(id, CanSeePay, today, cancellationToken) ?? throw new NotFoundException("that worker");
+        return CanSeeSensitiveDetails
+            ? detail
+            : detail with
+            {
+                DateOfBirth = null, MaritalStatus = null, SpouseName = null, Religion = null, PresentAddress = null, ProvincialAddress = null, Cases = []
+            };
+    }
 
     private async Task<Worker> LoadAsync(Guid id, bool includeHistory, CancellationToken cancellationToken) =>
         await workers.GetAsync(id, includeHistory, cancellationToken) ?? throw new NotFoundException("that worker");

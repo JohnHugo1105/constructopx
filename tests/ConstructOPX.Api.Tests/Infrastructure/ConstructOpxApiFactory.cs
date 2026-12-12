@@ -1,5 +1,6 @@
 using ConstructOPX.Infrastructure.Persistence;
 using ConstructOPX.TestSupport;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -49,10 +50,31 @@ public sealed class ConstructOpxApiFactory : WebApplicationFactory<Program>, IAs
             // Every test call has no address of its own, so they would share one allowance; tests of the limit set their own.
             ["RateLimiting:DeviceAddressRequestsPerMinute"] = "100000",
             ["Security:RequireSecureCookies"] = "false",
+            // The test server has no connection address, so the host below gives every request the loopback one and trusts that network, the way
+            // production trusts only its proxy's network. Callers on "other addresses" are expressed as the proxy's X-Forwarded-For header.
+            ["Proxy:TrustedNetworks"] = "127.0.0.0/8",
             ["Database:MigrateOnStartup"] = "false"
         };
         foreach (var (key, value) in settings) builder.UseSetting(key, value);
-        builder.ConfigureTestServices(services => services.AddSingleton<IInterceptor>(Sql));
+        builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<IInterceptor>(Sql);
+            services.AddTransient<IStartupFilter, LoopbackConnectionFilter>();
+        });
+    }
+
+    /// <summary>Gives each request the loopback connection address, as the proxy container's connection would be in production.</summary>
+    private sealed class LoopbackConnectionFilter : IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use((context, nextMiddleware) =>
+            {
+                context.Connection.RemoteIpAddress ??= System.Net.IPAddress.Loopback;
+                return nextMiddleware();
+            });
+            next(app);
+        };
     }
 
     async Task IAsyncLifetime.DisposeAsync()

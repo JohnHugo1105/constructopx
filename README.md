@@ -48,8 +48,10 @@ npm ci --prefix web
 npm start --prefix web                                # http://localhost:4200, proxies /api to the API
 ```
 
-With demo data, sign in as `admin`, `manager`, `cost`, `accounts`, `hrofficer`, `store` or `viewer`; every demo account's password is
-`Demo-passw0rd-2026` (development only: the seeder refuses to run outside Development). Without demo data, the first visit offers
+With demo data, sign in as `admin`, `manager`, `cost`, `accounts`, `hrofficer`, `store` or `viewer`; every demo account shares one
+password. The seeder runs only in Development, and it uses the built-in demo password only while the API listens on this machine alone
+(the default `localhost` address). If the API is reachable from other machines, set `Seeding__DemoPassword` to a password of your
+own; without it no demo data is added and the log says why. The password is never written to a log. Without demo data, the first visit offers
 first-time setup, which creates your company and administrator (turn `Bootstrap:Enabled` off afterwards in production).
 
 ## Repository map

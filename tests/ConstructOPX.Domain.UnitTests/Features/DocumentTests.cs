@@ -290,6 +290,9 @@ public sealed class DocumentTests
     [InlineData("plan.pdf", "pdf")]
     [InlineData("photo.JPEG", "jpeg")]
     [InlineData("site.dwg", "dwg")]
+    [InlineData("letter.docx", "docx")]
+    [InlineData("rates.xlsx", "xlsx")]
+    [InlineData("talk.pptx", "pptx")]
     [InlineData("notes.txt", "txt")]
     public void The_allowed_types_are_accepted(string name, string extension) =>
         Assert.Equal(extension, DocumentFiles.CheckExtension(DocumentFiles.CleanFileName(name), DocumentFiles.AllowedExtensions));
@@ -303,10 +306,23 @@ public sealed class DocumentTests
     [InlineData("archive.zip")]
     [InlineData("no-extension")]
     [InlineData("plan.pdf.exe")]
+    [InlineData("letter.doc")]
+    [InlineData("rates.XLS")]
+    [InlineData("talk.ppt")]
     public void Every_other_type_is_refused(string name) =>
-        Assert.StartsWith("This type of file can't be added. Use one of: pdf, jpg, jpeg, png, webp, doc, docx, xls, xlsx, ppt, pptx, csv, txt, dwg, dxf.",
+        Assert.StartsWith("This type of file can't be added. Use one of: pdf, jpg, jpeg, png, webp, docx, xlsx, pptx, csv, txt, dwg, dxf.",
             Assert.Throws<ValidationFailedException>(() => DocumentFiles.CheckExtension(DocumentFiles.CleanFileName(name), DocumentFiles.AllowedExtensions))
                 .Errors["file"][0]);
+
+    [Theory]
+    [InlineData("doc", "application/msword")]
+    [InlineData("xls", "application/vnd.ms-excel")]
+    [InlineData("ppt", "application/vnd.ms-powerpoint")]
+    public void A_legacy_office_file_stored_earlier_keeps_its_type_so_it_stays_downloadable(string extension, string contentType)
+    {
+        Assert.True(DocumentFiles.IsSafeExtension(extension));
+        Assert.Equal(contentType, DocumentFiles.ContentTypeFor(extension));
+    }
 
     [Fact]
     public void A_narrowed_list_refuses_what_it_leaves_out()

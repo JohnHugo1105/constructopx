@@ -18,6 +18,8 @@ internal sealed class TimeClockDeviceConfiguration : IEntityTypeConfiguration<Ti
         // SHA-256 of the device key; the key itself is never stored.
         builder.Property(item => item.KeyHash).HasMaxLength(TimeClockDevice.KeyHashLength).IsFixedLength().IsRequired();
         builder.Property(item => item.ClientRequestId).HasMaxLength(80);
+        builder.Property(item => item.LastSeenAddress).HasMaxLength(TimeClockDevice.MaximumAddressLength);
+        builder.Property(item => item.AllowedNetworks).HasMaxLength(TimeClockDevice.MaximumAllowedNetworksLength);
         builder.Ignore(item => item.IsActive);
 
         builder.HasOne<Project>().WithMany().HasForeignKey(item => item.ProjectId).OnDelete(DeleteBehavior.Restrict);

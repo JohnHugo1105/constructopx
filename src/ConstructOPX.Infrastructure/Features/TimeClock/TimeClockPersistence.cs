@@ -18,11 +18,13 @@ internal sealed class TimeClockDeviceRepository(ConstructOpxDbContext db) : ITim
     public Task<bool> ClientRequestUsedAsync(string clientRequestId, CancellationToken cancellationToken) =>
         db.Set<TimeClockDevice>().AnyAsync(item => item.ClientRequestId == clientRequestId, cancellationToken);
 
-    public async Task TouchLastSeenAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task TouchLastSeenAsync(Guid id, DateTimeOffset now, string? address, CancellationToken cancellationToken)
     {
         var staleBefore = now.AddMinutes(-1);
-        await db.Set<TimeClockDevice>().Where(item => item.Id == id && (item.LastSeenAtUtc == null || item.LastSeenAtUtc < staleBefore))
-            .ExecuteUpdateAsync(update => update.SetProperty(item => item.LastSeenAtUtc, now), cancellationToken);
+        var seenFrom = address is { Length: > 0 and <= TimeClockDevice.MaximumAddressLength } ? address : null;
+        await db.Set<TimeClockDevice>()
+            .Where(item => item.Id == id && (item.LastSeenAtUtc == null || item.LastSeenAtUtc < staleBefore || item.LastSeenAddress != seenFrom))
+            .ExecuteUpdateAsync(update => update.SetProperty(item => item.LastSeenAtUtc, now).SetProperty(item => item.LastSeenAddress, seenFrom), cancellationToken);
     }
 
     public void Add(TimeClockDevice device) => db.Set<TimeClockDevice>().Add(device);
@@ -185,7 +187,7 @@ internal sealed class TimeClockReader(ConstructOpxDbContext db) : ITimeClockRead
             join project in db.Set<Project>() on device.ProjectId equals project.Id
             orderby device.Status, device.Name, device.Id
             select new TimeClockDeviceDto(device.Id, device.Name, device.ProjectId, project.Name, device.Kind.ToString(), device.Status.ToString(),
-                device.LastSeenAtUtc, device.CreatedAtUtc, device.Version)).ToListAsync(cancellationToken);
+                device.LastSeenAtUtc, device.CreatedAtUtc, device.Version, device.LastSeenAddress, device.AllowedNetworks)).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<BadgeDto>> BadgesAsync(IReadOnlyCollection<Guid> workerIds, DateOnly today, CancellationToken cancellationToken)
     {

@@ -20,7 +20,10 @@ namespace ConstructOPX.Infrastructure.Seeding;
 /// </summary>
 public sealed class DevelopmentSeeder(ConstructOpxDbContext db, IPasswordHasher hasher, IClock clock, ILogger<DevelopmentSeeder> logger)
 {
-    /// <summary>The password of every demo account. It is public on purpose: this data exists only in development.</summary>
+    /// <summary>
+    /// The documented default password of every demo account. It is public on purpose and is used only when the API listens on this machine alone
+    /// and no <c>Seeding:DemoPassword</c> is set (see <c>DemoSeedPolicy</c>); a host reachable from elsewhere must supply its own.
+    /// </summary>
     public const string DemoPassword = "Demo-passw0rd-2026";
 
     private static readonly (string Username, string Name, AccessRole Roles)[] Accounts =
@@ -34,8 +37,12 @@ public sealed class DevelopmentSeeder(ConstructOpxDbContext db, IPasswordHasher 
         ("viewer", "Vince Viewer", AccessRole.Viewer)
     ];
 
-    public async Task SeedAsync(CancellationToken cancellationToken = default)
+    public Task SeedAsync(CancellationToken cancellationToken = default) => SeedAsync(DemoPassword, cancellationToken);
+
+    /// <summary>Seeds with the given password for every demo account.</summary>
+    public async Task SeedAsync(string demoPassword, CancellationToken cancellationToken = default)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(demoPassword);
         if (await db.Set<User>().IgnoreQueryFilters().AnyAsync(cancellationToken))
         {
             logger.LogInformation("Seeding skipped: the database already has users.");
@@ -48,9 +55,10 @@ public sealed class DevelopmentSeeder(ConstructOpxDbContext db, IPasswordHasher 
         var today = organization.TodayLocal(now);
         db.Add(organization);
 
+        var passwordHash = hasher.Hash(demoPassword);
         var users = Accounts.ToDictionary(account => account.Username,
             account => User.Create(Guid.NewGuid(), tenant, account.Username, account.Name, $"{account.Username}@example.test",
-                hasher.Hash(DemoPassword), account.Roles, mustChangePassword: false, now));
+                passwordHash, account.Roles, mustChangePassword: false, now));
         db.AddRange(users.Values);
         var by = users["admin"].Id;
 

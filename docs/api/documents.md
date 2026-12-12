@@ -64,8 +64,9 @@ lines carry the title and the category, never the file name, the link or the not
 
 ### Files
 
-* **Allowed types**: pdf, jpg, jpeg, png, webp, doc, docx, xls, xlsx, ppt, pptx, csv, txt, dwg, dxf. Everything else (html, svg, js, exe, a
-  name without a type) is refused before anything is stored. A deployment can narrow the list (`FileStorage:AllowedExtensions`), never
+* **Allowed types**: pdf, jpg, jpeg, png, webp, docx, xlsx, pptx, csv, txt, dwg, dxf. Everything else (html, svg, js, exe, a
+  name without a type) is refused before anything is stored. The older binary Office formats (doc, xls, ppt) are refused too, because they
+  can carry macros; save them as docx, xlsx or pptx. A doc, xls or ppt file stored earlier stays downloadable. A deployment can narrow the list (`FileStorage:AllowedExtensions`), never
   widen it.
 * **Content check**: a pdf must start with `%PDF-`, a jpg/jpeg with `FF D8 FF`, a png with its 8-byte signature, a webp with `RIFF....WEBP`.
   A file that does not is removed and refused ("This file isn't a real PDF"). An empty file is refused.

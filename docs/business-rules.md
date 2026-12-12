@@ -281,8 +281,11 @@ For any slice (a project, sub-project, division, code, item type):
   for today; a return can't be dated on or before the last day worked either. When a worker leaves, the posting ends the day **after**
   the effective date (the last day worked is the effective date itself), so a regular holiday that falls on that last day is still
   paid (section 6.12).
-* **Cases** (incidents or disciplinary notes) are added and never edited or deleted. A person's profile details and cases are visible
-  to everyone who can see workers; restrict that further if your policy needs it.
+* **Cases** (incidents or disciplinary notes) are added and never edited or deleted.
+* **Sensitive personal details are restricted.** Date of birth, marital status, spouse, religion, the present and provincial addresses and
+  the cases of a worker are shown only to people who manage the workforce or may see pay (Administrator, HR Officer, Accountant). Project
+  managers and viewers still see who the worker is, the designation, the posting, the status, the contact number and the education; those
+  details and the cases come back empty for them and the web app does not show them.
 * **Pay is confidential.** Rates and pay amounts reach only people who can run payroll; project managers and viewers see who works
   where but not what they earn. Pay amounts never appear in the activity log or in logs.
 
@@ -551,6 +554,9 @@ half away from zero; a worker's pay and each project's share are sums of those r
 * **Archived projects:** stock can't be moved *onto* an archived project. Moving stock *off* one, counting it and writing it off stay
   allowed, so a finished site can be emptied by a warehouse keeper who can't restore the project.
 * A single serial-numbered piece can't be counted into a second place while it is recorded in another; set the other place to 0 first.
+* **Unit costs and charged amounts are costs.** They are shown only to roles that may read costs. A Warehouse Keeper, who is also kept away
+  from prices on the receiving screen, sees items, places and quantities with the cost and the charge blank, and saving an item as a
+  keeper never changes its cost.
 
 ## 8. Reports and exports
 
@@ -1465,6 +1471,10 @@ clock is paid exactly like the same hour typed by hand. Typing attendance on the
   revoking stops the machine for good. Scans a machine already sent are kept.
 * A machine's scans belong to the company that registered it and count for its project. A machine can send scans and do nothing else.
 * Each machine may send 120 requests a minute, and one source address 600 a minute across all its machines. A batch holds at most 200 scans.
+* **Where a machine sends from.** Every accepted batch records the machine's source address and the time (last seen), which only administrators
+  see, in the machines list. An administrator may also list the networks a machine is allowed to send from (for example the site's office
+  network, `203.0.113.0/24`); a machine with a list is refused, in plain words, when it sends from anywhere else, and nothing it sent is
+  kept. With no list the machine may send from anywhere, as before. The key stays the credential; the list limits where a copied key can be used.
 
 ### 17.3 Scans
 
@@ -1709,8 +1719,8 @@ section 2; the documents that need attention are a group on the Needs your actio
 
 ### 19.2 Files
 
-* **Allowed types**: PDF, JPG/JPEG, PNG, WebP, Word (doc, docx), Excel (xls, xlsx), PowerPoint (ppt, pptx), CSV, text and CAD drawings (dwg,
-  dxf). Anything else (web pages, SVG, scripts, programs, a name without a type) is refused before anything is stored.
+* **Allowed types**: PDF, JPG/JPEG, PNG, WebP, Word (docx), Excel (xlsx), PowerPoint (pptx), CSV, text and CAD drawings (dwg,
+  dxf). Anything else (web pages, SVG, scripts, programs, the older macro-capable doc, xls and ppt formats, a name without a type) is refused before anything is stored; a doc, xls or ppt file stored earlier stays downloadable.
 * **The server looks inside.** A PDF and the image types must really start like one; a file that does not ("This file isn't a real PDF")
   is removed and refused. The type the file is sent back as is decided by the server from its type, never from what the browser said.
 * **Size**: up to 25 MB per file (configurable). A larger file is refused while it arrives, and nothing is kept.

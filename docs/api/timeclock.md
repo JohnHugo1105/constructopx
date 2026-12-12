@@ -24,6 +24,7 @@ ISO 8601 with an offset. Hours are decimals with two places. No response here ca
 | `GET /api/timeclock/devices` | `settings.manage` | The registered machines and the capability line. |
 | `POST /api/timeclock/devices` | `settings.manage` | Register a machine; the answer carries its key, once. |
 | `POST /api/timeclock/devices/{id}/rotate-key` | `settings.manage` | A new key; the old one stops working at once. |
+| `PUT /api/timeclock/devices/{id}/allowed-networks` | `settings.manage` | Sets (or clears) the networks the machine may send from. |
 | `POST /api/timeclock/devices/{id}/revoke` | `settings.manage` | Stops the machine for good. |
 
 Roles: `timeclock.review` is Administrator, Project Manager and HR Officer; `timeclock.manage` is Administrator and HR Officer;
@@ -40,6 +41,11 @@ request belongs to the company that registered the device and to nothing else: t
 The scans count for the project the device was registered for.
 
 * A missing, malformed, unknown, rotated-out or revoked key is `401` with the same body every time (no detail about why).
+* **Allowed networks (optional).** A device may carry a list of networks it is allowed to send from. When it does, a push from any other
+  source address is refused with `403` (`code: "forbidden"`) and a plain message that names the address; nothing is read or kept, and the
+  device's last-seen address does not move. With no list the machine may send from anywhere. The address is the real client address as
+  given by the trusted proxy (`Proxy__TrustedNetworks`, see `docs/operations/deployment.md`); an address the API cannot determine is refused
+  when a list is set.
 * The route takes no cookie: a person's session can't reach it, and the key opens no other route (`401` everywhere else).
 * **Rate limit: 120 requests a minute per key, and 600 a minute per source address across all keys** (fixed one-minute windows; the address
   limit is checked first, before the key is looked up, and is `RateLimiting__DeviceAddressRequestsPerMinute`). Over it the answer is `429`; wait and send again. Batch scans
@@ -171,7 +177,12 @@ stops working at once. Only an active worker gets a code. The audit says a code 
 
 `POST /api/timeclock/devices` takes `{ "name", "projectId", "kind": "Kiosk" | "Terminal", "clientRequestId" }` and answers
 `{ "device": {...}, "key": "..." }`. The key is in this answer and in a rotate answer only. A repeated `clientRequestId` is refused (`409`),
-because the key can't be shown again. `GET /api/timeclock/devices` answers `{ "items": [...], "capability": { "status": "Available" | "NeedsSetup",
+because the key can't be shown again. A device in the list also carries `lastSeenAddress` (the source address of its last accepted push, null
+before the first) and `allowedNetworks` (the networks it may send from, comma separated, null for anywhere).
+`PUT /api/timeclock/devices/{id}/allowed-networks` takes `{ "allowedNetworks", "version" }`: networks are written as `203.0.113.0/24` or a single
+address, separated by commas (at most 20, 500 characters); entries are normalised (a single address becomes `/32`) and de-duplicated; empty or
+blank clears the list. A malformed entry is `422` on `allowedNetworks`, a revoked device `409`, a stale `version` `409`. The audit records that the
+list changed, never its content. `GET /api/timeclock/devices` answers `{ "items": [...], "capability": { "status": "Available" | "NeedsSetup",
 "message" } }`: Available once an active device has sent scans.
 
 The company settings (`PUT /api/organization`) take `timeClockDayStartMinutes` (0 to 720, default 240 = 04:00), `unpaidBreakMinutes` (0 to

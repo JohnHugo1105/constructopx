@@ -183,6 +183,73 @@ public sealed class TimeClockDeviceApiTests(ConstructOpxApiFactory factory) : IC
     }
 
     [SqlServerFact]
+    public async Task A_device_records_where_its_last_push_came_from_and_a_list_of_allowed_networks_refuses_pushes_from_elsewhere()
+    {
+        var (admin, owner) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 1);
+        var registered = await RegisterAsync(admin, project.Id);
+        Assert.Null(registered.Device.LastSeenAddress);
+        Assert.Null(registered.Device.AllowedNetworks);
+
+        // With no list the machine may send from anywhere, and the list shows where its last push came from.
+        var first = await PushRawAsync(_factory, registered.Key, new { punches = new[] { Scan("n-1", crew[0].Code, DateTimeOffset.UtcNow.AddMinutes(-5)) } }, fromAddress: "198.51.100.20");
+        Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+        var seen = Assert.Single((await admin.GetAsync<TimeClockDeviceListDto>("/api/timeclock/devices")).Items);
+        Assert.Equal("198.51.100.20", seen.LastSeenAddress);
+
+        // A list is set (a single address and a network); entries are normalised and the version moves.
+        var limited = await admin.PutAsync<TimeClockDeviceDto>($"/api/timeclock/devices/{registered.Device.Id}/allowed-networks",
+            new { allowedNetworks = "203.0.113.0/24, 198.51.100.7", version = seen.Version });
+        Assert.Equal("203.0.113.0/24, 198.51.100.7/32", limited.AllowedNetworks);
+        Assert.True(limited.Version > seen.Version);
+
+        // From inside the list the push is accepted and the address is updated at once.
+        var inside = await PushRawAsync(_factory, registered.Key, new { punches = new[] { Scan("n-2", crew[0].Code, DateTimeOffset.UtcNow.AddMinutes(-4)) } }, fromAddress: "203.0.113.99");
+        Assert.Equal(HttpStatusCode.OK, inside.StatusCode);
+        Assert.Equal("203.0.113.99", Assert.Single((await admin.GetAsync<TimeClockDeviceListDto>("/api/timeclock/devices")).Items).LastSeenAddress);
+
+        // From anywhere else it is refused with a plain message, nothing is kept and the last-seen address does not move.
+        var stored = StoredPunches(_factory, owner.TenantId);
+        var outside = await PushRawAsync(_factory, registered.Key, new { punches = new[] { Scan("n-3", crew[0].Code, DateTimeOffset.UtcNow.AddMinutes(-3)) } }, fromAddress: "192.0.2.44");
+        Assert.Equal(HttpStatusCode.Forbidden, outside.StatusCode);
+        var problem = await ApiClient.ProblemAsync(outside);
+        Assert.Contains("192.0.2.44", problem.GetProperty("detail").GetString());
+        Assert.Contains("allowed networks", problem.GetProperty("detail").GetString());
+        Assert.Equal(stored, StoredPunches(_factory, owner.TenantId));
+        Assert.Equal("203.0.113.99", Assert.Single((await admin.GetAsync<TimeClockDeviceListDto>("/api/timeclock/devices")).Items).LastSeenAddress);
+
+        // Clearing the list lets it send from anywhere again.
+        var current = Assert.Single((await admin.GetAsync<TimeClockDeviceListDto>("/api/timeclock/devices")).Items);
+        var cleared = await admin.PutAsync<TimeClockDeviceDto>($"/api/timeclock/devices/{registered.Device.Id}/allowed-networks", new { allowedNetworks = "  ", version = current.Version });
+        Assert.Null(cleared.AllowedNetworks);
+        Assert.Equal(HttpStatusCode.OK,
+            (await PushRawAsync(_factory, registered.Key, new { punches = new[] { Scan("n-4", crew[0].Code, DateTimeOffset.UtcNow.AddMinutes(-2)) } }, fromAddress: "192.0.2.44")).StatusCode);
+    }
+
+    [SqlServerFact]
+    public async Task An_allowed_network_list_must_be_networks_and_only_administrators_change_it()
+    {
+        var (admin, owner) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var project = await NewProjectAsync(admin);
+        var device = (await RegisterAsync(admin, project.Id)).Device;
+        var url = $"/api/timeclock/devices/{device.Id}/allowed-networks";
+
+        foreach (var bad in new[] { "not-a-network", "203.0.113.0/33", "203.0.113.0/24, nope", "999.1.1.1" })
+        {
+            var refused = await admin.PutAsync(url, new { allowedNetworks = bad, version = device.Version });
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+            Assert.True((await ApiClient.ProblemAsync(refused)).GetProperty("errors").TryGetProperty("allowedNetworks", out _), bad);
+        }
+
+        var (hr, _) = await SignedInAsync(_factory, AccessRole.HrOfficer, owner.TenantId);
+        using var _h = hr;
+        Assert.Equal(HttpStatusCode.Forbidden, (await hr.PutAsync(url, new { allowedNetworks = "203.0.113.0/24", version = device.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsync(url, new { allowedNetworks = "203.0.113.0/24", version = device.Version + 5 })).StatusCode);
+    }
+
+    [SqlServerFact]
     public async Task Only_administrators_manage_devices_and_a_stale_version_is_a_conflict()
     {
         var (admin, owner) = await SignedInAsync(_factory);

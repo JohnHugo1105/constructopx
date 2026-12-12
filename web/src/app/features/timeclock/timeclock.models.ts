@@ -122,6 +122,10 @@ export interface TimeClockDevice {
   readonly lastSeenAtUtc: string | null;
   readonly createdAtUtc: string;
   readonly version: number;
+  /** Where its last accepted push came from (administrators only); null before the first push. */
+  readonly lastSeenAddress: string | null;
+  /** The networks it may send from, separated by commas; null means anywhere. */
+  readonly allowedNetworks: string | null;
 }
 
 /** A device with its key: the only answer that ever carries the key. */

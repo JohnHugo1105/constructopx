@@ -19,9 +19,10 @@ public interface ITimeClockDeviceRepository
 
     /// <summary>
     /// Marks the device as seen now, in one statement that changes nothing when it was already seen within the last minute. It does not touch the
-    /// device's version, so an administrator's open form is not made stale by a busy machine.
+    /// device's version, so an administrator's open form is not made stale by a busy machine. The source address is recorded in the same statement
+    /// (and a changed address is written at once, not only after a minute).
     /// </summary>
-    Task TouchLastSeenAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken);
+    Task TouchLastSeenAsync(Guid id, DateTimeOffset now, string? address, CancellationToken cancellationToken);
 
     void Add(TimeClockDevice device);
 }
@@ -212,9 +213,15 @@ public sealed record VoidPunchRequest(string? Reason, int Version);
 /// <param name="Kind">Kiosk (a tablet at the gate with a scanner) or Terminal (a time clock machine).</param>
 public sealed record RegisterDeviceRequest(string? Name, Guid ProjectId, string? Kind, string? ClientRequestId);
 
-/// <summary>A registered time clock. Never its key or the key's hash.</summary>
+/// <summary>
+/// A registered time clock. Never its key or the key's hash. <c>LastSeenAddress</c> is where its last accepted push came from and
+/// <c>AllowedNetworks</c> the optional list of networks it may send from (null: anywhere); both are for administrators, who alone read this list.
+/// </summary>
 public sealed record TimeClockDeviceDto(Guid Id, string Name, Guid ProjectId, string ProjectName, string Kind, string Status,
-    DateTimeOffset? LastSeenAtUtc, DateTimeOffset CreatedAtUtc, int Version);
+    DateTimeOffset? LastSeenAtUtc, DateTimeOffset CreatedAtUtc, int Version, string? LastSeenAddress = null, string? AllowedNetworks = null);
+
+/// <param name="AllowedNetworks">Networks such as <c>203.0.113.0/24, 198.51.100.7</c> separated by commas; empty or left out means anywhere.</param>
+public sealed record SetAllowedNetworksRequest(string? AllowedNetworks, int Version);
 
 /// <summary>A device with its key. The key is in this answer only, once: it is never stored or shown again.</summary>
 public sealed record DeviceKeyDto(TimeClockDeviceDto Device, string Key);

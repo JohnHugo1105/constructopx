@@ -25,6 +25,8 @@ public static class DocumentFiles
         ["jpeg"] = "image/jpeg",
         ["png"] = "image/png",
         ["webp"] = "image/webp",
+        // The legacy binary Office formats (doc, xls, ppt) can carry macros without a telling extension, so new uploads refuse them. They stay
+        // here only so a file stored before that change keeps its type and stays downloadable.
         ["doc"] = "application/msword",
         ["docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         ["xls"] = "application/vnd.ms-excel",
@@ -38,9 +40,12 @@ public static class DocumentFiles
         ["dxf"] = "application/octet-stream"
     };
 
-    /// <summary>Every extension that may ever be accepted, in the order people read them. A deployment can narrow this list, never widen it.</summary>
+    /// <summary>
+    /// Every extension that may be accepted for a new file, in the order people read them. A deployment can narrow this list, never widen it.
+    /// The macro-capable binary Office formats (doc, xls, ppt) are not on it; use docx, xlsx and pptx.
+    /// </summary>
     public static readonly IReadOnlyList<string> AllowedExtensions =
-        ["pdf", "jpg", "jpeg", "png", "webp", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "csv", "txt", "dwg", "dxf"];
+        ["pdf", "jpg", "jpeg", "png", "webp", "docx", "xlsx", "pptx", "csv", "txt", "dwg", "dxf"];
 
     /// <summary>Characters Windows refuses in a name, plus the ones that split or escape a header value.</summary>
     private static readonly char[] Unsafe = ['<', '>', ':', '"', '/', '\\', '|', '?', '*', ';', '%', '`'];

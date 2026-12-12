@@ -1,5 +1,7 @@
 # Build context is the repository root:  docker build -f src/ConstructOPX.Api/Dockerfile -t constructopx-api:<commit-sha> .
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS build
+# Base images are pinned by digest (the multi-architecture index); the tag is kept for readers. Dependabot proposes updates.
+# Tag: 10.0-alpine
+FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine@sha256:044eb0d119adb0b9f8a2a9ad039742d61aa70ff17a8e9d67648464250da0193e AS build
 WORKDIR /src
 COPY global.json Directory.Build.props ConstructOPX.sln ./
 COPY src/ConstructOPX.Domain/ConstructOPX.Domain.csproj src/ConstructOPX.Domain/
@@ -16,7 +18,8 @@ COPY src/ src/
 ARG CONSTRUCTOPX_RELEASE_SHA=local
 RUN dotnet publish src/ConstructOPX.Api/ConstructOPX.Api.csproj -c Release -o /app --no-restore /p:UseAppHost=false /p:SourceRevisionId=${CONSTRUCTOPX_RELEASE_SHA}
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
+# Tag: 10.0-alpine
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine@sha256:9dd98219c969bce690111b002347724bbcb903c4604ec3bd09b452ed640b816a AS runtime
 # tzdata: the business time zone (Asia/Manila by default) must resolve. icu-libs: culture-correct formatting.
 RUN apk add --no-cache curl icu-libs tzdata
 ARG CONSTRUCTOPX_RELEASE_SHA=local

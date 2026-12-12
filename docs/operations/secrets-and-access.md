@@ -43,8 +43,9 @@ rotate any credential that was ever real, and do not reuse that signing key.
   **The rate limiter and these counters live in the API process's memory.** That is correct for the single-instance monolith this is
   deployed as; they reset on restart (a restart forgives a few minutes of guesses) and are not shared between instances, so if the API is
   ever scaled out they must move to a shared store first. The address is the
-  person's real address because the web server (nginx) takes it from the proxy in front of it, and only from private networks; see
-  `deploy/web/nginx.conf` and add the proxy's address there if it is public. The API must be reachable only through nginx.
+  person's real address because the web server (nginx) takes it only from the proxy in front of it (`CONSTRUCTOPX_UPSTREAM_PROXY`) and the API
+  takes it only from the networks in `Proxy__TrustedNetworks`, one hop deep, and refuses to start with a network wider than /8; see
+  `docs/operations/deployment.md`. The API must be reachable only through nginx, and the web port is published on `127.0.0.1` by default.
 * A session cookie slides for 8 hours of use and is refused 12 hours after it was issued (`Session__AbsoluteLifetimeHours`, default 12), and
   its company must match the person's company in the database. A new password may not be a common one or contain the company name.
 * First-time setup outside Development needs a setup code: set `CONSTRUCTOPX_BOOTSTRAP_TOKEN` (`Bootstrap__Token`) to a long random value
@@ -55,6 +56,26 @@ rotate any credential that was ever real, and do not reuse that signing key.
 * The API connects as the `constructopx_app` login (read and write ConstructOPX tables, nothing else), created by `deploy/sql/create-app-login.sql`.
   The administrator login is used only for migrations, backups and that script. Rotate the application password by running the script
   again with a new `CONSTRUCTOPX_APP_DB_PASSWORD` and restarting the API.
+  The script also **denies that login DELETE** on the financial records (cost entries, budget lines, invoices, payments, subcontract records,
+  purchase orders, goods receipts, stock movements, payroll runs, change orders, bonds, statutory schedules, worker rates) and on the audit
+  trail, plus UPDATE on the audit trail, so a flaw in the application cannot erase them: they are voided or reversed, never deleted. Run it
+  again after every release that adds tables (it names tables that do not exist yet and says so).
+* **Demo data.** The development seeder uses a published demo password only while the API listens on this machine alone; otherwise it needs
+  `Seeding__DemoPassword` or adds nothing. It never runs outside Development.
+* **Time clock machines** can be limited to the networks they send from (Administration, Time clocks); the list shows where each last sent
+  from. A copied key is then useless from anywhere else.
+* **Backups are encrypted** with a public certificate before they leave the database host; the private key is never on the server
+  (`docs/operations/backup-and-restore.md`). Keep the private key in the password manager and a second offline copy: without it a backup
+  cannot be read, by anyone.
+
+## Repository protection
+
+* `npm run check:secret-hygiene` (also in CI) fails when a tracked file is a key or certificate file, holds a private key block or a
+  provider token, or a connection string with a literal password. It reads only files tracked at HEAD.
+* **Owner action, not done by code:** turn on GitHub secret scanning and push protection for the repository (Settings, Code security),
+  because a pattern list cannot know every provider's token format.
+* CI pins every GitHub Action and container image to an exact commit or digest; Dependabot proposes updates weekly. CI also fails on a
+  vulnerable NuGet package (direct or transitive) and on a high or critical npm advisory.
 
 ## Monthly review
 

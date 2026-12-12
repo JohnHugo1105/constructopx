@@ -122,8 +122,17 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
                 <p class="devices__muted">
                   {{
                     device.lastSeenAtUtc
-                      ? 'Last sent scans ' + when(device.lastSeenAtUtc)
+                      ? 'Last sent scans ' +
+                        when(device.lastSeenAtUtc) +
+                        (device.lastSeenAddress ? ' from ' + device.lastSeenAddress : '')
                       : 'Has not sent any scans yet'
+                  }}
+                </p>
+                <p class="devices__muted">
+                  {{
+                    device.allowedNetworks
+                      ? 'May send only from ' + device.allowedNetworks
+                      : 'May send from anywhere'
                   }}
                 </p>
                 @if (device.status === 'Active') {
@@ -135,6 +144,9 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
                       (click)="rotate(device)"
                     >
                       Give it a new key
+                    </button>
+                    <button appButton type="button" (click)="editNetworks(device)">
+                      Where it may send from
                     </button>
                     <button appButton variant="ghost" type="button" (click)="revoking.set(device)">
                       Revoke
@@ -238,6 +250,60 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
       </app-dialog>
     }
 
+    @if (editingNetworks(); as device) {
+      <app-dialog
+        title="Where may it send from?"
+        [locked]="busy() !== null"
+        (closed)="editingNetworks.set(null)"
+      >
+        <div class="stack">
+          <p>
+            Limit {{ device.name }} to your site's network, so a copied key does not work from
+            anywhere else. Leave it empty to allow any address.
+          </p>
+          @if (networksError(); as problem) {
+            <app-api-error-alert
+              [error]="problem"
+              [extra]="extra()"
+              reloadLabel="Reload the list"
+              (reload)="list.reload()"
+            />
+          }
+          <form
+            id="networks-form"
+            class="form"
+            [formGroup]="networksForm"
+            (ngSubmit)="saveNetworks(device)"
+          >
+            <app-form-field
+              label="Allowed networks"
+              hint="Separate them with commas, for example 203.0.113.0/24, 198.51.100.7."
+              [control]="networksForm.controls.allowedNetworks"
+            >
+              <textarea
+                appControl
+                formControlName="allowedNetworks"
+                rows="3"
+                maxlength="500"
+              ></textarea>
+            </app-form-field>
+          </form>
+        </div>
+        <div dialogActions class="dialog-actions">
+          <button appButton type="button" (click)="editingNetworks.set(null)">Cancel</button>
+          <button
+            appButton
+            variant="primary"
+            type="submit"
+            form="networks-form"
+            [busy]="busy() === device.id + ':networks'"
+          >
+            Save networks
+          </button>
+        </div>
+      </app-dialog>
+    }
+
     @if (revoking(); as device) {
       <app-dialog
         title="Revoke this time clock?"
@@ -314,6 +380,14 @@ export class TimeClockDevicesPage {
 
   protected readonly registering = signal(false);
   protected readonly revoking = signal<TimeClockDevice | null>(null);
+  protected readonly editingNetworks = signal<TimeClockDevice | null>(null);
+  protected readonly networksError = signal<ApiError | null>(null);
+  protected readonly networksForm = new FormGroup({
+    allowedNetworks: new FormControl('', {
+      nonNullable: true,
+      validators: [Validators.maxLength(500)],
+    }),
+  });
   protected readonly saving = signal(false);
   protected readonly busy = signal<string | null>(null);
   protected readonly shownKey = signal<DeviceWithKey | null>(null);
@@ -402,6 +476,37 @@ export class TimeClockDevicesPage {
       this.list.reload();
     } catch (failure) {
       this.actionError.set(asApiError(failure));
+    } finally {
+      this.busy.set(null);
+    }
+  }
+
+  protected editNetworks(device: TimeClockDevice): void {
+    this.networksError.set(null);
+    this.extra.set([]);
+    this.networksForm.reset({ allowedNetworks: device.allowedNetworks ?? '' });
+    this.editingNetworks.set(device);
+  }
+
+  protected async saveNetworks(device: TimeClockDevice): Promise<void> {
+    if (this.busy()) return;
+    this.busy.set(`${device.id}:networks`);
+    this.networksError.set(null);
+    try {
+      await firstValueFrom(
+        this.api.setAllowedNetworks(
+          device.id,
+          this.networksForm.getRawValue().allowedNetworks.trim(),
+          device.version,
+        ),
+      );
+      this.editingNetworks.set(null);
+      this.toast.success(`Saved where ${device.name} may send from.`);
+      this.list.reload();
+    } catch (failure) {
+      const problem = asApiError(failure);
+      this.networksError.set(problem);
+      this.extra.set(applyServerErrors(this.networksForm, problem));
     } finally {
       this.busy.set(null);
     }

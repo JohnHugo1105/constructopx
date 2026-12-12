@@ -3,10 +3,12 @@
 One immutable image per approved commit, deployed by exact commit id. Images: `constructopx-api:<sha>` (`src/ConstructOPX.Api/Dockerfile`) and
 `constructopx-web:<sha>` (`deploy/web/Dockerfile`). `deploy/docker-compose.yml` runs SQL Server, the API and the web server.
 
-> **Verification status.** The Dockerfiles, nginx configuration and compose file were written and reviewed but **not built or run**
-> in the environment where this repository was authored (no Docker daemon was available). The API, the migrations and the
-> health endpoints were run and tested directly (see `docs/development/testing.md`). Build the images once in CI or on a build
-> machine and run the smoke checks below before relying on them.
+> **Verification status.** Every push builds the images and starts the whole compose stack in CI (the `compose-smoke` job in
+> `.github/workflows/ci.yml`): a throwaway database, the migrations, the application login, the API and the web server, then
+> `scripts/smoke-compose.sh` checks the health endpoints, the web app, its version marker and an API call through the web proxy. That job has
+> not yet run on a hosted runner as of this edit: until its first green run is recorded, treat the stack as unproven, and run
+> `scripts/smoke-compose.sh` once against your own deployment (`scripts/smoke-compose.sh http://127.0.0.1:8080 <sha>`). The API, the migrations
+> and the health endpoints were also run and tested directly (see `docs/development/testing.md`).
 
 ## Topology
 
@@ -15,8 +17,16 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 ```
 
 * TLS ends at the proxy, which **must send `X-Forwarded-Proto`** so the API issues `Secure` cookies and anti-forgery tokens, and
-  `X-Forwarded-For` so the sign-in rate limiter and the activity log see the person's address, not the proxy's. nginx trusts those
-  headers only from private networks (`set_real_ip_from` in `deploy/web/nginx.conf`); add the proxy's address there if it is public.
+  `X-Forwarded-For` so the sign-in rate limiter and the activity log see the person's address, not the proxy's. Two settings say who may
+  be believed, and both default to the bundled compose layout:
+  * nginx trusts those headers only from the proxy's address, `CONSTRUCTOPX_UPSTREAM_PROXY` (default `127.0.0.1`, for a proxy on the same
+    host; the web port is published on `127.0.0.1` only, `CONSTRUCTOPX_WEB_BIND`, so the proxy is the only way in). A proxy in another
+    container or on another host: set it to that address (a host proxy reaches the container from the network gateway, `172.30.84.1` on the
+    default subnet), and set `CONSTRUCTOPX_WEB_BIND=0.0.0.0` only if the proxy is on another machine.
+  * The API trusts forwarded headers only from the networks listed in `Proxy__TrustedNetworks` (comma separated; compose sets it to the
+    private subnet `CONSTRUCTOPX_SUBNET`, default `172.30.84.0/24`, where the web container lives). It honours one hop only. With the list
+    empty the headers are ignored and the address is the connection's. The API refuses to start when an entry is malformed or wider than
+    /8 (IPv4) or /16 (IPv6), so "trust everyone" cannot be configured by accident.
 * Only the web container publishes a port. The API and the database are on the private network; SQL Server is never exposed. **The API
   must stay reachable only through nginx**: it takes the client address from the one value nginx sets, so a client that could reach the
   API directly could choose its own address and slip past the rate limiter.
@@ -30,8 +40,11 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 1. Copy `.env.example` to `.env` and replace every `REPLACE-ME` (a copy that was never edited refuses to start). Two passwords: the SQL
    Server administrator (`CONSTRUCTOPX_DB_PASSWORD`, for migrations and backups only) and the API's own login (`CONSTRUCTOPX_APP_DB_PASSWORD`).
 2. `docker compose -f deploy/docker-compose.yml up -d sql db-init`: starts SQL Server, then creates the `ConstructOpx` database and the
-   `constructopx_app` login (read and write the tables, no schema changes; `deploy/sql/create-app-login.sql`).
-3. Apply the reviewed migration script as the administrator (`docs/operations/database-and-migrations.md`).
+   `constructopx_app` login (read and write the tables, no schema changes; `deploy/sql/create-app-login.sql`). The backup folder on the host
+   (`CONSTRUCTOPX_BACKUP_HOST_DIR`, default `/var/backups/constructopx`) must exist and be private; see `docs/operations/backup-and-restore.md`.
+3. Apply the reviewed migration script as the administrator (`docs/operations/database-and-migrations.md`), then **run `db-init` again**
+   (`docker compose -f deploy/docker-compose.yml run --rm db-init`): it denies the application login the right to delete or rewrite the
+   financial records and the audit trail, and it can only do that for tables that exist. Run it after every release that adds tables.
 4. Set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true` and a long random `CONSTRUCTOPX_BOOTSTRAP_TOKEN` (the setup code), `docker compose -f
    deploy/docker-compose.yml up -d --build`, open the site, enter the setup code and create the company and first administrator, then set
    the first back to `false`, clear the code and restart the API. With no code, setup is not offered at all.
@@ -62,6 +75,7 @@ Everything comes from environment variables (see `.env.example`); nothing secret
 `CONSTRUCTOPX_DATABASE_CONNECTION`, `CONSTRUCTOPX_RELEASE_SHA`, `Bootstrap__Enabled` (turn on only for first-time setup, then off), `Bootstrap__Token` (the setup code, required outside Development),
 `Session__AbsoluteLifetimeHours` (default 12), `RateLimiting__DeviceAddressRequestsPerMinute` (default 600),
 `PasswordHashing__Iterations`, `RateLimiting__SignInPerMinute`, `Security__RequireSecureCookies` (leave true outside local HTTP),
+`Proxy__TrustedNetworks` (the networks whose forwarded headers are believed, see Topology), `Seeding__DemoPassword` (Development demo data only),
 `DataProtection__KeysPath` (a persistent private folder for the session keys: compose mounts the `api-keys` volume there; without
 it, every restart signs everyone out and the API logs a warning. With more than one API instance, point them all at one shared folder).
 `FileStorage__RootPath` (a persistent private folder for uploaded project documents: compose mounts the `api-files` volume at
