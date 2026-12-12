@@ -16,6 +16,7 @@ export interface Feature {
   description: string;
   monthlyMinor: number | null;
   included: boolean;
+  unavailableReason?: string | null;
 }
 export interface Order {
   id: string;
@@ -59,6 +60,7 @@ export interface Summary {
   collectionsMinor: number;
   expensesMinor: number;
   netMinor: number;
+  fundingMinor: number;
   dueMinor: number;
   expected: AccountAmounts | null;
   counted: AccountAmounts | null;

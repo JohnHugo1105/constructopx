@@ -5,7 +5,7 @@ using ConstructOPX.Domain.Features.Subscriptions;
 
 namespace ConstructOPX.Application.Features.Subscriptions;
 
-public sealed record ModulePrice(string Code, string Name, string Description, long? MonthlyMinor, bool Included);
+public sealed record ModulePrice(string Code, string Name, string Description, long? MonthlyMinor, bool Included, string? UnavailableReason = null);
 public sealed record PlanQuote(string[] Modules, int Months, long TotalMinor, long SavingsMinor, string? Bundle,
     string Breakdown, string QuoteKey, string Currency = "PHP");
 public sealed record PlanSelection(string[]? Modules, int Months, string? QuoteKey = null, string? ClientRequestId = null);

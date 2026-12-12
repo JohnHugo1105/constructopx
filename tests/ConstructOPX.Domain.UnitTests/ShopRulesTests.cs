@@ -40,6 +40,22 @@ public sealed class ShopRulesTests
     }
 
     [Fact]
+    public void Confirmation_and_active_terms_protect_the_operating_currency()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var company = Organization.Create(Guid.NewGuid(), "Sample", now);
+        void Change(string code) => company.UpdateSettings("Sample", code, 1200, "Asia/Manila", 8, 12500, VarianceBasis.IncludingVat, now);
+        var order = SubscriptionOrder.Request(company.Id, Module.Cash, "Cash", 1, 100, "quote", "key", now);
+        Change("USD");
+        Assert.Throws<DomainRuleException>(() => company.ApplyPayment(order, 100, "Receipt", now));
+        Assert.Null(order.Receipt);
+        Change("PHP");
+        company.ApplyPayment(order, 100, "Receipt", now);
+        Assert.Throws<ValidationFailedException>(() => Change("USD"));
+        Assert.Equal("PHP", company.CurrencyCode);
+    }
+
+    [Fact]
     public void Statement_text_uses_the_remaining_pesos_and_centavos() =>
         Assert.Equal("six thousand two hundred sixty-two pesos and 05/100", PesoWords.Format(626205));
 }

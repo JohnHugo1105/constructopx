@@ -75,8 +75,18 @@ public sealed class Organization : AggregateRoot
     public DateTimeOffset? PaidThroughUtc { get; private set; }
     public Module ActiveModules(DateTimeOffset now) => Modules.Active(IncludedModules, PaidModules, PaidThroughUtc, now);
 
+    public const Module PesoRegisters = Module.Shop | Module.Cash;
+    public bool Supports(Module selection) => CurrencyCode == DefaultCurrency || (selection & PesoRegisters) == 0;
+
+    public void EnsureSupported(Module selection)
+    {
+        if (!Supports(selection))
+            throw new DomainRuleException("Shop and Cash require a company that keeps its accounts in Philippine pesos.");
+    }
+
     public void ApplyPayment(SubscriptionOrder order, long amount, string receipt, DateTimeOffset now)
     {
+        EnsureSupported(order.Selection);
         if (order.TenantId != Id || (order.Selection & IncludedModules) != 0)
             throw new DomainRuleException("Check the company and included features.");
         if (PaidThroughUtc > now && PaidModules != order.Selection)
@@ -107,6 +117,8 @@ public sealed class Organization : AggregateRoot
         var cleanName = (name ?? "").Trim();
         if (cleanName.Length is 0 or > 120) errors.Add("name", "Enter the company name (up to 120 characters).");
         var currency = (currencyCode ?? "").Trim().ToUpperInvariant();
+        if (currency != CurrencyCode && (ActiveModules(now) & PesoRegisters) != 0)
+            errors.Add("currencyCode", "Keep Philippine pesos while Shop or Cash is active.");
         if (currency != CurrencyCode && !SupportedCurrencies.Contains(currency)) errors.Add("currencyCode", "Choose a currency from the list.");
         if (vatRateBps is < 0 or > LineAmounts.MaximumVatRateBps) errors.Add("vatRateBps", "Enter a VAT rate between 0% and 100%.");
         if (hoursPerDay is < 1m or > 24m || decimal.Round(hoursPerDay, 2) != hoursPerDay) errors.Add("hoursPerDay", "Enter paid hours per day between 1 and 24.");

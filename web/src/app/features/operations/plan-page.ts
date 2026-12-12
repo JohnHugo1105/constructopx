@@ -86,7 +86,7 @@ import { Plan, Quote } from './operations.models';
                   ? 'Included'
                   : feature.monthlyMinor
                     ? money(feature.monthlyMinor) + ' / month'
-                    : 'Price pending'
+                    : (feature.unavailableReason ?? 'Price pending')
               }}
             </label>
           }

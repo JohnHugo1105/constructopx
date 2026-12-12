@@ -3,6 +3,7 @@ using ConstructOPX.Api.Tests.Infrastructure;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Identity;
 using ConstructOPX.Application.Features.Inventory;
+using ConstructOPX.Application.Features.Organizations;
 using ConstructOPX.Application.Features.Shop;
 using ConstructOPX.Application.Features.Subscriptions;
 using ConstructOPX.Domain.Features.Costing;
@@ -106,6 +107,30 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
     }
 
     [SqlServerFact]
+    public async Task Unpaid_billed_mistakes_remain_visible_but_fall_out_of_receivables_and_printed_totals()
+    {
+        using var client = await ClientAsync();
+        var duplicate = await client.PostAsync<Saved>("/api/shop/jobs", Job(20000, null));
+        var actual = await client.PostAsync<Saved>("/api/shop/jobs", Job(10000, null));
+        await client.PostAsync<Saved>("/api/shop/statements", new BillJobs(Guid.NewGuid(), [duplicate.Id, actual.Id]));
+        var url = $"/api/shop/statements/{duplicate.Id}";
+        var billed = await client.GetAsync<BillingStatement>(url);
+        var line = billed.Jobs.Single(x => x.Id == duplicate.Id);
+        var change = new ChangeJob(Guid.NewGuid(), line.Id, line.Version, JobStage.Void, "Duplicate");
+        await client.PostAsync<Saved>("/api/shop/jobs/change", change);
+        var revised = await client.GetAsync<BillingStatement>(url);
+        Assert.Equal(10000, revised.TotalMinor);
+        Assert.Equal(10000, revised.BalanceMinor);
+        Assert.Equal("one hundred pesos and 00/100", revised.BalanceInWords);
+        Assert.Equal(JobStage.Void, revised.Jobs.Single(x => x.Id == duplicate.Id).Stage);
+        Assert.Equal(10000, (await client.GetAsync<PagedResult<Receivable>>("/api/shop/receivables")).Items.Single().BalanceMinor);
+        var settled = await client.PostAsync<Saved>("/api/shop/jobs", Job(5000));
+        var row = (await client.GetAsync<PagedResult<JobRow>>("/api/shop/jobs")).Items.Single(x => x.Id == settled.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/shop/jobs/change",
+            new ChangeJob(Guid.NewGuid(), row.Id, row.Version, JobStage.Void, "Invalid"))).StatusCode);
+    }
+
+    [SqlServerFact]
     public async Task Multi_job_billing_reserves_a_cheque_and_reopens_a_returned_payment()
     {
         using var client = await ClientAsync();
@@ -175,6 +200,29 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
     }
 
     [SqlServerFact]
+    public async Task Cash_only_can_receive_and_reverse_funding_without_creating_shop_income()
+    {
+        using var client = await ClientAsync(Module.Cash);
+        const string url = "/api/cash/day?date=2026-10-08";
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/shop/jobs")).StatusCode);
+        await client.PostAsync<Saved>("/api/cash/entries", new RecordEntry(Guid.NewGuid(),
+            new(EntryKind.Opening, Day, 1500, "Opening", MoneyAccount.Bank)));
+        var request = new RecordEntry(Guid.NewGuid(), new(EntryKind.Funding, Day, 50000, "Funding", MoneyAccount.Bank));
+        var saved = await client.PostAsync<Saved>("/api/cash/entries", request);
+        Assert.Equal(saved, await client.PostAsync<Saved>("/api/cash/entries", request));
+        var summary = await client.GetAsync<ShopSummary>(url);
+        Assert.Equal(51500, summary.Expected!.BankMinor);
+        Assert.Equal(50000, summary.FundingMinor);
+        Assert.Equal(0, summary.CollectionsMinor);
+        Assert.Equal(0, summary.NetMinor);
+        var line = Assert.Single((await client.GetAsync<PagedResult<EntryRow>>("/api/cash/entries")).Items, x => x.Id == saved.Id);
+        await client.PostAsync<Saved>("/api/cash/entries/change", new ResolveEntry(Guid.NewGuid(), saved.Id, line.Version, EntryState.Void, Day, "Correction"));
+        var corrected = await client.GetAsync<ShopSummary>(url);
+        Assert.Equal(1500, corrected.Expected!.BankMinor);
+        Assert.Equal(0, corrected.FundingMinor);
+    }
+
+    [SqlServerFact]
     public async Task Recurring_obligations_only_move_cash_on_settlement()
     {
         using var client = await ClientAsync(Module.Cash);
@@ -191,9 +239,26 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
     }
 
     [SqlServerFact]
-    public async Task Employee_loans_keep_custody_out_of_warehouse_stock_and_returns_are_guarded()
+    public async Task Non_peso_company_can_issue_and_return_stock_but_cannot_buy_incompatible_registers()
     {
-        using var client = await ClientAsync();
+        var user = await TenantSeeder.CreateTenantAsync(factory, included: Module.Stock);
+        await using var configured = factory.WithWebHostBuilder(builder => builder.UseSetting("Subscriptions:MonthlyMinor:Shop", "14900")
+            .UseSetting("Subscriptions:Instructions", "Manual"));
+        using var client = new ApiClient(configured);
+        await client.SignInAsync(user.Username, user.Password);
+        var settings = await client.GetAsync<OrganizationDto>("/api/organization");
+        var selection = new PlanSelection(["Shop"], 1);
+        var quote = await client.PostAsync<PlanQuote>("/api/subscription/quote", selection);
+        await client.PutAsync<OrganizationDto>("/api/organization", settings with { CurrencyCode = "USD" });
+        var view = await client.GetAsync<PlanView>("/api/subscription");
+        Assert.All(view.Features.Where(x => x.Code is "Shop" or "Cash"), x =>
+        {
+            Assert.Null(x.MonthlyMinor);
+            Assert.NotNull(x.UnavailableReason);
+        });
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/subscription/quote", selection)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/subscription/orders",
+            selection with { ClientRequestId = "old", QuoteKey = quote.QuoteKey })).StatusCode);
         var worker = await WorkforceTestKit.HireAsync(client, "W-1");
         var item = await client.PostAsync<InventoryItemDto>("/api/inventory/items", InventoryWorld.ToolBody());
         var command = new GiveStock(Guid.NewGuid(), worker.Id, item.Id, 2, "Shop", InventoryWorld.Bought);

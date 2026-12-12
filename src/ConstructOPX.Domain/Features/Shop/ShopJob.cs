@@ -95,8 +95,8 @@ public sealed class ShopJob : AggregateRoot
 
     public void Void(string? reason, DateTimeOffset now)
     {
-        if (Stage == JobStage.Void || PaidMinor != 0 || PendingMinor != 0 || IssuedMinor != 0 || Statement != null)
-            throw new DomainRuleException("Reverse payments, supplies and billing before voiding this job.");
+        if (Stage == JobStage.Void || PaidMinor != 0 || PendingMinor != 0 || IssuedMinor != 0)
+            throw new DomainRuleException("Check the stage and reverse any payments or supplies before voiding this job.");
         VoidReason = Guard.RequiredText(reason, "reason", "why this job is void", 300);
         Stage = JobStage.Void;
         Touch(now);

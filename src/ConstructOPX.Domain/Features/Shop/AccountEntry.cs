@@ -3,7 +3,7 @@ using ConstructOPX.Domain.Common;
 namespace ConstructOPX.Domain.Features.Shop;
 
 public enum MoneyAccount { Cash, GCash, Bank }
-public enum EntryKind { Opening, Collection, Cheque, Expense, Payable, Transfer }
+public enum EntryKind { Opening, Collection, Cheque, Expense, Payable, Transfer, Funding }
 public enum EntryState { Pending, Posted, Returned, Void }
 
 public sealed record EntryDetails(EntryKind Kind, DateOnly Date, long AmountMinor, string Description, MoneyAccount Account,

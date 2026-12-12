@@ -116,13 +116,7 @@
                     Mark {{ labels[next] }}
                   </button>
                 }
-                @if (
-                  j.stage !== 'Void' &&
-                  !j.statement &&
-                  !j.paidMinor &&
-                  !j.issuedMinor &&
-                  !j.pendingMinor
-                ) {
+                @if (j.stage !== 'Void' && !j.paidMinor && !j.issuedMinor && !j.pendingMinor) {
                   <form class="row" (submit)="change(j, $event)">
                     <label
                       >Reason for voiding<input
@@ -352,25 +346,30 @@
             <p>{{ bill.jobs[0].address }} {{ bill.jobs[0].tin }}</p>
           }
           @for (j of bill.jobs; track j.id) {
-            <div class="record">
-              <div class="bar">
-                <strong
-                  >{{ j.number }} · {{ day(j.date) }}
-                  @if (j.reference) {
-                    · {{ j.reference }}
-                  }</strong
-                ><strong>{{ money(j.amountMinor) }}</strong>
-              </div>
-              <p>
-                {{ j.description }} · {{ j.quantity }} {{ j.unit }} × {{ money(j.unitPriceMinor) }}
-                @if (j.discountMinor) {
-                  less {{ money(j.discountMinor) }}
+            @if (j.stage === 'Void') {
+              <p class="record">{{ j.number }} · {{ day(j.date) }} · Void · Excluded from total</p>
+            } @else {
+              <div class="record">
+                <div class="bar">
+                  <strong
+                    >{{ j.number }} · {{ day(j.date) }}
+                    @if (j.reference) {
+                      · {{ j.reference }}
+                    }</strong
+                  ><strong>{{ money(j.amountMinor) }}</strong>
+                </div>
+                <p>
+                  {{ j.description }} · {{ j.quantity }} {{ j.unit }} ×
+                  {{ money(j.unitPriceMinor) }}
+                  @if (j.discountMinor) {
+                    less {{ money(j.discountMinor) }}
+                  }
+                </p>
+                @if (j.due) {
+                  <small>Due {{ day(j.due) }}</small>
                 }
-              </p>
-              @if (j.due) {
-                <small>Due {{ day(j.due) }}</small>
-              }
-            </div>
+              </div>
+            }
           }
           <p>Total {{ money(bill.totalMinor) }} · Paid {{ money(bill.paidMinor) }}</p>
           <strong>Remaining balance {{ money(bill.balanceMinor) }}</strong>

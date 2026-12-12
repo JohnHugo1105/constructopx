@@ -85,6 +85,30 @@ describe('guestGuard', () => {
   });
 });
 
+describe('independent features', () => {
+  it('allows supplier setup for a subcontract manager without granting purchase orders', async () => {
+    const { session, backend } = setup();
+    await signInForTest(session, backend, {
+      permissions: [
+        Permission.subcontractsManage,
+        Permission.subcontractsRead,
+        Permission.suppliersRead,
+        Permission.suppliersManage,
+      ],
+    });
+    const { routes } = await import('../../app.routes');
+    const siblings = routes.flatMap((r) => r.children ?? []);
+    const check = (path: string) =>
+      run(siblings.find((r) => r.path === path)!.canActivate![0] as CanActivateFn);
+    expect(check('purchasing/suppliers')).toBe(true);
+    expect(check('purchasing')).not.toBe(true);
+    const { SUPPLIER_ROUTES } = await import('../../features/purchasing/purchasing.routes');
+    expect(
+      run(SUPPLIER_ROUTES.find((r) => r.path === 'new')!.canActivate![0] as CanActivateFn),
+    ).toBe(true);
+  });
+});
+
 describe('homeGuard', () => {
   it('starts people who see money on the dashboard', async () => {
     const { session, backend } = setup();

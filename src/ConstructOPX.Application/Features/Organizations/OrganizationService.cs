@@ -1,5 +1,6 @@
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Payroll;
+using ConstructOPX.Application.Features.Subscriptions;
 using ConstructOPX.Domain.Common;
 using ConstructOPX.Domain.Features.Organizations;
 using ConstructOPX.Domain.Features.TimeClock;
@@ -31,7 +32,7 @@ public sealed record UpdateOrganizationRequest(string? Name, string? CurrencyCod
     int? UnpaidBreakMinutes = null, int? PunchRoundingMinutes = null);
 
 public sealed class OrganizationService(IOrganizationRepository organizations, IAttendanceRepository attendance, IClock clock, IUnitOfWork unitOfWork,
-    IAuditTrail audit)
+    IAuditTrail audit, ISubscriptionRepository subscriptions)
 {
     public async Task<OrganizationDto> GetAsync(CancellationToken cancellationToken) =>
         ToDto(await organizations.GetCurrentAsync(cancellationToken));
@@ -54,6 +55,10 @@ public sealed class OrganizationService(IOrganizationRepository organizations, I
                     $"{earliest.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} {(waiting.Count == 1 ? "is" : "are")} not in an approved payroll: " +
                     $"they were recorded as {organization.HoursPerDay:0.##}-hour days. Approve the payrolls for those days first, then change this setting.");
         }
+
+        if (!string.Equals(organization.CurrencyCode, request.CurrencyCode?.Trim(), StringComparison.OrdinalIgnoreCase) &&
+            await subscriptions.PendingAsync(cancellationToken) is { } pending && (pending.Selection & Organization.PesoRegisters) != 0)
+            throw new ValidationFailedException("currencyCode", "Resolve the pending Shop or Cash subscription request before changing currency.");
 
         var vatBefore = organization.VatRateBps;
         organization.UpdateSettings(request.Name ?? "", request.CurrencyCode ?? "", request.VatRateBps, request.TimeZoneId ?? "", request.HoursPerDay,

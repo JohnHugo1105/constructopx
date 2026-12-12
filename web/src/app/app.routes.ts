@@ -122,6 +122,13 @@ export const routes: Routes = [
           import('./features/receiving/receiving.routes').then((m) => m.RECEIVING_ROUTES),
       },
       {
+        path: 'purchasing/suppliers',
+        title: 'Suppliers',
+        canActivate: [permissionGuard(Permission.suppliersRead)],
+        loadChildren: () =>
+          import('./features/purchasing/purchasing.routes').then((m) => m.SUPPLIER_ROUTES),
+      },
+      {
         path: 'purchasing',
         title: 'Purchasing',
         canActivate: [permissionGuard(Permission.purchasingRead)],

@@ -131,7 +131,7 @@ internal sealed class ShopReader(ConstructOpxDbContext db, IShopRepository store
         var number = await Jobs.Where(x => x.Id == job).Select(x => x.Statement).SingleOrDefaultAsync(ct) ?? throw new NotFoundException("the billing request");
         var rows = await Rows(Jobs.Where(x => x.Statement == number).OrderBy(x => x.Date).ThenBy(x => x.Number)).Take(100).ToArrayAsync(ct);
         var date = await Jobs.Where(x => x.Id == job).Select(x => x.BilledOn!.Value).SingleAsync(ct);
-        var total = rows.Sum(x => x.AmountMinor);
+        var total = rows.Where(x => x.Stage != JobStage.Void).Sum(x => x.AmountMinor);
         var paid = rows.Sum(x => x.PaidMinor);
         return new(company, number, date, rows, total, paid, total - paid, PesoWords.Format(total - paid));
     }
@@ -166,6 +166,7 @@ internal sealed class ShopReader(ConstructOpxDbContext db, IShopRepository store
             owed?.Late ?? 0, owed?.Pending ?? 0, payments.Sum(x => x.Value),
             flows.Where(x => x.Kind is EntryKind.Expense or EntryKind.Payable).Sum(x => x.Value), due,
             expected, counted, counted == null ? null : counted - expected!, cash ? await store.ClosedThroughAsync(ct) : null,
-            closed?.Explanation, new(Received(MoneyAccount.Cash), Received(MoneyAccount.GCash), Received(MoneyAccount.Bank)));
+            closed?.Explanation, new(Received(MoneyAccount.Cash), Received(MoneyAccount.GCash), Received(MoneyAccount.Bank)),
+            flows.Where(x => x.Kind == EntryKind.Funding).Sum(x => x.Value));
     }
 }

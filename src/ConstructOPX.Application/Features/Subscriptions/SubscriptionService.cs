@@ -30,12 +30,18 @@ public sealed class SubscriptionService(PlanCatalog catalog, ISubscriptionReposi
     public async Task<PlanView> ViewAsync(CancellationToken ct)
     {
         var company = await companies.GetCurrentAsync(ct);
-        return new(catalog.List(company.IncludedModules), PlanCatalog.Codes(company.ActiveModules(clock.UtcNow)),
+        var features = catalog.List(company.IncludedModules).Select(f => company.Supports(PlanCatalog.Parse([f.Code]))
+            ? f : f with { MonthlyMinor = null, UnavailableReason = "Requires PHP company accounts" }).ToArray();
+        return new(features, PlanCatalog.Codes(company.ActiveModules(clock.UtcNow)),
             OrderView.From(await orders.PendingAsync(ct)), OrderView.From(await orders.LastPaidAsync(ct)), catalog.Instructions);
     }
 
-    public async Task<PlanQuote> QuoteAsync(PlanSelection request, CancellationToken ct) =>
-        catalog.Quote((await companies.GetCurrentAsync(ct)).IncludedModules, request);
+    public async Task<PlanQuote> QuoteAsync(PlanSelection request, CancellationToken ct)
+    {
+        var company = await companies.GetCurrentAsync(ct);
+        company.EnsureSupported(PlanCatalog.Parse(request.Modules));
+        return catalog.Quote(company.IncludedModules, request);
+    }
 
     public Task<OrderView> RequestAsync(PlanSelection request, CancellationToken token) => work.ExecuteSerializableAsync(async ct =>
     {
@@ -47,6 +53,7 @@ public sealed class SubscriptionService(PlanCatalog catalog, ISubscriptionReposi
             return OrderView.From(old)!;
         }
         var company = await companies.GetCurrentAsync(ct);
+        company.EnsureSupported(PlanCatalog.Parse(request.Modules));
         var quote = catalog.Quote(company.IncludedModules, request);
         if (quote.QuoteKey != request.QuoteKey) throw new ConcurrencyConflictException();
         if (string.IsNullOrWhiteSpace(catalog.Instructions)) throw new DomainRuleException("Ask the operator to set up manual payments.");

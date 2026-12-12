@@ -32,22 +32,26 @@ export const PURCHASING_ROUTES: Routes = [
     path: 'orders/:id',
     loadComponent: () => import('./order-page').then((m) => m.OrderPage),
   },
+];
+
+// A subcontractor can be registered without a purchase order subscription.
+export const SUPPLIER_ROUTES: Routes = [
   {
-    path: 'suppliers',
+    path: '',
     title: 'Suppliers',
     pathMatch: 'full',
     canActivate: [permissionGuard(Permission.suppliersRead)],
     loadComponent: () => import('./suppliers-page').then((m) => m.SuppliersPage),
   },
   {
-    path: 'suppliers/new',
+    path: 'new',
     title: 'Add a supplier',
     canActivate: [permissionGuard(Permission.suppliersManage)],
     canDeactivate: [leaveGuard],
     loadComponent: () => import('./supplier-form-page').then((m) => m.SupplierFormPage),
   },
   {
-    path: 'suppliers/:id',
+    path: ':id',
     canActivate: [permissionGuard(Permission.suppliersRead)],
     canDeactivate: [leaveGuard],
     loadComponent: () => import('./supplier-form-page').then((m) => m.SupplierFormPage),

@@ -33,7 +33,7 @@ public sealed record Receivable(string Customer, string? Tin, long BalanceMinor,
 public sealed record BillingStatement(string Company, string Number, DateOnly Date, JobRow[] Jobs, long TotalMinor, long PaidMinor, long BalanceMinor, string BalanceInWords);
 public sealed record ShopSummary(string Currency, DateOnly Date, int Jobs, long SalesMinor, long InternalMinor, long ContributionMinor,
     long OutstandingMinor, long OverdueMinor, long PendingMinor, long CollectionsMinor, long ExpensesMinor, long DueMinor,
-    Balances? Expected, Balances? Counted, Balances? Variance, DateOnly? ClosedThrough, string? Explanation, Balances Collections)
+    Balances? Expected, Balances? Counted, Balances? Variance, DateOnly? ClosedThrough, string? Explanation, Balances Collections, long FundingMinor)
 {
     public long NetMinor => checked(CollectionsMinor - ExpensesMinor);
 }

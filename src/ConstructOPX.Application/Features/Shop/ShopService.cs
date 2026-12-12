@@ -31,7 +31,7 @@ public sealed class ShopService(IShopRepository store, IShopReader reader, ICurr
                 return new Saved(prior.ResultId);
             }
             var company = await companies.GetCurrentAsync(ct);
-            if (company.CurrencyCode != "PHP") throw new DomainRuleException("The shop register requires a company using Philippine pesos.");
+            if (request is not (GiveStock or ReturnStock)) company.EnsureSupported(Organization.PesoRegisters);
             var now = clock.UtcNow;
             var result = await apply(new Step(company, company.TodayLocal(now), now), ct);
             store.Add(new OperationReceipt(user.TenantId, key, user.UserId, fingerprint, result));

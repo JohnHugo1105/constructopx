@@ -29,6 +29,7 @@
             <option value="Expense">Expense paid</option>
             <option value="Payable">Schedule a bill</option>
             <option value="Transfer">Transfer or remittance</option>
+            <option value="Funding">Funding received</option>
             <option value="Opening">Opening balance</option>
           </select></label
         >
@@ -63,6 +64,12 @@
           >
         }
       </div>
+      @if (kind() === 'Funding') {
+        <small
+          >Use for incoming funds outside sales. Record customer payments against their jobs in
+          Shop.</small
+        >
+      }
       @if (kind() === 'Payable') {
         <div class="row">
           <label>First due date<input type="date" class="input" name="due" required /></label
@@ -133,9 +140,14 @@
       <div class="bar">
         Net collections after expenses <strong>{{ money(data.netMinor) }}</strong>
       </div>
+      @if (data.fundingMinor) {
+        <div class="bar">
+          Funding received <strong>{{ money(data.fundingMinor) }}</strong>
+        </div>
+      }
       @if (data.dueMinor) {
         <div class="bar">
-          Unpaid through the next 30 days <strong>{{ money(data.dueMinor) }}</strong>
+          Bills due or overdue within 30 days of today <strong>{{ money(data.dueMinor) }}</strong>
         </div>
       }
     </section>
