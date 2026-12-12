@@ -1,2 +1,4 @@
+model = "gpt-6.3-astra"
+
 [agents]
-default_subagent_model = "gpt-6.1-sol"
+default_subagent_model = "gpt-6.2-sol"

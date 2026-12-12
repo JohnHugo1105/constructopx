@@ -4,7 +4,7 @@
 
 Keep small edits in the current session. For complex work, separate planning, implementation, focused checks, and independent review. Keep the normal single writer and follow the repository’s handoff rules.
 
-- **Codex:** use GPT-6.1 Sol Medium for implementation and UX exploration, Sol High for difficult analysis and review, and GPT-6 Luna Medium for extraction and objective replays. When Sol High leaves an important architecture decision or root cause unresolved, try one GPT-6 Astra escalation if the session supports it. Trial GPT-6.1 Terra on bounded visual or browser tasks with an observable result. Leave the main-session model in the picker.
+- **Codex:** use GPT-6.3 Astra as the main coordinator. It defines outcomes and acceptance criteria, decides scope, resolves blockers, and independently validates the final evidence before delivery or merge. Use the latest available Sol as the primary worker (currently GPT-6.2 Sol Medium for implementation and UX exploration, and High for difficult analysis and review). Use GPT-6 Luna Medium for extraction and objective replays, and GPT-6.1 Terra for bounded visual or browser tasks with an observable result. Keep one writer and preserve independent review.
 - **Claude Code:** use the model and effort in the checked-in agent definitions and follow [Claude UX routing](CLAUDE.md#ux-journey-routing-in-claude-code).
 - **Cursor:** use the session allowlist and the [Cursor phase chains](.cursor/rules/model-selection.mdc).
 
