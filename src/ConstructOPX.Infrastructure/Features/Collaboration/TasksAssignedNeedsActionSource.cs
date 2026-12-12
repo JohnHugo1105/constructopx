@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace ConstructOPX.Infrastructure.Features.Collaboration;
 
 /// <summary>
-/// "Tasks assigned to you" on the Needs your action page: the caller's own Open tasks, overdue first (urgent), then the soonest due, then those
+/// "Tasks assigned to you" on the Needs action page: the caller's own Open tasks, overdue first (urgent), then the soonest due, then those
 /// with no due date. A task on an archived project is read-only and is left out. A row carries the title, the project and the due date in
 /// words, never an amount. One statement for the count, and one for the rows only when there is something.
 /// </summary>

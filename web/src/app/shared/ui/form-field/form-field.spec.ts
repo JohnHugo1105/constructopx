@@ -11,6 +11,9 @@ import { FormField } from './form-field';
     <app-form-field label="Project name" hint="As the client knows it." [control]="name" requiredMessage="Give the project a name.">
       <input appControl [formControl]="name" />
     </app-form-field>
+    <app-form-field label="Day" [control]="day">
+      <input appControl type="date" [formControl]="day" />
+    </app-form-field>
     <app-form-field label="Notes" [optional]="true" [control]="notes">
       <textarea appControl [formControl]="notes"></textarea>
     </app-form-field>
@@ -19,6 +22,7 @@ import { FormField } from './form-field';
 class Host {
   readonly name = new FormControl('', { nonNullable: true, validators: [Validators.required] });
   readonly notes = new FormControl('', { nonNullable: true });
+  readonly day = new FormControl('2026-12-12', { nonNullable: true });
 }
 
 async function open() {
@@ -34,6 +38,23 @@ async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
 }
 
 describe('FormField', () => {
+  it('writes a date out under a date input, with its weekday, and points the input at it', async () => {
+    const { fixture, root, host } = await open();
+
+    const input = root.querySelector<HTMLInputElement>('input[type="date"]')!;
+    const hint = root.querySelector<HTMLElement>('.date-hint')!;
+    expect(hint.textContent).toBe('Sat, 12 Dec 2026');
+    expect(input.getAttribute('aria-describedby')).toContain(hint.id);
+
+    host.day.setValue('2026-12-25');
+    await settle(fixture);
+    expect(hint.textContent).toBe('Fri, 25 Dec 2026');
+
+    host.day.setValue('');
+    await settle(fixture);
+    expect(hint.textContent).toBe('');
+  });
+
   it('ties the label, the hint and the control together for a screen reader', async () => {
     const { root } = await open();
 
@@ -48,7 +69,7 @@ describe('FormField', () => {
   it('marks an optional field in words, and does not call it required', async () => {
     const { root } = await open();
 
-    expect(root.querySelectorAll('label')[1]!.textContent).toContain('(optional)');
+    expect(root.querySelectorAll('label')[2]!.textContent).toContain('(optional)');
     expect(root.querySelector('textarea')!.getAttribute('aria-required')).toBeNull();
   });
 

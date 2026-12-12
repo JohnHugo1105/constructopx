@@ -16,7 +16,7 @@ using static ConstructOPX.Api.Tests.Features.WorkforceTestKit;
 
 namespace ConstructOPX.Api.Tests.Features;
 
-/// <summary>Reviewing a day of scans and confirming it into attendance, badges, the company settings and the Needs your action group.</summary>
+/// <summary>Reviewing a day of scans and confirming it into attendance, badges, the company settings and the Needs action group.</summary>
 public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITestOutputHelper output) : IClassFixture<ConstructOpxApiFactory>
 {
     private readonly ConstructOpxApiFactory _factory = factory;

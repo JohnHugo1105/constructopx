@@ -110,7 +110,7 @@ contract price (`null` when none has). `totals.forecastOverBudgetCount` is how m
 **Cost summary** `{ projectId, projectName, projectStatus, basis, contractPriceMinor, position { budgetMinor, actualMinor,
 remainingMinor, usedBps, health }, marginAfterActualMinor, budgetMarginMinor, byDivision[], bySubProject[], byItemType[], commitments, progressForecast }`.
 `byDivision[]` rows are `{ division, name, <figures>, wbs[] { wbsCode, name, <figures> } }`; lines with no classification form one
-`Unclassified` row (`division: null`, no `wbs`). `bySubProject[]` rows are `{ subProjectId, name, <figures> }` (`null` and
+"Not yet assigned to a division" row (`division: null`, no `wbs`, always last). `bySubProject[]` rows are `{ subProjectId, name, <figures> }` (`null` and
 "Whole project" for the rest). `byItemType[]` rows are `{ itemType, label, <figures> }`. `<figures>` are `budgetMinor`, `actualMinor`,
 `remainingMinor`, `usedBps`, `health`. Inside every breakdown rows run from the biggest overrun (smallest `remainingMinor`) to the most
 money left; a row with actual cost and no budget is `Unbudgeted`.
@@ -122,6 +122,8 @@ calculation, on the company's comparison basis. `overBudgetMinor` is the forecas
 money, and it carries no contract price. A project is *forecast over budget* when `overBudgetMinor > 0`; that is a signal separate from
 `health`, which is unchanged. The figure uses the progress as of today and the posted cost dated on or before today, exactly as the
 Progress tab does with no `asOf`. It needs the same `costs.read` as the rest of the report (everyone who has it also has `progress.read`).
+
+**Health signal** `healthSignal { health, source, overBudgetMinor }` is on every dashboard row, on `totals` and on the cost summary: the one verdict the health chip shows, worked out once on the server (`CostReportBuilder.Status`) so the dashboard card and the Budget tab always agree. It is the worst of three signals: money spent against the budget (`source: Spent`), the forecast with committed orders (`Committed`) and the forecast from the work done (`Forecast`). Severity runs OverBudget, Unbudgeted, NearLimit, OnTrack, then the rest; on a tie the earlier source wins, so the plain `Spent` words stay when money already spent is the worst. `overBudgetMinor` is how far over the budget the winning signal is (zero when it is not over). `health` itself is unchanged; a client that does not know `healthSignal` keeps working.
 
 **Line total** `GET /api/costing/line-total?quantity=&unitCostMinor=` answers `{ totalMinor }`: quantity times unit cost rounded to a whole minor unit,
 half away from zero, by the same rule a saved line uses (`LineAmounts`), or `null` while the quantity is not above zero, the cost is negative or

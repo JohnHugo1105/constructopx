@@ -1,3 +1,4 @@
+import { formatQuantity } from '../../shared/presentation/quantity';
 import { addDays, formatDate } from '../../shared/presentation/business-time';
 import { DiaryWeather } from './site-diary.models';
 
@@ -46,10 +47,8 @@ export function headcountLine(onSite: number, subcontractors: number): string {
   return parts.join(', ');
 }
 
-/** A quantity as people write it: "40", "12.5" (never more than four decimals, no trailing zeros). */
-export function quantityText(quantity: number): string {
-  return new Intl.NumberFormat('en-PH', { maximumFractionDigits: 4 }).format(quantity);
-}
+/** A quantity as people write it ("40", "12.5", "1,200"): the one shared format. */
+export const quantityText = formatQuantity;
 
 /** The day before a business date, for the form's "an earlier day" shortcut. */
 export function dayBefore(date: string): string {

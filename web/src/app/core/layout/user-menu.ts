@@ -98,7 +98,7 @@ export class UserMenu {
     this.signingOut.set(true);
     try {
       await this.session.signOut();
-      await this.router.navigateByUrl(SIGN_IN_URL);
+      await this.router.navigate([SIGN_IN_URL], { queryParams: { reason: 'signed-out' } });
     } catch {
       this.toast.error("We couldn't sign you out. Check your connection and try again.");
     } finally {

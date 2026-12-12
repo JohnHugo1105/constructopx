@@ -291,7 +291,7 @@ export class RemoveScanDialog {
   imports: [Dialog, Button, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Import a machine's file" [hasChanges]="file() !== null && !result()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog title="Import a file from the time clock" [hasChanges]="file() !== null && !result()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (result(); as done) {
           <p role="status">{{ summary(done) }}</p>

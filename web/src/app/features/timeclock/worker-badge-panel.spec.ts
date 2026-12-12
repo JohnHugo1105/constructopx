@@ -107,7 +107,7 @@ describe('WorkerBadgePanel', () => {
   });
 });
 
-describe('Time clock on the Needs your action page', () => {
+describe('Time clock on the Needs action page', () => {
   it('has a heading, opens the project on the review page, and words an urgent row as a check, not as late', () => {
     expect(GROUP_HEADINGS['time-clock-to-review']).toBe('Time clock scans to review');
     expect(

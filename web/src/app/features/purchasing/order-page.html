@@ -38,7 +38,7 @@
           }
           <p class="text-muted">{{ v.status.meaning }}</p>
         </div>
-        @if (showApprove() || showReceive() || showEdit() || showCancel() || showClose()) {
+        @if (showApprove() || showReceive() || showRecordInvoice() || showEdit() || showCancel() || showClose()) {
           <div class="summary__actions">
             @if (showApprove()) {
               <button appButton variant="primary" type="button" (click)="open('approve')">
@@ -49,6 +49,15 @@
               <button appButton variant="primary" type="button" (click)="open('receive')">
                 Record delivery
               </button>
+            }
+            @if (showRecordInvoice()) {
+              <a
+                appButton
+                [variant]="showReceive() ? 'secondary' : 'primary'"
+                [routerLink]="['/projects', o.projectId, 'costs']"
+                [queryParams]="{ recordInvoiceFor: o.id }"
+                >Record invoice</a
+              >
             }
             @if (showEdit()) {
               <a appButton [routerLink]="['/purchasing/orders', o.id, 'edit']">Edit draft</a>

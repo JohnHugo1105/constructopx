@@ -2,7 +2,7 @@
 
 ConstructOPX holds the record and the money truth, but until now the people around a project coordinated in a chat group. This closes the
 gaps found when asking how staff keep track of the work: no way to assign work to a person, to discuss a record on the record, to be told
-something changed, to write the day's site report, to keep drawings and permits, or to plan the work over time. "Needs your action"
+something changed, to write the day's site report, to keep drawings and permits, or to plan the work over time. "Needs action"
 (pull: what is waiting on me) is built separately; this adds the rest.
 
 | Slice | Closes the gap | In one line |
@@ -35,7 +35,7 @@ slice listed them in a rules note for the lead to merge; they are now in the Def
 | **D** | `.../Features/SiteDiary` (Domain, Application, Infrastructure), `Endpoints/SiteDiaryEndpoints.cs`, `web/src/app/features/site-diary`. |
 | **F** | `.../Features/Documents` (Domain, Application, Infrastructure including the file store adapter), `.../Features/Capabilities` (Application and Infrastructure: the capability registry and checks), `Endpoints/DocumentEndpoints.cs`, `Endpoints/CapabilityEndpoints.cs`, `web/src/app/features/documents`, the Admin "System readiness" page in `web/src/app/features/admin`, `deploy/docker-compose.yml` (a files volume), `docs/operations/*` for file storage and backup. |
 | **S** | `.../Features/Schedule` (Domain, Application, Infrastructure), `Endpoints/ScheduleEndpoints.cs`, `web/src/app/features/schedule`. **Also**, for the schedule-based planned value only: `ProgressReportBuilder.cs`, `ProgressService.cs`, `ProgressContracts.cs` (one optional field) and the Progress tab in `web/src/app/features/progress` (the "Schedule" view and the S-curve section). |
-| **Lead** | `Permissions.cs` and the web `permissions.ts` (already extended in the foundation), `app.routes.ts`, `navigation.ts`, `project-detail-page.ts` tab list, `projects.routes.ts`, the shell files other than the bell, `DevelopmentSeeder.cs` and the demo files, `docs/business-rules.md`, `README.md`, migrations, `CmsDbContext` equivalents, `DependencyInjection.cs`, and the "Needs your action" integration (section 8). |
+| **Lead** | `Permissions.cs` and the web `permissions.ts` (already extended in the foundation), `app.routes.ts`, `navigation.ts`, `project-detail-page.ts` tab list, `projects.routes.ts`, the shell files other than the bell, `DevelopmentSeeder.cs` and the demo files, `docs/business-rules.md`, `README.md`, migrations, `CmsDbContext` equivalents, `DependencyInjection.cs`, and the "Needs action" integration (section 8). |
 
 ## 3. Permissions (defined by the lead in the foundation; do not edit `Permissions.cs`)
 
@@ -163,7 +163,7 @@ Schedule view has a timeline (a bar per activity on a date axis with a today lin
 with a budget line picker grouped by division, "Set baseline", and an **S-curve** chart drawn in SVG (planned, baseline, earned, actual; no library; colors never the
 only signal). Money is shown only to roles that already see the Progress tab.
 
-## 9. "Needs your action" integration (the lead, after the page lands)
+## 9. "Needs action" integration (the lead, after the page lands)
 
 Each slice adds one group, **built by that slice** through the page's group-source extension point (the lead defines it from what the page builder
 delivered, and puts it in the foundation): `tasks-assigned` (T; `tasks.use`; Open tasks assigned to you, overdue first; no amounts),

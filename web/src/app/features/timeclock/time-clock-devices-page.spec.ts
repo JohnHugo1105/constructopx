@@ -53,20 +53,29 @@ async function open(list: TimeClockDeviceList) {
 }
 
 describe('TimeClockDevicesPage', () => {
-  it('says the time clock needs setup until a device connects, and that attendance is typed by hand until then', async () => {
+  it('says the time clock needs setup while no clock is registered, and that attendance is typed by hand until then', async () => {
     const { root } = await open({
-      items: [device()],
-      capability: {
-        status: 'NeedsSetup',
-        message:
-          "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab.",
-      },
+      items: [],
+      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab." },
     });
 
     expect(text(root, '.alert__title')).toBe('Time clock: Needs setup');
     expect(text(root, '.alert__text')).toBe(
       "Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab.",
     );
+  });
+
+  it('does not say register one below above a clock that is registered but has sent no scans yet', async () => {
+    const { root } = await open({
+      items: [device()],
+      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab." },
+    });
+
+    expect(text(root, '.alert__title')).toBe('Time clock: No scans yet');
+    expect(text(root, '.alert__text')).toBe(
+      "A time clock is registered but has not sent any scans yet. Enter its key on the machine. Until scans arrive, record attendance on the project's Team tab.",
+    );
+    expect(root.querySelector('.alert__text')!.textContent).not.toContain('Register a time clock below');
     expect(texts(root, '.chip')).toEqual(['Not connected yet']);
   });
 

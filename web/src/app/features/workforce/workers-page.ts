@@ -15,7 +15,7 @@ import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { AssignDialog, AssignTarget } from './assign-dialog';
 import { injectProjectChoices } from './project-choices';
-import { WORKER_FILTERS, WORKER_STATUS, filterLabel } from './worker-status';
+import { COMMON_WORKER_FILTERS, FORMER_WORKER_FILTERS, WORKER_STATUS, WorkerFilter, filterLabel } from './worker-status';
 import { WorkersState } from './workers-state';
 
 /**
@@ -53,7 +53,16 @@ export class WorkersPage {
   /** The time clock's review (and, from it, the badges) is one step away for the people who use it. */
   protected readonly canReviewTimeClock = this.session.permit(Permission.timeClockReview);
   protected readonly canIssueBadges = this.session.permit(Permission.timeClockManage);
-  protected readonly filters = WORKER_FILTERS;
+  protected readonly commonFilters = COMMON_WORKER_FILTERS;
+  protected readonly formerFilters = FORMER_WORKER_FILTERS;
+  /** The rarely used statuses stay folded away until asked for, or while one of them is the active filter. */
+  private readonly formerOpened = signal(false);
+  protected readonly showFormer = computed(
+    () => this.formerOpened() || FORMER_WORKER_FILTERS.includes(this.state.query.values().status as WorkerFilter),
+  );
+  protected toggleFormer(): void {
+    this.formerOpened.update((open) => !open);
+  }
   protected readonly filterLabel = filterLabel;
 
   /** The workers ticked for a crew posting: id and the version the list showed. */

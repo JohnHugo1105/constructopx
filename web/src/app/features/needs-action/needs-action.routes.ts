@@ -5,7 +5,7 @@ export const NEEDS_ACTION_ROUTES: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    title: 'Needs your action',
+    title: 'Needs action',
     loadComponent: () => import('./needs-action-page').then((m) => m.NeedsActionPage),
   },
 ];

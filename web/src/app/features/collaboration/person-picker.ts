@@ -40,10 +40,11 @@ let nextPickerId = 0;
               <label class="choice">
                 <input type="radio" [formControl]="control()" [value]="person.id" [name]="listId" />
                 <span class="choice__text">
-                  <span class="choice__label">{{ person.displayName }}</span>
-                  @if (person.id === myId()) {
-                    <span class="choice__hint">You</span>
-                  }
+                  <span class="choice__label"
+                    >{{ person.displayName }}@if (person.id === myId()) {
+                      <span class="picker__you"> (you)</span>
+                    }</span
+                  >
                 </span>
               </label>
             }
@@ -66,10 +67,14 @@ let nextPickerId = 0;
       gap: var(--space-2);
     }
 
+    // The dialog scrolls, the list does not: one scroll area, not two nested ones.
     .picker__list {
-      max-height: 18rem;
-      overflow-y: auto;
       padding: 2px;
+    }
+
+    .picker__you {
+      font-weight: 400;
+      color: var(--color-text-muted);
     }
   `,
 })

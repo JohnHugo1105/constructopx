@@ -10,7 +10,7 @@ export interface NavItem {
   readonly icon: IconName;
   /** The entry is shown to anyone holding at least one of these. */
   readonly permissions: readonly string[];
-  /** The entry carries the "Needs your action" badge (how many things wait on the person). */
+  /** The entry carries the "Needs action" badge (how many things wait on the person). */
   readonly showsWaitingCount?: boolean;
   /** Where the entry is filed; left out for the everyday entries at the top and for Admin at the end. */
   readonly group?: NavGroup;
@@ -106,7 +106,16 @@ export function visibleNavItems(
   items: readonly NavItem[],
   hasAnyPermission: (...permissions: readonly string[]) => boolean,
 ): NavItem[] {
-  return items.filter((item) => hasAnyPermission(...item.permissions));
+  return items.filter((item) => hasAnyPermission(...item.permissions)).map((item) => named(item, hasAnyPermission));
+}
+
+/** Admin opens the activity log and nothing else for a person who may only read it, so the entry says what they get. */
+function named(item: NavItem, hasAnyPermission: (...permissions: readonly string[]) => boolean): NavItem {
+  const onlyActivityLog =
+    item.link === '/admin' &&
+    hasAnyPermission(Permission.auditRead) &&
+    !hasAnyPermission(Permission.usersManage, Permission.settingsManage);
+  return onlyActivityLog ? { ...item, label: 'Activity log', link: '/admin/audit' } : item;
 }
 
 export interface BottomBarItems {

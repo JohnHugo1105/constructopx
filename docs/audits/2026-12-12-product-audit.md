@@ -543,7 +543,7 @@ The sign-in page has no "ask your administrator" line, so a locked-out worker ha
 
 ### UX-30 · Low · Wording: The same things have different names in different places
 
-A supplier is a "firm" on the form ("Add a firm") and a "supplier" on its back link. The navigation says "Needs action", the page "Needs your action". Taking something out of totals is "Remove" for budget lines and attendance but "Void" for costs, bills, documents and payments. The bond filter is labelled "Whose".
+A supplier is a "firm" on the form ("Add a firm") and a "supplier" on its back link. The navigation says "Needs action", the page "Needs action". Taking something out of totals is "Remove" for budget lines and attendance but "Void" for costs, bills, documents and payments. The bond filter is labelled "Whose".
 
 **Fix:** Pick one word for each and apply it across features.
 

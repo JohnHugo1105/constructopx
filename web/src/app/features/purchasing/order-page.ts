@@ -86,6 +86,11 @@ export class OrderPage {
   /** The one primary action of an approved order that still has something to receive. */
   protected readonly showReceive = computed(() => this.canReceive() && (this.order()?.canReceive ?? false));
   protected readonly showVoidDelivery = this.canReceive;
+  private readonly canRecordCosts = this.session.permit(Permission.costsWrite);
+  /** An approved order's invoice is recorded as a cost on its project, matched to the order: the page offers it one tap away. */
+  protected readonly showRecordInvoice = computed(
+    () => this.canRecordCosts() && this.order()?.status === 'Approved' && !(this.order()?.projectArchived ?? false),
+  );
 
   protected readonly view = computed(() => {
     const order = this.order();
@@ -119,7 +124,7 @@ export class OrderPage {
         id: line.id,
         number: line.lineNumber,
         description: line.description,
-        detail: `${line.quantity} ${line.unit} at ${money(line.unitCostMinor)}`,
+        detail: `${formatQuantity(line.quantity)} ${line.unit} at ${money(line.unitCostMinor)}`,
         total: money(line.grossMinor),
         standing: started ? invoicedSummary(line, this.currency(), order.status === 'Closed') : null,
         over: line.overByGrossMinor > 0,

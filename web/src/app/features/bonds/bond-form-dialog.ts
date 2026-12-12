@@ -79,7 +79,7 @@ import { Bond, BondDirection, BondKind } from './bonds.models';
                 </select>
               </app-form-field>
             }
-            <app-field-group label="Whose bond is it?" [control]="form.controls.direction">
+            <app-field-group label="Posted or received?" [control]="form.controls.direction">
               <div class="choice-list">
                 @for (choice of directions; track choice.value) {
                   <label class="choice">

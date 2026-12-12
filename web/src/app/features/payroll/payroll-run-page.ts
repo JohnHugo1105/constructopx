@@ -18,6 +18,7 @@ import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { Icon } from '../../shared/ui/icon/icon';
+import { Menu } from '../../shared/ui/menu/menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
@@ -60,6 +61,7 @@ import { firstValueFrom } from 'rxjs';
     ApiErrorAlert,
     Button,
     Icon,
+    Menu,
     Skeleton,
     StatusChip,
     ApproveRunDialog,
@@ -253,6 +255,16 @@ export class PayrollRunPage {
     } catch {
       // The contributions summary is extra: the run and its deductions are already on screen, so a failure here stays quiet.
       this.statutory.set(null);
+    }
+  }
+
+  /** The person who prepared the payroll cannot approve it: give them the address to send to someone who can. */
+  protected async copyLinkForAccountant(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      this.toast.success('Link copied. Send it to an accountant to approve this payroll.');
+    } catch {
+      this.toast.info('Copy the address from your browser and send it to an accountant.');
     }
   }
 

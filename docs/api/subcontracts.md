@@ -78,7 +78,7 @@ access. A subcontract, claim, payment, project or firm of another company is `40
 
 ## Responses
 
-`SubcontractListItemDto` (list, newest first, `PagedResult`): `id`, `number`, `title`, `subcontractorId`, `subcontractorName`,
+`SubcontractListItemDto` (list, newest first, `PagedResult`; it also carries `basis` (the company's comparison setting, `IncludingVat` or `ExcludingVat`) and `revisedSumNetMinor`, `revisedSumGrossMinor`, `certifiedNetMinor`, `certifiedGrossMinor`, so a screen can show one VAT basis down a column): `id`, `number`, `title`, `subcontractorId`, `subcontractorName`,
 `projectId`, `projectName`, `subProjectName`, `status` (Draft, Active, Completed, Cancelled), `vatTreatment`, `revisedSumMinor`,
 `certifiedWorkMinor`, `percentCertifiedBps` (null when the revised sum is 0), `retentionHeldMinor` (still held), `paidMinor` (claims and
 retention), `outstandingMinor`, `version`. An unknown `status` filter is `422`. Search matches number, scope and firm name, literally.

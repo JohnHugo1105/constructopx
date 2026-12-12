@@ -349,3 +349,109 @@ select.input {
     }
   }
 }
+
+// A row's tick box with a 44 x 44 tap area (audit UX-9): the input itself is the full target, and the visible box is drawn inside it.
+// `<input type="checkbox" class="tick" />`. It does not change the row's height when the row is already one touch target tall.
+input.tick {
+  appearance: none;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &::before,
+  &::after {
+    content: '';
+    grid-area: 1 / 1;
+  }
+
+  &::before {
+    box-sizing: border-box;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--color-border-strong);
+    border-radius: 4px;
+    background: var(--color-surface);
+  }
+
+  &:checked::before {
+    border-color: var(--color-brand);
+    background: var(--color-brand);
+  }
+
+  &:checked::after {
+    width: 6px;
+    height: 11px;
+    border: solid var(--color-surface);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--color-focus);
+    outline-offset: -2px;
+    border-radius: var(--radius-md);
+  }
+}
+
+// A whole-card list row (audit UX-9): room for the chevron, and the title link is a 44px target. The link's stretched overlay makes
+// the card one tap; the chevron says so.
+.row-card:has(.row-link--stretch) {
+  padding-inline-end: calc(var(--space-4) + var(--space-5));
+}
+
+.row-link--stretch {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
+}
+
+.row-link--stretch::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  right: var(--space-4);
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-top: 2px solid var(--color-text-muted);
+  border-right: 2px solid var(--color-text-muted);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+// The date under a date input, in the app's own format (the Control directive adds it).
+.date-hint {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+
+  &:empty {
+    display: none;
+  }
+}
+
+// A short "How this works" fold under a group of fields: the long explanation stays one tap away instead of crowding the form.
+details.help {
+  margin-top: var(--space-3);
+
+  summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--touch-target);
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--color-text-muted);
+  }
+
+  p {
+    margin: 0 0 var(--space-2);
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+}

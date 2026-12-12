@@ -28,13 +28,45 @@
   margin-left: auto;
 }
 
-@media (max-width: 47.99rem) {
-  .summary__actions {
-    flex: 1 1 100%;
-    justify-content: flex-end;
+// The project's next step is a button on the Overview tab of a wide screen only; everywhere else it is the first item under "More",
+// so on a phone the header is one line and each tab's own action is the main button.
+.summary__primary {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .summary__primary {
+    display: inline-flex;
   }
 
-  .summary__actions .btn:first-child {
+  .menu__item--narrow {
+    display: none;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  // Status, where it is and "More" share one line; a long place name gives way with an ellipsis.
+  .summary {
+    flex-wrap: nowrap;
+  }
+
+  .summary__info {
     flex: 1 1 auto;
+    flex-wrap: nowrap;
+  }
+
+  .summary__info app-status-chip {
+    flex: none;
+  }
+
+  .summary__about {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .summary__actions {
+    flex: none;
   }
 }

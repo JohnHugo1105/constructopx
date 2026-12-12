@@ -56,7 +56,7 @@ export const Permission = {
 export type PermissionName = (typeof Permission)[keyof typeof Permission];
 
 /**
- * The permissions that can put something on a person's "Needs your action" page (each one acts on a group there). Everyone holds
+ * The permissions that can put something on a person's "Needs action" page (each one acts on a group there). Everyone holds
  * `actions.read`, but a person with none of these would only ever see an empty page, so the entry and its badge are shown only to
  * someone who holds at least one.
  */

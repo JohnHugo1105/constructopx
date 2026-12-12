@@ -30,6 +30,10 @@ export const WORKER_FILTERS = [
 ] as const;
 export type WorkerFilter = (typeof WORKER_FILTERS)[number];
 
+/** The chips shown at first; the three states of people who have left sit behind "Former workers". */
+export const COMMON_WORKER_FILTERS: readonly WorkerFilter[] = ['All', 'Active', 'OnLeave', 'Suspended'];
+export const FORMER_WORKER_FILTERS: readonly WorkerFilter[] = ['Resigned', 'Retired', 'Terminated'];
+
 export function filterLabel(filter: WorkerFilter): string {
   return filter === 'All' ? 'All' : WORKER_STATUS[filter].label;
 }

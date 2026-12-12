@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   OnInit,
   inject,
   signal,
@@ -16,6 +17,7 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../core/notifications/toast-service';
@@ -34,7 +36,7 @@ import { PercentInput } from '../../../shared/ui/inputs/percent-input';
 import { PageHeader } from '../../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { OrganizationApi } from './organization-api';
-import { Organization, VarianceBasis } from './organization.models';
+import { Organization, SUPPORTED_CURRENCIES, VarianceBasis } from './organization.models';
 
 /** The API names these fields differently from the form, which shows percentages instead of basis points. */
 const SERVER_FIELD_NAMES = {
@@ -109,7 +111,7 @@ export class CompanySettingsPage implements OnInit {
     }),
     currencyCode: new FormControl('', {
       nonNullable: true,
-      validators: [Validators.required, Validators.pattern(/^[A-Za-z]{3}$/)],
+      validators: [Validators.required],
     }),
     timeZoneId: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
     vatRate: new FormControl<number | null>(null, {
@@ -166,6 +168,21 @@ export class CompanySettingsPage implements OnInit {
   });
 
   protected readonly loaded = signal<Organization | null>(null);
+
+  /** The list of currencies, with the one already saved kept selectable even when it is not on the list. */
+  protected readonly currencies = computed(() => {
+    const saved = this.loaded()?.currencyCode;
+    return saved && !SUPPORTED_CURRENCIES.some((currency) => currency.code === saved)
+      ? [{ code: saved, name: 'Current currency' }, ...SUPPORTED_CURRENCIES]
+      : SUPPORTED_CURRENCIES;
+  });
+  private readonly chosenCurrency = toSignal(this.form.controls.currencyCode.valueChanges, { initialValue: '' });
+  /** Changing the currency only changes the label on the amounts: the person is told so before saving. */
+  protected readonly currencyChanged = computed(() => {
+    const saved = this.loaded()?.currencyCode;
+    const chosen = this.chosenCurrency();
+    return !!saved && chosen !== '' && chosen !== saved;
+  });
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
   /** The form holds something typed and not yet saved: leaving the page asks first. */

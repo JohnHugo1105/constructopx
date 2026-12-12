@@ -66,7 +66,7 @@ import { DocumentCategory, DocumentListItem, ProjectDocument } from './documents
             <app-form-field
               label="Valid until"
               [optional]="true"
-              hint="The last day it is valid. It is listed under Needs your action 30 days before."
+              hint="The last day it is valid. It is listed under Needs action 30 days before."
               [control]="form.controls.validUntil"
             >
               <input appControl type="date" formControlName="validUntil" />

@@ -8,7 +8,7 @@ import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { SessionState } from '../../core/session/session-state';
 import { addDays, todayIn } from '../../shared/presentation/business-time';
-import { buttonNamed, flushMicrotasks, settle, text, texts, type } from '../../testing/dom';
+import { flushMicrotasks, settle, text, texts, type } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { ruleViolation, validationError } from '../workforce/workforce.fixtures';
 import { PayrollApi } from './payroll-api';
@@ -55,7 +55,11 @@ const end = (root: HTMLElement) =>
   root.querySelector<HTMLInputElement>('[formControlName="periodEnd"]')!;
 const errorFor = (control: HTMLElement) =>
   text(control.closest('app-form-field')!, '.field__error');
-const create = (root: HTMLElement) => buttonNamed(root, 'Create payroll run');
+// The button names the period it will lock, once the days make a valid one.
+const create = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+    button.textContent?.trim().startsWith('Create payroll run'),
+  )!;
 
 describe('PayrollNewPage', () => {
   it('offers the 14 days that ended yesterday, and says what creating does', async () => {
@@ -66,8 +70,8 @@ describe('PayrollNewPage', () => {
     expect(end(root).value).toBe(period.end);
     expect(period.end).toBe(addDays(today, -1));
     expect(end(root).max).toBe(today);
-    expect(text(root, '.form-card > p')).toBe(
-      "Takes all attendance that hasn't been paid and locks it. Locked attendance can't be changed until the payroll run is voided.",
+    expect(text(root, '.form-card > p')).toMatch(
+      /^Takes all attendance from .+ that hasn't been paid and locks it\. Locked attendance can't be changed until the payroll run is voided\.$/,
     );
   });
 

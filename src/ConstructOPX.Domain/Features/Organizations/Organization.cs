@@ -21,6 +21,13 @@ public enum VarianceBasis
 public sealed class Organization : AggregateRoot
 {
     public const string DefaultCurrency = "PHP";
+
+    /// <summary>
+    /// The currencies a company can choose in Settings (ISO 4217 codes). A company already set to another code keeps it until it picks one
+    /// of these; the code is never converted, so changing it does not change any amount already recorded.
+    /// </summary>
+    public static readonly IReadOnlyList<string> SupportedCurrencies =
+        ["PHP", "USD", "EUR", "GBP", "JPY", "AUD", "CAD", "NZD", "SGD", "HKD", "CNY", "KRW", "INR", "MYR", "THB", "IDR", "VND", "AED", "SAR"];
     public const int DefaultVatRateBps = 1_200;
     public const string DefaultTimeZoneId = "Asia/Manila";
 
@@ -82,7 +89,7 @@ public sealed class Organization : AggregateRoot
         var cleanName = (name ?? "").Trim();
         if (cleanName.Length is 0 or > 120) errors.Add("name", "Enter the company name (up to 120 characters).");
         var currency = (currencyCode ?? "").Trim().ToUpperInvariant();
-        if (currency.Length != 3 || !currency.All(char.IsAsciiLetterUpper)) errors.Add("currencyCode", "Use a 3-letter currency code such as PHP.");
+        if (currency != CurrencyCode && !SupportedCurrencies.Contains(currency)) errors.Add("currencyCode", "Choose a currency from the list.");
         if (vatRateBps is < 0 or > LineAmounts.MaximumVatRateBps) errors.Add("vatRateBps", "Enter a VAT rate between 0% and 100%.");
         if (hoursPerDay is < 1m or > 24m || decimal.Round(hoursPerDay, 2) != hoursPerDay) errors.Add("hoursPerDay", "Enter paid hours per day between 1 and 24.");
         if (overtimeMultiplierBps is < 10_000 or > 30_000) errors.Add("overtimeMultiplierBps", "Enter an overtime rate between 100% and 300% of the hourly rate.");

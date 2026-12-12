@@ -19,7 +19,7 @@ export interface LineView {
     readonly id: string;
     readonly description: string;
     readonly amount: string;
-    /** "SSS, calculated", "PhilHealth, adjusted"; null for a deduction typed by hand. */
+    /** "Calculated", "Adjusted" or "Limited to the pay", shown as a small tag; null for a deduction typed by hand. */
     readonly source: string | null;
     readonly reason: string | null;
     readonly deduction: PayrollDeduction;

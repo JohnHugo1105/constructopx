@@ -165,6 +165,10 @@ describe('BillPage', () => {
     buttonNamed(root, 'Record payment').click();
     await settle(fixture);
     const dialog = document.querySelector('app-payment-dialog')!;
+    // The amount starts empty so a part payment is never a deleted default; Pay in full fills what is owed.
+    expect((dialog.querySelector('app-money-input input') as HTMLInputElement).value).toBe('');
+    buttonNamed(dialog as HTMLElement, 'Pay in full').click();
+    await settle(fixture);
     expect((dialog.querySelector('app-money-input input') as HTMLInputElement).value).toBe(
       '2,864,000.00',
     );

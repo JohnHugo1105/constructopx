@@ -3,7 +3,7 @@
     <label class="day-bar__date">
       <span class="field__label">Day</span>
       <input
-        class="input"
+        appControl
         type="date"
         [value]="state.date()"
         [max]="state.today()"
@@ -112,6 +112,7 @@
                     <label class="worked">
                       <input
                         type="checkbox"
+                        class="tick"
                         [checked]="row.worked"
                         (change)="state.updateRow(row.workerId, { worked: checked($event) })"
                       />
@@ -221,7 +222,6 @@
                       <span class="worked__name">{{ row.name }}</span>
                       <span class="worked__sub">{{ row.employeeNumber }}</span>
                     </span>
-                    <span class="text-muted text-small">No hours recorded</span>
                   </div>
                 </li>
               }
@@ -381,7 +381,7 @@
                             type="button"
                             (click)="removing.set(item.entry)"
                           >
-                            Remove
+                            Void
                           </button>
                         </div>
                       } @else {
@@ -404,7 +404,7 @@
                             class="menu__item menu__item--danger"
                             (click)="removing.set(item.entry)"
                           >
-                            Remove entry
+                            Void entry
                           </button>
                         </app-menu>
                       }

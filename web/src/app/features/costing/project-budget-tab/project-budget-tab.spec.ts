@@ -109,7 +109,7 @@ describe('ProjectBudgetTab: where the project stands', () => {
       'Spent',
       'Remaining',
       'Used',
-      'Margin so far',
+      'Contract price less spent so far',
       'Margin if finished on budget',
     ]);
     expect(texts(position, 'dd.money')).toEqual([
@@ -263,8 +263,8 @@ describe('ProjectBudgetTab: where the money goes', () => {
   it('keeps sub-project and type behind a segmented control, and offers only the views that mean something', async () => {
     const { harness, root } = await open();
 
-    expect(texts(root, 'app-segmented-control .segment')).toEqual(['By division', 'By type']);
-    buttonNamed(root, 'By type').click();
+    expect(texts(root, 'app-segmented-control .segment')).toEqual(['Division', 'Type']);
+    buttonNamed(root, 'Type').click();
     await settle(harness.fixture);
 
     const names = texts(root, 'app-cost-breakdown tbody th[scope="row"]');
@@ -276,7 +276,7 @@ describe('ProjectBudgetTab: where the money goes', () => {
       root
         .querySelector('app-segmented-control .segment[aria-pressed="true"]')
         ?.textContent?.trim(),
-    ).toBe('By type');
+    ).toBe('Type');
   });
 
   it('lays the breakdown out as cards on a phone', async () => {
@@ -333,11 +333,11 @@ describe('ProjectBudgetTab: the budget lines', () => {
     });
 
     expect(text(root, 'app-budget-lines-list tbody')).toContain('Replaced by a new quote');
-    expect(text(root, 'app-budget-lines-list app-status-chip')).toBe('Removed');
+    expect(text(root, 'app-budget-lines-list app-status-chip')).toBe('Voided');
     expect(text(root, 'section[aria-labelledby="lines-heading"]')).toContain(
-      'Removed lines are shown but are not counted in the totals.',
+      'Voided lines are shown but are not counted in the totals.',
     );
-    // A removed line has no Edit or Remove.
+    // A voided line has no Edit or Void.
     expect(texts(root, 'app-budget-lines-list button')).toEqual([]);
   });
 
@@ -402,13 +402,13 @@ describe('ProjectBudgetTab: the budget lines', () => {
     expect(new URL(router.url, 'http://app.test').searchParams.get('search')).toBeNull();
   });
 
-  it('lays the lines out as cards on a phone, each with its own Edit and Remove', async () => {
+  it('lays the lines out as cards on a phone, each with its own Edit and Void', async () => {
     const { root } = await open({ tablet: false, permissions: WRITER });
 
     expect(root.querySelector('app-budget-lines-list table')).toBeNull();
     const cards = root.querySelectorAll('app-budget-lines-list .row-card');
     expect(cards).toHaveLength(2);
-    expect(texts(cards[0]!, 'button')).toEqual(['Edit', 'Remove']);
+    expect(texts(cards[0]!, 'button')).toEqual(['Edit', 'Void']);
   });
 
   it('shows the one next step when there is no budget yet', async () => {
@@ -480,7 +480,7 @@ describe('ProjectBudgetTab: who can change what', () => {
 
     expect(buttonLabels(root)).toContain('Add budget line');
     const row = root.querySelector('app-budget-lines-list tbody tr')!;
-    expect(texts(row, 'button')).toEqual(['Edit', 'Remove']);
+    expect(texts(row, 'button')).toEqual(['Edit', 'Void']);
   });
 
   it('shows people who may only read everything except the buttons', async () => {
@@ -508,7 +508,7 @@ describe('ProjectBudgetTab: who can change what', () => {
     expect(buttonLabels(root)).not.toContain('Add budget line');
     expect(root.querySelector('app-budget-lines-list button')).toBeNull();
     expect(text(root, 'section[aria-labelledby="lines-heading"] .panel-head')).toContain(
-      "Archived: lines can't be added, changed or removed.",
+      "Archived: lines can't be added, changed or voided.",
     );
     // Reading still works.
     expect(root.querySelectorAll('app-budget-lines-list tbody tr')).toHaveLength(2);
@@ -585,10 +585,10 @@ describe('ProjectBudgetTab: adding, editing and removing', () => {
     const linesBefore = api['listBudgetLines']!.mock.calls.length;
 
     root
-      .querySelector<HTMLButtonElement>('button[aria-label="Remove Ready-mix concrete 4000 psi"]')!
+      .querySelector<HTMLButtonElement>('button[aria-label="Void Ready-mix concrete 4000 psi"]')!
       .click();
     await settle(harness.fixture);
-    expect(text(root, 'app-reason-dialog .dialog__title')).toBe('Remove this budget line?');
+    expect(text(root, 'app-reason-dialog .dialog__title')).toBe('Void this budget line?');
     expect(text(root, 'app-reason-dialog p')).toBe(
       'It stays on record and no longer counts in totals.',
     );
@@ -598,7 +598,7 @@ describe('ProjectBudgetTab: adding, editing and removing', () => {
     await settle(harness.fixture);
     expect(removeBudgetLine).not.toHaveBeenCalled();
     expect(text(root, 'app-reason-dialog .field__error')).toBe(
-      'Say why this budget line is being removed.',
+      'Say why this budget line is being voided.',
     );
 
     type(root, 'app-reason-dialog textarea', '  Replaced by a new quote ');
@@ -622,7 +622,7 @@ describe('ProjectBudgetTab: adding, editing and removing', () => {
     const { harness, root, api } = await open({ permissions: WRITER, api: { removeBudgetLine } });
 
     root
-      .querySelector<HTMLButtonElement>('button[aria-label="Remove Ready-mix concrete 4000 psi"]')!
+      .querySelector<HTMLButtonElement>('button[aria-label="Void Ready-mix concrete 4000 psi"]')!
       .click();
     await settle(harness.fixture);
     type(root, 'app-reason-dialog textarea', 'Duplicate');

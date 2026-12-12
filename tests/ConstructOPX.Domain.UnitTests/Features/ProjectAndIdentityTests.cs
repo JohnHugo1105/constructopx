@@ -251,6 +251,31 @@ public sealed class OrganizationTests
         Assert.Equal(6, ex.Errors.Count);
     }
 
+    [Theory]
+    [InlineData("USD")]
+    [InlineData("eur")]
+    public void A_currency_from_the_list_is_accepted_in_any_letter_case(string code)
+    {
+        var organization = Organization.Create(TestData.Tenant, "GSG Builders", TestData.Now);
+        organization.UpdateSettings("GSG Builders", code, 1_200, "Asia/Manila", 8m, 12_500, VarianceBasis.IncludingVat, TestData.Now);
+
+        Assert.Equal(code.ToUpperInvariant(), organization.CurrencyCode);
+    }
+
+    [Theory]
+    [InlineData("ZZZ")]
+    [InlineData("XYZ")]
+    public void A_currency_that_is_not_on_the_list_is_refused_with_a_message_on_the_currency_field(string code)
+    {
+        var organization = Organization.Create(TestData.Tenant, "GSG Builders", TestData.Now);
+
+        var ex = Assert.Throws<ValidationFailedException>(() => organization.UpdateSettings("GSG Builders", code, 1_200, "Asia/Manila", 8m, 12_500,
+            VarianceBasis.IncludingVat, TestData.Now));
+
+        Assert.Equal("Choose a currency from the list.", ex.Errors["currencyCode"].Single());
+        Assert.Equal("PHP", organization.CurrencyCode);
+    }
+
     [Fact]
     public void Today_is_the_business_day_not_the_utc_day()
     {

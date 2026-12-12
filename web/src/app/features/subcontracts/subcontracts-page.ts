@@ -48,7 +48,7 @@ import { SubcontractStatus } from './subcontracts.models';
           <app-search-box
             class="toolbar__search"
             label="Search subcontracts"
-            placeholder="Number, scope or firm"
+            placeholder="Number, scope or supplier"
             [value]="state.query.values().search"
             (searched)="state.query.set({ search: $event })"
           />
@@ -115,7 +115,7 @@ import { SubcontractStatus } from './subcontracts.models';
             title="No subcontracts yet"
             [message]="
               canManage()
-                ? 'A subcontract records work you give to another firm: its sum, retention, the claims you certify and what you pay.'
+                ? 'A subcontract records work you give to another supplier: its sum, retention, the claims you certify and what you pay.'
                 : 'A project manager or cost engineer drafts subcontracts; they appear here once drafted.'
             "
           >

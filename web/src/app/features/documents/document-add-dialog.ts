@@ -300,7 +300,7 @@ export class DocumentAddDialog implements OnInit {
       return current
         ? `Leave it empty to keep ${formatDate(current)}.`
         : 'If the renewed document has a date it stops being valid.';
-    return 'The last day it is valid. It is listed under Needs your action 30 days before.';
+    return 'The last day it is valid. It is listed under Needs action 30 days before.';
   });
 
   ngOnInit(): void {

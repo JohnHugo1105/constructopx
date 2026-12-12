@@ -37,10 +37,11 @@
   margin: 0;
   font-size: var(--text-sm);
 
+  // The link stays in the sentence (so its full stop never wraps alone) and keeps a 44px target through padding.
   a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
+    display: inline;
+    padding-block: 12px;
+    margin-block: -12px;
   }
 }
 

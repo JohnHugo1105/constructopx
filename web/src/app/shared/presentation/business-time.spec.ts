@@ -1,4 +1,4 @@
-import { addDays, formatDate, formatDateTime, startOfDayUtc, todayIn } from './business-time';
+import { addDays, formatDate, formatDateTime, formatDateWithWeekday, startOfDayUtc, todayIn } from './business-time';
 
 describe('formatDate', () => {
   it('writes a business date as day, short month, year', () => {
@@ -72,5 +72,19 @@ describe('startOfDayUtc and addDays', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
     expect(addDays('2026-12-03', 0)).toBe('2026-12-03');
+  });
+});
+
+describe('formatDateWithWeekday', () => {
+  it('writes a business date with its weekday, from the calendar date alone', () => {
+    expect(formatDateWithWeekday('2026-12-12')).toBe('Sat, 12 Dec 2026');
+    expect(formatDateWithWeekday('2026-12-03')).toBe('Thu, 3 Dec 2026');
+    expect(formatDateWithWeekday('2024-02-29')).toBe('Thu, 29 Feb 2024');
+  });
+
+  it('gives nothing for an empty or malformed date', () => {
+    expect(formatDateWithWeekday('')).toBe('');
+    expect(formatDateWithWeekday(null)).toBe('');
+    expect(formatDateWithWeekday('2026-13-40')).toBe('');
   });
 });

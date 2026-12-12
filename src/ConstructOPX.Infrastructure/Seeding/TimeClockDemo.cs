@@ -10,7 +10,7 @@ namespace ConstructOPX.Infrastructure.Seeding;
 /// <summary>
 /// A demo time clock for Riverside Residences (fictional): one kiosk at the main gate, a badge code for each of the crew, and the scans of the most recent
 /// Sunday before today (a rest day, so the seeded attendance has none) for four of them: three clean days of 07:00 to 16:00 (8 hours after the break)
-/// and one worker who scanned in and never out, so the review page and "Needs your action" show an exception. Nothing is confirmed: the day waits for a
+/// and one worker who scanned in and never out, so the review page and "Needs action" show an exception. Nothing is confirmed: the day waits for a
 /// person, as every day of scans does. Saves what it adds.
 /// </summary>
 public static class TimeClockDemo

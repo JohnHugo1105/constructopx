@@ -59,13 +59,14 @@ describe('navigation', () => {
     expect(NAV_ITEMS.find((item) => item.label === 'Receiving')?.link).toBe('/receiving');
   });
 
-  it('shows Admin to someone who can only read the activity log', () => {
+  it('names the Admin entry Activity log for someone who can only read it, and opens it', () => {
     const accountant = visibleNavItems(
       NAV_ITEMS,
       allowing(Permission.projectsRead, Permission.auditRead),
     );
 
-    expect(labels(accountant)).toEqual(['Projects', 'Admin']);
+    expect(labels(accountant)).toEqual(['Projects', 'Activity log']);
+    expect(accountant[1]!.link).toBe('/admin/audit');
   });
 
   it('keeps every entry on the bottom bar while there are five or fewer', () => {

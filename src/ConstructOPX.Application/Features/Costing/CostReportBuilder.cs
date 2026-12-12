@@ -11,7 +11,7 @@ namespace ConstructOPX.Application.Features.Costing;
 /// </summary>
 public static class CostReportBuilder
 {
-    public const string UnclassifiedName = "Unclassified";
+    public const string UnclassifiedName = "Not yet assigned to a division";
     public const string WholeProjectName = "Whole project";
 
     // ---- Dashboard ----------------------------------------------------------------------------------------------------------
@@ -34,6 +34,7 @@ public static class CostReportBuilder
         var rows = new List<DashboardProjectRowDto>(projects.Count);
         long totalBudget = 0, totalActual = 0, totalCommitted = 0;
         var forecastOver = 0;
+        long forecastOverMinor = 0;
         int overBudgetCount = 0, unbudgetedCount = 0, nearLimitCount = 0, onTrackCount = 0;
         long? totalPrice = null, totalMargin = null, totalBudgetMargin = null;
 
@@ -55,9 +56,11 @@ public static class CostReportBuilder
                 case BudgetHealth.NearLimit: nearLimitCount++; break;
                 case BudgetHealth.OnTrack: onTrackCount++; break;
             }
+            var commitmentPosition = Forecast(position, committed);
+            if (progressForecast is { OverBudgetMinor: > 0 }) forecastOverMinor = checked(forecastOverMinor + progressForecast.OverBudgetMinor);
             rows.Add(new DashboardProjectRowDto(project.Id, project.Name, project.Status, project.ContractPriceMinor, position.BudgetMinor,
                 position.ActualMinor, position.RemainingMinor, position.UsedBps, position.Health.ToString(), margin, budgetMargin,
-                Forecast(position, committed), progressForecast));
+                commitmentPosition, progressForecast, Status(position, commitmentPosition, progressForecast)));
 
             totalBudget = checked(totalBudget + position.BudgetMinor);
             totalActual = checked(totalActual + position.ActualMinor);
@@ -70,7 +73,8 @@ public static class CostReportBuilder
         var overall = new BudgetPosition(totalBudget, totalActual);
         var totals = new DashboardTotalsDto(rows.Count, totalPrice, overall.BudgetMinor, overall.ActualMinor, overall.RemainingMinor,
             overall.UsedBps, overall.Health.ToString(), totalMargin, totalBudgetMargin, Forecast(overall, totalCommitted), forecastOver,
-            new DashboardHealthCountsDto(overBudgetCount, unbudgetedCount, nearLimitCount, onTrackCount));
+            new DashboardHealthCountsDto(overBudgetCount, unbudgetedCount, nearLimitCount, onTrackCount),
+            TotalsStatus(overall, Forecast(overall, totalCommitted), forecastOverMinor));
 
         var ordered = rows.OrderBy(DashboardGroup).ThenByDescending(DashboardForecastOverrun).ThenBy(row => row.Name, StringComparer.InvariantCultureIgnoreCase)
             .ToArray();
@@ -130,12 +134,53 @@ public static class CostReportBuilder
             .OrderBy(row => row.RemainingMinor).ThenBy(row => row.Name, StringComparer.Ordinal)
             .ToArray();
 
+        var commitments = Forecast(position, commitment.On(basis));
+        var progressForecast = ProgressForecast(position.BudgetMinor, progress, basis);
         return new CostSummaryDto(project.Id, project.Name, project.Status, basis.ToString(), project.ContractPriceMinor,
             new BudgetPositionDto(position.BudgetMinor, position.ActualMinor, position.RemainingMinor, position.UsedBps, position.Health.ToString()),
             Margin(project.ContractPriceMinor, actualTotal.GrossMinor), Margin(project.ContractPriceMinor, budgetTotal.GrossMinor),
-            BuildDivisions(budget, actual, basis), bySubProject, byItemType, Forecast(position, commitment.On(basis)),
-            ProgressForecast(position.BudgetMinor, progress, basis));
+            BuildDivisions(budget, actual, basis), bySubProject, byItemType, commitments, progressForecast,
+            Status(position, commitments, progressForecast));
     }
+
+    /// <summary>
+    /// The one verdict a project's health chip shows, in one place for the dashboard row and the Budget tab: the worst of money spent against
+    /// the budget, the forecast with committed orders, and the forecast from the work done. When two signals are equally bad the one that
+    /// has already happened (spent) wins, so the chip never says more than the evidence.
+    /// </summary>
+    public static HealthSignalDto Status(BudgetPosition spent, CommitmentPositionDto? commitments, ProgressForecastDto? progress)
+    {
+        var best = Signal(spent, "Spent");
+        if (commitments is not null)
+            best = Worse(best, Signal(new BudgetPosition(spent.BudgetMinor, commitments.ForecastMinor), "Committed"));
+        if (progress is not null)
+            best = Worse(best, Signal(new BudgetPosition(spent.BudgetMinor, progress.EstimateAtCompletionMinor), "Forecast"));
+        return best;
+    }
+
+    /// <summary>The company row: the same rule over the totals, where the work-done forecast is the sum of the projects' overruns.</summary>
+    private static HealthSignalDto TotalsStatus(BudgetPosition overall, CommitmentPositionDto? commitments, long forecastOverMinor)
+    {
+        var status = Status(overall, commitments, null);
+        return forecastOverMinor > 0 && Severity(status.Health) < Severity(nameof(BudgetHealth.OverBudget))
+            ? new HealthSignalDto(nameof(BudgetHealth.OverBudget), "Forecast", forecastOverMinor)
+            : status;
+    }
+
+    private static HealthSignalDto Signal(BudgetPosition position, string source) =>
+        new(position.Health.ToString(), source, Math.Max(0, -position.RemainingMinor));
+
+    private static HealthSignalDto Worse(HealthSignalDto current, HealthSignalDto candidate) =>
+        Severity(candidate.Health) > Severity(current.Health) ? candidate : current;
+
+    private static int Severity(string health) => health switch
+    {
+        nameof(BudgetHealth.OverBudget) => 4,
+        nameof(BudgetHealth.Unbudgeted) => 3,
+        nameof(BudgetHealth.NearLimit) => 2,
+        nameof(BudgetHealth.OnTrack) => 1,
+        _ => 0
+    };
 
     /// <summary>
     /// The forecast (actual cost plus what is still committed) judged against the budget; null when nothing is committed, so a project
@@ -187,7 +232,8 @@ public static class CostReportBuilder
                 return new DivisionSummaryDto(number, name, divisionPosition.BudgetMinor, divisionPosition.ActualMinor, divisionPosition.RemainingMinor,
                     divisionPosition.UsedBps, divisionPosition.Health.ToString(), wbsRows);
             })
-            .OrderBy(row => row.RemainingMinor).ThenBy(row => row.Division ?? int.MaxValue)
+            // Lines with no division are an allocation gap, not an overrun, so that group comes last.
+            .OrderBy(row => row.Division is null ? 1 : 0).ThenBy(row => row.RemainingMinor).ThenBy(row => row.Division ?? int.MaxValue)
             .ToArray();
     }
 

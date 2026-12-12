@@ -41,7 +41,7 @@ export const PURCHASING_ROUTES: Routes = [
   },
   {
     path: 'suppliers/new',
-    title: 'Add a firm',
+    title: 'Add a supplier',
     canActivate: [permissionGuard(Permission.suppliersManage)],
     canDeactivate: [leaveGuard],
     loadComponent: () => import('./supplier-form-page').then((m) => m.SupplierFormPage),

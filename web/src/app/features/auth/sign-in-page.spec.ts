@@ -46,6 +46,21 @@ const passwordField = (root: HTMLElement) =>
   root.querySelector<HTMLInputElement>('input[formControlName="password"]')!;
 
 describe('SignInPage', () => {
+  it('tells a locked-out person what to do, under the form', async () => {
+    const { root } = await open();
+
+    expect(text(root, 'form + p')).toBe('Forgot your password? Ask your administrator to reset it.');
+  });
+
+  it('confirms a sign-out, and says nothing of the kind otherwise', async () => {
+    const out = await open('/sign-in?reason=signed-out');
+    expect(text(out.root, 'app-alert')).toBe("You've been signed out.");
+    TestBed.resetTestingModule();
+
+    const plain = await open();
+    expect(plain.root.querySelector('app-alert')).toBeNull();
+  });
+
   it('asks for both fields before sending anything, and puts the keyboard on the first missing one', async () => {
     const { harness, root, backend } = await open();
 

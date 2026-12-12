@@ -28,14 +28,17 @@ export function spentForWorth(value: EarnedValue, currency: string): Sentence {
 }
 
 /** What each peso spent is earning, said the way a person counts: "Each peso spent is earning 84 centavos of work." */
-export function costIndexSentence(cpiBps: number | null, spentMinor: number): Sentence | null {
+export function costIndexSentence(
+  cpiBps: number | null,
+  spentMinor: number,
+  currency = 'PHP',
+): Sentence | null {
   if (cpiBps === null) return null;
   if (cpiBps === 0 && spentMinor > 0)
     return { text: 'Money has been spent, but no work is recorded against it yet.', tone: 'warning' };
   const centavos = Math.round(cpiBps / 100);
   if (centavos >= 100) {
-    const pesos = (centavos / 100).toFixed(2);
-    return { text: `Each peso spent is earning ₱${pesos} of work.`, tone: 'good' };
+    return { text: `Each peso spent is earning ${formatMoney(centavos, currency)} of work.`, tone: 'good' };
   }
   return {
     text: `Each peso spent is earning ${centavos} centavo${centavos === 1 ? '' : 's'} of work.`,

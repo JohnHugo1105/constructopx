@@ -17,7 +17,11 @@
           <h2 id="position-heading" class="card__title">Where the project stands</h2>
           <p class="text-muted text-small">{{ basisLine() }}</p>
         </div>
-        <app-cost-position [figures]="summary.position" [commitments]="summary.commitments">
+        <app-cost-position
+          [figures]="summary.position"
+          [commitments]="summary.commitments"
+          [status]="summary.healthSignal"
+        >
           @if (forecast(); as view) {
             <p class="forecast-line">
               <app-icon name="warning" [size]="18" class="forecast-line__icon" />
@@ -30,11 +34,16 @@
           @if (margins(); as margin) {
             <dl class="margins">
               <div>
-                <dt>Margin so far</dt>
+                <dt>Contract price less spent so far</dt>
                 <dd class="money" [class.margins__negative]="margin.soFar.negative">
                   {{ margin.soFar.text }}
                 </dd>
-                <dd class="margins__note">Contract price minus what is spent</dd>
+                <dd class="margins__note">
+                  Not a profit figure: it ignores how much work is done.
+                  @if (forecast()) {
+                    The forecast margin is on <a routerLink="../progress">Progress</a>.
+                  }
+                </dd>
               </div>
               <div>
                 <dt>Margin if finished on budget</dt>
@@ -53,7 +62,11 @@
         </app-cost-position>
       </section>
 
-      <app-cost-breakdown [summary]="summary" />
+      <app-cost-breakdown
+        [summary]="summary"
+        [canAssign]="canWrite()"
+        (assignRequested)="showLinesToAssign()"
+      />
     }
   }
 
@@ -86,10 +99,15 @@
             Add budget line
           </button>
         } @else if (archivedNote()) {
-          <p class="text-muted text-small">Archived: lines can't be added, changed or removed.</p>
+          <p class="text-muted text-small">Archived: lines can't be added, changed or voided.</p>
         } @else if (lockedNote()) {
           <p class="text-muted text-small budget-locked">
-            The budget is locked. Record a change order to change it.
+            The budget is locked.
+            @if (mayChangeBudget()) {
+              Add to it with a change order.
+            } @else {
+              A cost engineer can add to it with a change order.
+            }
             @if (canSeeChanges()) {
               <a routerLink="../changes">Go to Changes</a>
             }
@@ -172,7 +190,7 @@
               (change)="state.query.set({ removed: removedBox.checked })"
             />
             <span class="choice__text">
-              <span class="choice__label">Show removed lines</span>
+              <span class="choice__label">Show voided lines</span>
               <span class="choice__hint"
                 >They stay on record but are not counted in any total.</span
               >
@@ -228,7 +246,7 @@
 
         @if (anyRemovedShown()) {
           <p class="text-muted text-small">
-            Removed lines are shown but are not counted in the totals.
+            Voided lines are shown but are not counted in the totals.
           </p>
         }
 
@@ -277,11 +295,11 @@
 
 @if (removing()) {
   <app-reason-dialog
-    title="Remove this budget line?"
+    title="Void this budget line?"
     message="It stays on record and no longer counts in totals."
-    reasonLabel="Why is it being removed?"
-    requiredMessage="Say why this budget line is being removed."
-    confirmLabel="Remove budget line"
+    reasonLabel="Why is it being voided?"
+    requiredMessage="Say why this budget line is being voided."
+    confirmLabel="Void budget line"
     [perform]="performRemove"
     (done)="removed()"
     (reloaded)="removalOutdated()"

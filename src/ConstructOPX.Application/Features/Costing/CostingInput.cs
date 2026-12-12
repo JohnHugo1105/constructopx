@@ -37,9 +37,23 @@ internal static class CostingInput
     /// <summary>The same wording the screens use for dates in messages: 3 Dec 2026.</summary>
     public static string DateText(DateOnly date) => date.ToString("d MMM yyyy", CultureInfo.InvariantCulture);
 
-    /// <summary>A money amount in words for audit lines, with the currency code: PHP 1,250.50.</summary>
-    public static string MoneyText(long minor, string currencyCode) =>
-        $"{currencyCode} {(minor / 100m).ToString("N2", CultureInfo.InvariantCulture)}";
+    /// <summary>
+    /// A money amount in words for audit lines, written the way every screen writes it: ₱1,250.50. A currency with no short sign here keeps
+    /// its code in front ("CHF 1,250.50").
+    /// </summary>
+    public static string MoneyText(long minor, string currencyCode)
+    {
+        var amount = (minor / 100m).ToString("N2", CultureInfo.InvariantCulture);
+        return currencyCode switch
+        {
+            "PHP" => $"₱{amount}",
+            "USD" => $"${amount}",
+            "EUR" => $"€{amount}",
+            "GBP" => $"£{amount}",
+            "JPY" => $"¥{amount}",
+            _ => $"{currencyCode} {amount}"
+        };
+    }
 
     private static ItemType? FilterItemType(string? text)
     {

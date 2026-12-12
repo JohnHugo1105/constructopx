@@ -115,7 +115,7 @@ export class SupplierFormPage {
     if (this.saving() || !this.canChange()) return;
     this.form.markAllAsTouched();
     const value = this.form.getRawValue();
-    this.kindProblem.set(!value.isSupplier && !value.isSubcontractor ? 'Choose whether this firm is a supplier, a subcontractor, or both.' : null);
+    this.kindProblem.set(!value.isSupplier && !value.isSubcontractor ? 'Choose whether this supplier supplies goods, does subcontract work, or both.' : null);
     if (this.form.invalid || this.kindProblem() !== null) {
       this.showSummary.set(true);
       this.focusInvalid(this.formElement()?.nativeElement);
@@ -143,7 +143,7 @@ export class SupplierFormPage {
       const saved = await firstValueFrom(current ? this.api.updateSupplier(current.id, fields, current.version) : this.api.createSupplier(fields, this.requestId.current));
       this.form.markAsPristine();
       this.requestId.renew();
-      this.toast.success(current ? 'Firm saved.' : `${saved.name} added.`);
+      this.toast.success(current ? 'Supplier saved.' : `${saved.name} added.`);
       if (current) this.loaded.set(saved);
       else await this.router.navigate(['/purchasing/suppliers']);
     } catch (failure) {

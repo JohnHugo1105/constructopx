@@ -75,6 +75,9 @@
                   No claims yet. When the subcontractor bills for work done, record a claim with the value of all work done to date.
                 </p>
               } @else {
+                <p class="text-muted text-small">
+                  To pay is the claim with VAT, less the retention held back and any tax withheld. Still owed is what has not been paid yet.
+                </p>
                 <ul class="card-list">
                   @for (row of info.claims; track row.claim.id) {
                     <li class="row-card claim" [class.claim--voided]="row.voided">
@@ -98,7 +101,7 @@
                       @if (row.claim.status === 'Certified') {
                         <p class="text-small text-muted">
                           Posted to the project's
-                          <a [routerLink]="['/projects', info.projectId, 'costs']">costs</a>.
+                          <a class="claim__link" [routerLink]="['/projects', info.projectId, 'costs']">costs</a>.
                         </p>
                       }
                       @if (row.reason) {

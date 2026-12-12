@@ -4,7 +4,7 @@ This is the authoritative statement of how the ConstructOPX behaves. When a rule
 page and a test together. Section 9 lists what was wrong in the retired desktop application and what replaced it; section 10 lists
 the decisions that rest on assumptions and should be confirmed by the business owner.
 
-Amounts are in the company's currency (Philippine peso by default) and are stored in **minor units** (centavos) as whole numbers.
+Amounts are in the company's currency (Philippine peso by default) and are stored in **minor units** (centavos) as whole numbers. The currency is chosen from a fixed list of ISO codes (`Organization.SupportedCurrencies`; a company keeps one it already has); changing it only changes the symbol shown, it never converts an amount already recorded, and the settings page says so.
 Dates that belong to the business (an invoice date, a work day) are calendar dates in the company's time zone
 (`Asia/Manila` by default), never the UTC day.
 
@@ -202,6 +202,7 @@ For any slice (a project, sub-project, division, code, item type):
   Progress tab can never disagree. It is shown only when progress is recorded and the work done is worth some money. A project is
   **forecast over budget** when the forecast is above its budget. This is a separate signal: it never changes the health, the "used"
   percentage or any total above.
+  * The health chip never says "On track" beside a forecast over budget: it shows the worst of the money spent, the forecast with committed orders and the forecast from the work done, worded for the signal ("Over budget", or "Forecast: over budget by ₱x"). The server works this out once (`healthSignal`), so the dashboard card and the Budget tab agree. The Budget tab's "Contract price less spent so far" is not a profit figure: it ignores how much work is done.
   * The dashboard shows an amber "Forecast ₱x over" chip beside the health chip, linking to the project's Progress tab, and the Budget
     tab adds one line under the committed cost saying where the project will finish and how far over the budget that is.
   * The headline stays "No project is over its total budget" only while nothing is forecast over either; when no project is over budget
@@ -1360,7 +1361,7 @@ bond of another company is "not found".
 * Automatic expiry emails or messages (the register and the project card show what is lapsing; nothing is sent).
 * Bond premiums as a cost.
 
-## 16. Needs your action
+## 16. Needs action
 
 A page (and a number on the navigation entry "Needs action") that lists the work **waiting on the signed-in person**, read from the
 statuses records already have. **The page itself stores, sends and schedules nothing**: no new record and no message. (Tasks and the
@@ -1547,7 +1548,7 @@ Example: 07:02 to 17:03 is 10 h 01 min; less the 60-minute break, 9 h 01 min; ro
   record it.").
 * **Never automatic.** No scan, import or push creates attendance or pay on its own; a person confirms.
 
-### 17.6 Needs your action
+### 17.6 Needs action
 
 "Time clock scans to review" (people who confirm days: Administrator, Project Manager, HR Officer): one row per project, not archived, with
 work days before today whose scans are not yet recorded as attendance: "12 workers to review for Sun 1 Nov", or across several days "15
@@ -1583,7 +1584,7 @@ attendance keeps its hours.
 * A rejected scan in a queue the kiosk resends is dropped from the tablet once the server has answered it (the worker has left the gate).
 * The kiosk keeps at most 2,000 unsent scans; beyond that the oldest give way.
 * An import uses the same 7-day bound as a machine: an older file is refused row by row.
-* The "needs a closer look" count in Needs your action and the summary uses the scans' In/Out counts and the not-posted flag recorded when
+* The "needs a closer look" count in Needs action and the summary uses the scans' In/Out counts and the not-posted flag recorded when
   the scan arrived; the review page checks postings as they are now and also flags a day over 16 hours.
 * The kiosk shows the worker's first and last name (not the middle name, never the employee number).
 * The demo kiosk key in `TimeClockDemo` is fixed for development only.
@@ -1661,7 +1662,7 @@ The read of a report (and `GET .../diary/{date}/filled-in`, for a day with no re
 * A panel for the documents added that day is **not built**, though project documents now exist (section 19): the read has no such port, so there is
   nothing to fall back from.
 
-### 18.6 Needs your action: "Site diary not written yesterday"
+### 18.6 Needs action: "Site diary not written yesterday"
 
 Key `diary-not-written`, for people who hold `diary.write` (Administrator, Project Manager, Cost Engineer). One row per **Active** project whose
 report for **yesterday** (on the company's calendar) is missing while **a Posted report exists for the project within the seven days before
@@ -1691,7 +1692,7 @@ count plus its rows when the count is above zero.
 ## 19. Project documents and system readiness
 
 Drawings, contracts, permits and other papers kept per project, with versions, expiry dates and safe file storage. Who may see them is in
-section 2; the documents that need attention are a group on the Needs your action page (section 16).
+section 2; the documents that need attention are a group on the Needs action page (section 16).
 
 ### 19.1 Documents
 
@@ -1707,7 +1708,7 @@ section 2; the documents that need attention are a group on the Needs your actio
   date has passed. The state is worked out when read and never stored, and a voided document has none. A new version of a dated document
   can carry the renewed date in the same change; leaving it empty keeps the old date.
 * **Contracts and insurance reveal prices.** They are shown, downloaded, added or changed only by people who can see budget and costs. To
-  anyone else they do not exist: not in lists, not by id, not by download, not in "Needs your action".
+  anyone else they do not exist: not in lists, not by id, not by download, not in "Needs action".
 * **Voiding, never deleting.** A document added by mistake or no longer in use is voided with a reason (required, up to 300). It stays on
   the list under "Voided", with who and when, and its versions stay downloadable. A voided document takes no new version and no change.
 * **Archived projects.** Their documents can be read and downloaded; nothing can be added or changed until the project is restored.
@@ -1805,11 +1806,11 @@ section 2. Rules marked **Default** are choices the owner has not confirmed (lis
 * The bell in the header shows the unread count: nothing at 0, "99+" above 99. It is read when the app opens, when the Notifications page
   opens and when the browser tab comes back to the front; there is no timer.
 
-### 20.4 Tasks on the Needs your action page
+### 20.4 Tasks on the Needs action page
 
 * Group `tasks-assigned` ("Tasks assigned to you"), for people who can work on tasks: your own Open tasks, not on an archived project,
   overdue first (marked urgent), then the soonest due, then those with no due date. Each row shows the title, the project and the due date
-  in words; never an amount. The bell says what happened; "Needs your action" says what waits on you.
+  in words; never an amount. The bell says what happened; "Needs action" says what waits on you.
 
 ### 20.5 Defaults chosen (confirm with the owner)
 

@@ -44,7 +44,7 @@ export const DIRECTION_CHOICES: readonly { value: BondDirection; label: string; 
   },
   {
     value: 'Received',
-    label: 'Received from a firm',
+    label: 'Received from a supplier',
     hint: 'A subcontractor or supplier gave it to us.',
   },
 ];
@@ -57,7 +57,7 @@ export function bondTitle(bond: Pick<BondListItem, 'kind' | 'bondNumber'>): stri
 /** Who gave it to whom, in one phrase. */
 export function directionWords(bond: Pick<BondListItem, 'direction' | 'otherPartyName'>): string {
   if (bond.direction === 'Posted') return 'Posted to the client';
-  return bond.otherPartyName ? `Received from ${bond.otherPartyName}` : 'Received from a firm';
+  return bond.otherPartyName ? `Received from ${bond.otherPartyName}` : 'Received from a supplier';
 }
 
 /** "Expires in 12 days", "Expires tomorrow", "Expires today". */

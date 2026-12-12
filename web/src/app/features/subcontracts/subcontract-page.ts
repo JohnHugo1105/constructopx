@@ -183,7 +183,7 @@ export class SubcontractPage {
         });
     }
     const terms = [
-      value.workItem ? `Counted under ${value.workItem}` : 'Not placed in the work breakdown',
+      value.workItem ? `Counted under ${value.workItem}` : 'Not assigned to a division',
       `Retention ${formatBps(value.retentionBps)}`,
       `Withholding tax ${formatBps(value.withholdingBps)}`,
       value.vatTreatment === 'Exempt' ? 'No VAT' : `VAT ${formatBps(value.vatRateBps)}`,

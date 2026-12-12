@@ -111,7 +111,7 @@ describe('groupDocuments', () => {
   });
 });
 
-describe('Needs your action: documents expiring', () => {
+describe('Needs action: documents expiring', () => {
   it('opens the project Documents tab and calls an expired document Expired', () => {
     const row = {
       id: 'd1',

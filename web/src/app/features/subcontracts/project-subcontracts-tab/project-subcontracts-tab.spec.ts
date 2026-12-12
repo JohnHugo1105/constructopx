@@ -66,6 +66,12 @@ describe('ProjectSubcontractsTab', () => {
     expect(root.textContent).not.toContain('New subcontract');
   });
 
+  it('shows every row on the company’s one basis, with the other basis as a note, so a column can be read down', async () => {
+    const { root } = await open([listItem({ basis: 'IncludingVat' })], READER);
+
+    expect(texts(root, '.row-card p')).toContain('Certified ₱280,000.00 of ₱1,120,000.00 with VAT (25%)');
+  });
+
   it('offers a drafter one way to start, with the project chosen', async () => {
     const { root } = await open([], DRAFTER);
 

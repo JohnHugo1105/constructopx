@@ -25,7 +25,7 @@ describe('bond presentation', () => {
     expect(
       directionWords(listItem({ direction: 'Received', otherPartyName: 'Dela Cruz Electrical' })),
     ).toBe('Received from Dela Cruz Electrical');
-    expect(directionWords(listItem({ direction: 'Received' }))).toBe('Received from a firm');
+    expect(directionWords(listItem({ direction: 'Received' }))).toBe('Received from a supplier');
   });
 
   it('words the days left in plain language', () => {

@@ -29,7 +29,7 @@
               <span class="cell-sub">{{ row.date }}</span>
               @if (row.removed) {
                 <span class="line__removed">
-                  <app-status-chip label="Removed" tone="neutral" icon="archive" />
+                  <app-status-chip label="Voided" tone="neutral" icon="archive" />
                   <span class="cell-sub">{{ row.line.removedReason }}</span>
                 </span>
               }
@@ -59,10 +59,10 @@
                     appButton
                     variant="ghost"
                     type="button"
-                    [attr.aria-label]="'Remove ' + row.line.description"
+                    [attr.aria-label]="'Void ' + row.line.description"
                     (click)="remove.emit(row.line)"
                   >
-                    Remove
+                    Void
                   </button>
                 }
               </td>
@@ -107,7 +107,7 @@
         </p>
         @if (row.removed) {
           <div class="line__removed">
-            <app-status-chip label="Removed" tone="neutral" icon="archive" />
+            <app-status-chip label="Voided" tone="neutral" icon="archive" />
             <span class="text-muted text-small">{{ row.line.removedReason }}</span>
           </div>
         }
@@ -124,10 +124,10 @@
             <button
               appButton
               type="button"
-              [attr.aria-label]="'Remove ' + row.line.description"
+              [attr.aria-label]="'Void ' + row.line.description"
               (click)="remove.emit(row.line)"
             >
-              Remove
+              Void
             </button>
           </div>
         }

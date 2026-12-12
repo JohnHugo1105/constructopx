@@ -63,64 +63,6 @@
         </p>
       }
       <p class="text-muted text-small">{{ page.trail }}</p>
-
-      @if (actionError(); as problem) {
-        <app-api-error-alert [error]="problem" (reload)="load()" />
-      }
-
-      @if (context.isArchived()) {
-        <p class="text-muted text-small">
-          This project is archived, so its change orders can't change.
-        </p>
-      } @else if (page.blockedBy) {
-        <p class="text-muted text-small">
-          To void this one, void {{ page.blockedBy }} first: it was approved later and may build on
-          these changes.
-        </p>
-      }
-
-      @if (
-        page.actions.submit ||
-        page.actions.approve ||
-        page.actions.void ||
-        page.actions.discard ||
-        page.actions.edit
-      ) {
-        <div class="co-actions">
-          @if (page.actions.submit) {
-            <button
-              appButton
-              variant="primary"
-              type="button"
-              [busy]="busy() === 'submit'"
-              (click)="submit()"
-            >
-              Submit for approval
-            </button>
-          }
-          @if (page.actions.approve) {
-            <button appButton variant="primary" type="button" (click)="approving.set(true)">
-              Approve change order
-            </button>
-          }
-          @if (page.actions.reject) {
-            <button appButton type="button" (click)="reasonAction.set('reject')">Reject</button>
-          }
-          @if (page.actions.void) {
-            <button appButton variant="danger" type="button" (click)="reasonAction.set('void')">
-              Void change order
-            </button>
-          }
-          @if (page.actions.edit) {
-            <button appButton type="button" (click)="editingDetails.set(true)">Edit details</button>
-          }
-          @if (page.actions.discard) {
-            <button appButton variant="ghost" type="button" (click)="reasonAction.set('discard')">
-              Discard
-            </button>
-          }
-        </div>
-      }
     </section>
 
     <section class="stack" aria-labelledby="co-lines-heading">
@@ -180,6 +122,80 @@
         </ul>
       }
     </section>
+
+    @if (
+      actionError() ||
+      context.isArchived() ||
+      page.blockedBy ||
+      page.actions.submit ||
+      page.actions.approve ||
+      page.actions.reject ||
+      page.actions.void ||
+      page.actions.discard ||
+      page.actions.edit
+    ) {
+    <section class="card stack" aria-label="Decision on this change order">
+      @if (actionError(); as problem) {
+        <app-api-error-alert [error]="problem" (reload)="load()" />
+      }
+
+      @if (context.isArchived()) {
+        <p class="text-muted text-small">
+          This project is archived, so its change orders can't change.
+        </p>
+      } @else if (page.blockedBy) {
+        <p class="text-muted text-small">
+          To void this one, void {{ page.blockedBy }} first: it was approved later and may build on
+          these changes.
+        </p>
+      }
+
+      @if (
+        page.actions.submit ||
+        page.actions.approve ||
+        page.actions.void ||
+        page.actions.discard ||
+        page.actions.edit
+      ) {
+        <div class="co-actions">
+          @if (page.actions.submit) {
+            <button
+              appButton
+              variant="primary"
+              type="button"
+              [busy]="busy() === 'submit'"
+              (click)="submit()"
+            >
+              Submit for approval
+            </button>
+          }
+          @if (page.actions.approve) {
+            <button appButton variant="primary" type="button" (click)="approving.set(true)">
+              Approve change order
+            </button>
+          }
+          @if (page.actions.reject) {
+            <button appButton type="button" (click)="reasonAction.set('reject')">Reject</button>
+          }
+          @if (page.actions.void) {
+            <button appButton variant="danger" type="button" (click)="reasonAction.set('void')">
+              Void change order
+            </button>
+          }
+          @if (page.actions.edit) {
+            <button appButton type="button" (click)="editingDetails.set(true)">Edit details</button>
+          }
+        </div>
+      }
+      @if (page.actions.discard) {
+        <div class="co-actions co-actions--apart">
+          <button appButton variant="ghost" type="button" (click)="reasonAction.set('discard')">
+            Discard this change order
+          </button>
+        </div>
+      }
+    </section>
+    }
 
     <app-discussion class="card" kind="ChangeOrder" [targetId]="orderId()" />
 

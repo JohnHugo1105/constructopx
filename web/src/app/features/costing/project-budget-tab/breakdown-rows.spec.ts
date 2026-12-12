@@ -58,7 +58,7 @@ describe('breakdownRows', () => {
 
     const unclassified = rows.at(-1)!;
     expect(unclassified.name).toBe('Unclassified');
-    expect(unclassified.note).toBe('These lines have no division yet.');
+    expect(unclassified.note).toBe('Budget and costs that have no division yet. Give them one to see where they belong.');
     expect(startsOpen(unclassified)).toBe(false);
   });
 
@@ -94,9 +94,9 @@ describe('availableViews', () => {
       ],
     });
     expect(availableViews(split).map((view) => view.label)).toEqual([
-      'By division',
-      'By sub-project',
-      'By type',
+      'Division',
+      'Sub-project',
+      'Type',
     ]);
   });
 

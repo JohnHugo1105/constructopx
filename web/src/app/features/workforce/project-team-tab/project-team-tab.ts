@@ -18,6 +18,7 @@ import { formatDate } from '../../../shared/presentation/business-time';
 import { Alert } from '../../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../../shared/ui/button/button';
+import { Control } from '../../../shared/ui/form-field/control';
 import { ConfirmDialog } from '../../../shared/ui/dialog/confirm-dialog';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
 import { Icon } from '../../../shared/ui/icon/icon';
@@ -45,6 +46,7 @@ import { AttendanceEntry } from '../workforce.models';
     Alert,
     ApiErrorAlert,
     Button,
+    Control,
     ConfirmDialog,
     EmptyState,
     HoursField,
@@ -113,6 +115,8 @@ export class ProjectTeamTab {
   protected readonly anyLocked = computed(() => this.entries().some((item) => item.entry.isLocked));
 
   protected readonly crewLabel = computed(() => {
+    // A person who cannot record is told once that nothing is recorded; the names below are the crew, not a list of jobs.
+    if (!this.canRecord()) return 'No attendance recorded for this day yet';
     const count = this.state.rows().length;
     return count === 1 ? '1 worker not recorded yet' : `${count} workers not recorded yet`;
   });
@@ -189,7 +193,7 @@ export class ProjectTeamTab {
   protected removed(): void {
     this.removing.set(null);
     this.state.reload();
-    this.toast.success('Entry removed.');
+    this.toast.success('Entry voided.');
   }
 
   protected checked(event: Event): boolean {

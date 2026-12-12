@@ -71,7 +71,7 @@ describe('SubcontractPage', () => {
 
     const unplaced = await open(subcontract({ wbsCode: null, workItem: null }), READER);
     expect(unplaced.root.querySelector('.text-muted')?.textContent).toContain(
-      'Not placed in the work breakdown',
+      'Not assigned to a division',
     );
   });
 

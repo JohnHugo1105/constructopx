@@ -109,7 +109,13 @@
   font-size: var(--text-xs);
   font-weight: 650;
   line-height: 1.2;
-  white-space: nowrap;
+  // A long verdict ("Forecast: over budget by ₱10,839,293.29") wraps inside its own row instead of running off a phone screen.
+  max-width: 100%;
+  white-space: normal;
+}
+
+app-status-chip {
+  max-width: 100%;
 }
 
 .chip--success {

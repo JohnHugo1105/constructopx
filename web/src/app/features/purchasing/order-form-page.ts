@@ -23,6 +23,7 @@ import { SessionState } from '../../core/session/session-state';
 import { applyServerErrors, injectFocusFirstInvalid } from '../../shared/forms/server-errors';
 import { todayIn } from '../../shared/presentation/business-time';
 import { formatMoney } from '../../shared/presentation/money';
+import { formatQuantity } from '../../shared/presentation/quantity';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
@@ -145,7 +146,7 @@ export class OrderFormPage {
     this.lines().map((line, index) => ({
       index,
       description: line.description,
-      detail: `${line.quantity} ${line.unit} at ${formatMoney(line.unitCostMinor, this.currency())}`,
+      detail: `${formatQuantity(line.quantity)} ${line.unit} at ${formatMoney(line.unitCostMinor, this.currency())}`,
     })),
   );
   protected readonly savedTotal = computed(() => {

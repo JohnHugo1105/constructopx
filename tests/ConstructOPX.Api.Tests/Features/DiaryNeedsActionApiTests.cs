@@ -10,7 +10,7 @@ using static ConstructOPX.Api.Tests.Features.SiteDiaryTestKit;
 
 namespace ConstructOPX.Api.Tests.Features;
 
-/// <summary>The "Site diary not written yesterday" group of "Needs your action": which projects it lists, who receives it, and that it costs a fixed number of statements.</summary>
+/// <summary>The "Site diary not written yesterday" group of "Needs action": which projects it lists, who receives it, and that it costs a fixed number of statements.</summary>
 public sealed class DiaryNeedsActionApiTests : IClassFixture<ConstructOpxApiFactory>
 {
     private const string Key = "diary-not-written";

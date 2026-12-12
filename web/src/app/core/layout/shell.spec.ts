@@ -129,10 +129,10 @@ describe('Shell on a wide screen', () => {
     ).toHaveLength(0);
   });
 
-  it('shows Admin to someone who can only read the activity log', async () => {
+  it('shows an Activity log entry to someone who can only read it', async () => {
     const { root } = await open({ permissions: [Permission.projectsRead, Permission.auditRead] });
 
-    expect(texts(mainNav(root)!, 'a')).toEqual(['Projects', 'Admin']);
+    expect(texts(mainNav(root)!, 'a')).toEqual(['Projects', 'Activity log']);
   });
 
   it('puts the page title in the header and in the browser tab, and follows the person to the next page', async () => {
@@ -365,7 +365,7 @@ describe('Shell user menu', () => {
     await harness.fixture.whenStable();
 
     expect(TestBed.inject(SessionState).isSignedIn()).toBe(false);
-    expect(router.url).toBe('/sign-in');
+    expect(router.url).toBe('/sign-in?reason=signed-out');
   });
 
   it('stays signed in and says so when sign-out could not reach the server', async () => {

@@ -64,7 +64,7 @@ workDoneFirstLine, authorName, version }`.
 * `void` takes a `reason` (required, up to 300 characters) and `version`, with the same who and when. The voided report is answered, leaves the
   list, and its day can be written again.
 
-## Needs your action
+## Needs action
 
 `GET /api/needs-action` gains the group `diary-not-written` for callers who hold `diary.write`: one row per Active project that has no Posted report
 for yesterday while one exists within the seven days before, with `id` = the project, `label` = its name and `detail` "No report for Sun 1 Nov".

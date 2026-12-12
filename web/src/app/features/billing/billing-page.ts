@@ -61,11 +61,16 @@ import { Receivables } from './billing.models';
             <div class="totals__item totals__item--main">
               <dt>Still to collect</dt>
               <dd class="money">{{ info.outstanding }}</dd>
+              @if (info.allOverdue) {
+                <dd class="totals__note">All of it is overdue.</dd>
+              }
             </div>
-            <div class="totals__item">
-              <dt>Overdue</dt>
-              <dd class="money">{{ info.overdue }}</dd>
-            </div>
+            @if (!info.allOverdue) {
+              <div class="totals__item">
+                <dt>Overdue</dt>
+                <dd class="money">{{ info.overdue }}</dd>
+              </div>
+            }
             <div class="totals__item">
               <dt>Retention held</dt>
               <dd class="money">{{ info.retention }}</dd>
@@ -184,6 +189,12 @@ import { Receivables } from './billing.models';
       }
     }
 
+    .totals__note {
+      font-size: var(--text-sm);
+      font-weight: 400;
+      color: var(--color-danger);
+    }
+
     .totals__item--main {
       grid-column: 1 / -1;
 
@@ -256,6 +267,8 @@ export class BillingPage {
     return {
       outstanding: money(data.outstandingMinor),
       overdue: money(data.overdueMinor),
+      /** The same figure as "still to collect": one tile says it, so the page never shows one amount three times. */
+      allOverdue: data.overdueMinor > 0 && data.overdueMinor === data.outstandingMinor,
       retention: money(data.retentionHeldMinor),
       rows: data.rows.items.map((row) => ({
         id: row.projectId,

@@ -118,14 +118,14 @@ describe('BondsPage', () => {
   it('says what is posted and held in one line, leaving out a side that has nothing', async () => {
     const { root } = await open();
     expect(text(root, '.summary')).toBe(
-      'Posted by us: ₱6,250,000.50 in 2 bonds. Received from firms: ₱300,000.00 in 1 bond.',
+      'Posted by us: ₱6,250,000.50 in 2 bonds. Received from suppliers: ₱300,000.00 in 1 bond.',
     );
 
     TestBed.resetTestingModule();
     const onlyReceived = await open({
       totals: totals({ posted: { activeCount: 0, activeAmountMinor: 0 } }),
     });
-    expect(text(onlyReceived.root, '.summary')).toBe('Received from firms: ₱300,000.00 in 1 bond.');
+    expect(text(onlyReceived.root, '.summary')).toBe('Received from suppliers: ₱300,000.00 in 1 bond.');
   });
 
   it('shows no attention line when nothing has expired or is about to', async () => {
@@ -158,7 +158,7 @@ describe('BondsPage', () => {
     buttonNamed(root, 'Filters').click();
     await settle(harness.fixture);
     const filters = root.querySelector('#bond-filters')!;
-    expect(texts(filters, '.filters__label')).toEqual(['Show', 'Project', 'Whose', 'Kind']);
+    expect(texts(filters, '.filters__label')).toEqual(['Show', 'Project', 'Posted or received', 'Kind']);
     // The register lists archived projects too: their bonds still lapse.
     expect(texts(filters, 'label:nth-child(2) option')).toEqual([
       'All projects',

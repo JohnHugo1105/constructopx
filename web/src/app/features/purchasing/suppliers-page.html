@@ -7,7 +7,7 @@
     <div class="toolbar">
       <app-search-box
         class="toolbar__search"
-        label="Search firms by name or contact person"
+        label="Search suppliers by name or contact person"
         placeholder="Search suppliers"
         [value]="state.query.values().search"
         (searched)="state.query.set({ search: $event }, { replace: true })"
@@ -15,12 +15,12 @@
       @if (canManage()) {
         <a appButton variant="primary" routerLink="/purchasing/suppliers/new">
           <app-icon name="plus" [size]="18" />
-          Add a firm
+          Add a supplier
         </a>
       }
     </div>
 
-    <div class="filter-chips" role="group" aria-label="Filter by kind of firm">
+    <div class="filter-chips" role="group" aria-label="Filter by kind of supplier">
       @for (kind of kinds; track kind) {
         <button
           type="button"
@@ -35,7 +35,7 @@
 
     <label class="toggle">
       <input type="checkbox" [checked]="state.query.values().archived" (change)="archivedChanged($event)" />
-      <span>Show archived firms</span>
+      <span>Show archived suppliers</span>
     </label>
   </div>
 
@@ -54,7 +54,7 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th scope="col">Firm</th>
+                <th scope="col">Supplier</th>
                 <th scope="col">Kind</th>
                 <th scope="col">Contact</th>
               </tr>
@@ -95,22 +95,22 @@
       }
     </div>
 
-    <app-pager [page]="state.query.values().page" [pageSize]="state.pageSize" [total]="state.total()" noun="firms" (pageChange)="state.query.setPage($event)" />
+    <app-pager [page]="state.query.values().page" [pageSize]="state.pageSize" [total]="state.total()" noun="suppliers" (pageChange)="state.query.setPage($event)" />
   } @else if (!state.error()) {
     @if (state.query.isFiltered()) {
-      <app-empty-state icon="search" title="No firms match" message="Try a different search or kind of firm.">
-        <button appButton type="button" (click)="state.query.reset()">Show all firms</button>
+      <app-empty-state icon="search" title="No suppliers match" message="Try a different search or kind of supplier.">
+        <button appButton type="button" (click)="state.query.reset()">Show all suppliers</button>
       </app-empty-state>
     } @else {
       <app-empty-state
         icon="building"
-        title="No firms yet"
-        [message]="canManage() ? 'Add the firms you buy from or hire, so orders and invoices always name them the same way.' : 'A cost engineer or accountant can add the first firm.'"
+        title="No suppliers yet"
+        [message]="canManage() ? 'Add the suppliers you buy from or hire, so orders and invoices always name them the same way.' : 'A cost engineer or accountant can add the first supplier.'"
       >
         @if (canManage()) {
           <a appButton variant="primary" routerLink="/purchasing/suppliers/new">
             <app-icon name="plus" [size]="18" />
-            Add a firm
+            Add a supplier
           </a>
         }
       </app-empty-state>

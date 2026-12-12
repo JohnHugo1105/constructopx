@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { SessionState } from '../../core/session/session-state';
-import { settle, text, texts, type } from '../../testing/dom';
+import { buttonNamed, settle, text, texts, type } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { ApiError } from '../../core/api/api-error';
 import { ruleViolation, validationError } from '../workforce/workforce.fixtures';
@@ -68,17 +68,20 @@ const quantities = (root: HTMLElement) =>
   );
 
 describe('RecordDeliveryDialog', () => {
-  it('starts every line that still has something to come at what is left, and leaves out a line that has all arrived', async () => {
-    const { root } = await open({});
+  it('starts every line empty with what is still to come as the hint, fills them with Receive all, and leaves out a line that has all arrived', async () => {
+    const { root, fixture } = await open({});
 
     expect(texts(root, '.input-group__affix')).toEqual(['pc', 'kg']);
+    expect(quantities(root)).toEqual(['', '']);
+    buttonNamed(root, 'Receive all').click();
+    await settle(fixture);
     expect(quantities(root)).toEqual(['6', '3']);
     expect(texts(root, '.field__label').filter((label) => label.startsWith('Line'))).toEqual([
       'Line 1: Rebar 16 mm',
       'Line 2: Tie wire',
     ]);
-    expect(texts(root, '.field__hint')).toContain('Ordered 10, received 4, 6 left.');
-    expect(texts(root, '.field__hint')).toContain('Ordered 3.');
+    expect(texts(root, '.field__hint')).toContain('Ordered 10, received 4. 6 still to come.');
+    expect(texts(root, '.field__hint')).toContain('Ordered 3. All still to come.');
     expect(root.textContent).not.toContain('Cement');
     expect(text(root, 'button[type="submit"]')).toBe('Record delivery');
   });
@@ -145,7 +148,9 @@ describe('RecordDeliveryDialog', () => {
         }),
       );
     });
-    const { root, submit } = await open({ recordDelivery });
+    const { root, fixture, submit } = await open({ recordDelivery });
+    buttonNamed(root, 'Receive all').click();
+    await settle(fixture);
     type(root, 'input[formcontrolname="deliveryReceiptNumber"]', 'DR-0001');
 
     await submit();
@@ -173,6 +178,8 @@ describe('RecordDeliveryDialog', () => {
     const { root, fixture, submit } = await open({ recordDelivery });
     const reloaded = vi.fn();
     fixture.componentInstance.reloaded.subscribe(reloaded);
+    buttonNamed(root, 'Receive all').click();
+    await settle(fixture);
 
     await submit();
     expect(text(root, 'app-api-error-alert')).toContain('This order is closed.');

@@ -3,6 +3,7 @@ using ConstructOPX.Application.Features.Costing;
 using ConstructOPX.Application.Features.Subcontracts;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Identity;
+using ConstructOPX.Domain.Features.Organizations;
 using ConstructOPX.Domain.Features.Projects;
 using ConstructOPX.Domain.Features.Subcontracts;
 using ConstructOPX.Domain.Features.Suppliers;
@@ -86,7 +87,11 @@ internal sealed class SubcontractReader(ConstructOpxDbContext db) : ISubcontract
                 row.Subcontract.RetentionReleasedMinor,
                 row.Subcontract.NetPayableMinor,
                 row.Subcontract.PaidOnClaimsMinor,
-                row.Subcontract.Version
+                row.Subcontract.Version,
+                row.Subcontract.VatRateBps,
+                row.Subcontract.CertifiedNetMinor,
+                row.Subcontract.CertifiedGrossMinor,
+                Basis = db.Set<Organization>().Select(organization => organization.VarianceBasis).FirstOrDefault()
             })
             .ToListAsync(cancellationToken);
 
@@ -94,8 +99,12 @@ internal sealed class SubcontractReader(ConstructOpxDbContext db) : ISubcontract
             row.FirmName, row.ProjectId, row.ProjectName, row.SubProjectName, row.Status.ToString(), row.VatTreatment.ToString(), row.RevisedSumMinor,
             row.CertifiedWorkMinor, Subcontract.PercentCertifiedBps(row.CertifiedWorkMinor, row.RevisedSumMinor),
             row.RetentionHeldMinor - row.RetentionReleasedMinor, row.PaidOnClaimsMinor + row.RetentionReleasedMinor,
-            row.NetPayableMinor - row.PaidOnClaimsMinor, row.Version)).ToArray(), total, page);
+            row.NetPayableMinor - row.PaidOnClaimsMinor, row.Version, row.Basis.ToString(), RevisedAmounts(row.RevisedSumMinor, row.VatTreatment, row.VatRateBps).NetMinor,
+            RevisedAmounts(row.RevisedSumMinor, row.VatTreatment, row.VatRateBps).GrossMinor, row.CertifiedNetMinor, row.CertifiedGrossMinor)).ToArray(), total, page);
     }
+
+    private static LineAmounts RevisedAmounts(long revisedSumMinor, VatTreatment treatment, int vatRateBps) =>
+        LineAmounts.FromBase(Math.Max(0, revisedSumMinor), treatment, vatRateBps);
 
     public async Task<SubcontractDto?> GetAsync(Guid id, CancellationToken cancellationToken)
     {

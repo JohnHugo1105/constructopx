@@ -45,13 +45,15 @@ export function methodsFor(agency: StatutoryAgency): readonly StatutoryMethod[] 
   return agency === 'WithholdingTax' ? ['TaxBrackets'] : ['Brackets', 'Percentage'];
 }
 
-/** Where a deduction came from, in a few words: "SSS, calculated", "PhilHealth, adjusted". Null for one typed by a person. */
+/**
+ * How a calculated deduction was reached, as a small tag beside its name (the name already says which agency): "Calculated", "Adjusted",
+ * "Limited to the pay". Null for one typed by a person.
+ */
 export function deductionSource(deduction: PayrollDeduction): string | null {
   if (deduction.source !== 'Statutory' || !deduction.agency) return null;
-  const agency = AGENCY_LABEL[deduction.agency];
-  if (deduction.isAdjusted) return `${agency}, adjusted`;
-  if (deduction.isLimited) return `${agency}, limited to the pay`;
-  return `${agency}, calculated`;
+  if (deduction.isAdjusted) return 'Adjusted';
+  if (deduction.isLimited) return 'Limited to the pay';
+  return 'Calculated';
 }
 
 /**

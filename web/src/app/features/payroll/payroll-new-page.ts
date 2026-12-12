@@ -8,7 +8,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   AbstractControl,
   FormControl,
@@ -18,7 +18,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, startWith } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { SessionState } from '../../core/session/session-state';
@@ -32,7 +32,7 @@ import { FormField } from '../../shared/ui/form-field/form-field';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { newRequestId } from '../../shared/request-id';
 import { PayrollApi } from './payroll-api';
-import { checkPeriod, defaultPeriod } from './payroll-rules';
+import { checkPeriod, defaultPeriod, periodLabel } from './payroll-rules';
 import { StatutoryApi } from './statutory-api';
 import { needsSetupLines } from './statutory-rules';
 import { StatutoryStatus } from './statutory.models';
@@ -79,8 +79,12 @@ function periodDay(which: 'start' | 'end', today: () => string) {
 
     <div class="card stack stack--loose form-card">
       <p>
-        Takes all attendance that hasn't been paid and locks it. Locked attendance can't be changed
-        until the payroll run is voided.
+        @if (periodText(); as period) {
+          Takes all attendance from {{ period }} that hasn't been paid and locks it.
+        } @else {
+          Takes all attendance in the pay period that hasn't been paid and locks it.
+        }
+        Locked attendance can't be changed until the payroll run is voided.
       </p>
       @for (setup of setupLines(); track setup) {
         <p class="text-muted text-small">{{ setup }}</p>
@@ -116,7 +120,7 @@ function periodDay(which: 'start' | 'end', today: () => string) {
         <div class="form__actions form__actions--sticky">
           <a appButton routerLink="/payroll">Cancel</a>
           <button appButton variant="primary" type="submit" [busy]="saving()">
-            Create payroll run
+            Create payroll run{{ periodText() ? ' for ' + periodText() : '' }}
           </button>
         </div>
       </form>
@@ -140,6 +144,15 @@ export class PayrollNewPage {
       nonNullable: true,
       validators: [Validators.required, periodDay('end', () => this.today)],
     }),
+  });
+
+  private readonly chosen = toSignal(this.form.valueChanges.pipe(startWith(null)), { initialValue: null });
+  /** "1 Dec to 14 Dec 2026" while both days make a valid pay period, so the button says exactly what it locks. */
+  protected readonly periodText = computed(() => {
+    this.chosen();
+    const { periodStart, periodEnd } = this.form.getRawValue();
+    const problems = checkPeriod(periodStart, periodEnd, this.today);
+    return problems.start || problems.end ? '' : periodLabel(periodStart, periodEnd);
   });
 
   protected readonly saving = signal(false);

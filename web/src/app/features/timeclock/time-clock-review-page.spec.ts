@@ -162,7 +162,7 @@ describe('TimeClockReviewPage', () => {
   it('asks for a project first', async () => {
     const { root, days } = await open({ url: '/time-clock' });
 
-    expect(text(root, '.empty__title')).toBe('Choose a project');
+    expect(text(root, '.empty__title')).toBe('No scans to show yet');
     expect(days).not.toHaveBeenCalled();
   });
 
@@ -218,7 +218,7 @@ describe('TimeClockReviewPage', () => {
     });
   });
 
-  it('counts the clean rows for the one primary action, counting a row once its overtime is approved', async () => {
+  it('counts the matching rows for the one primary action, counting a row once its overtime is approved', async () => {
     const { harness, root, confirm } = await open();
 
     expect(text(root, '.review-confirm span')).toBe('1 worker ready to confirm');
@@ -227,7 +227,7 @@ describe('TimeClockReviewPage', () => {
     expect(text(root, '.review-confirm span')).toBe('2 workers ready to confirm');
     expect(root.querySelectorAll('.btn--primary')).toHaveLength(1);
 
-    buttonNamed(root, 'Confirm all clean rows').click();
+    buttonNamed(root, 'Confirm all matching rows').click();
     await settle(harness.fixture);
     expect(confirm).toHaveBeenLastCalledWith({
       projectId: 'p1',

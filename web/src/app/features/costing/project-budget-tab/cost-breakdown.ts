@@ -1,6 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { SessionState } from '../../../core/session/session-state';
 import { formatMoney } from '../../../shared/presentation/money';
+import { Button } from '../../../shared/ui/button/button';
 import { Icon } from '../../../shared/ui/icon/icon';
 import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../../shared/ui/viewport/viewport';
@@ -25,7 +34,7 @@ interface FigureView {
   readonly remaining: string;
   readonly over: boolean;
   readonly used: string;
-  readonly health: ReturnType<typeof presentHealth>;
+  readonly health: Pick<ReturnType<typeof presentHealth>, 'label' | 'tone' | 'icon'>;
 }
 
 interface RowView {
@@ -42,13 +51,16 @@ interface RowView {
  */
 @Component({
   selector: 'app-cost-breakdown',
-  imports: [Icon, StatusChip, UsedBar, ScrollRegion, SegmentedControl],
+  imports: [Button, Icon, StatusChip, UsedBar, ScrollRegion, SegmentedControl],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cost-breakdown.html',
   styleUrl: './cost-breakdown.scss',
 })
 export class CostBreakdown {
   readonly summary = input.required<CostSummary>();
+  /** Whether the person can edit budget lines, so the group with no division offers "Assign to a division". */
+  readonly canAssign = input(false);
+  readonly assignRequested = output<void>();
 
   protected readonly viewport = inject(Viewport);
   /** Six columns need about this much room; with less the divisions are cards, so nothing hides behind a sideways scroll. */
@@ -71,7 +83,7 @@ export class CostBreakdown {
     const view = this.view();
     return breakdownRows(this.summary(), view).map((row) => ({
       row,
-      figures: this.describe(row.figures, currency),
+      figures: this.describe(row.figures, currency, row.unassigned),
       open: this.overrides().get(row.key) ?? startsOpen(row),
       children: row.children.map((child) => ({
         row: child,
@@ -99,7 +111,18 @@ export class CostBreakdown {
     this.overrides.update((map) => new Map(map).set(key, !currentlyOpen));
   }
 
-  private describe(figures: Figures, currency: string): FigureView {
+  private describe(figures: Figures, currency: string, unassigned = false): FigureView {
+    if (unassigned) {
+      // Not an overrun: the budget and the costs here just have no division yet, so they cannot be compared with each other.
+      return {
+        budget: formatMoney(figures.budgetMinor, currency),
+        spent: formatMoney(figures.actualMinor, currency),
+        remaining: '–',
+        over: false,
+        used: '–',
+        health: { label: 'Not assigned', tone: 'neutral', icon: 'minus-circle' },
+      };
+    }
     const remaining = describeRemaining(figures.remainingMinor, currency);
     return {
       budget: formatMoney(figures.budgetMinor, currency),

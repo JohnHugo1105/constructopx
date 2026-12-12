@@ -108,7 +108,7 @@ export class ProjectProgressTab {
     if (!report) return null;
     const value = report.earnedValue;
     const currency = this.session.currencyCode();
-    const extras = [costIndexSentence(value.cpiBps, value.spentMinor), scheduleSentence(value.spiBps, report.plannedFrom ?? null)].filter(
+    const extras = [costIndexSentence(value.cpiBps, value.spentMinor, currency), scheduleSentence(value.spiBps, report.plannedFrom ?? null)].filter(
       (sentence): sentence is Sentence => sentence !== null,
     );
     return {

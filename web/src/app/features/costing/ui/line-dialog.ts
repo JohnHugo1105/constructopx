@@ -100,6 +100,8 @@ export class LineDialog implements OnInit {
   readonly kind = input.required<LineKind>();
   /** The record to edit; leave it out to add a new one. */
   readonly line = input<BudgetLine | CostEntry | null>(null);
+  /** A new cost that starts matched to this purchase order (from the order's "Record invoice"): its first open line is chosen. */
+  readonly forOrderId = input<string | null>(null);
 
   /** The record was saved: the page refreshes its list and the dialog closes. */
   readonly saved = output<BudgetLine | CostEntry>();
@@ -254,6 +256,12 @@ export class LineDialog implements OnInit {
   private async loadOpenLines(): Promise<void> {
     try {
       this.openLines.set(await firstValueFrom(this.purchasing.openLines(this.context.project().id)));
+      const orderId = this.forOrderId();
+      const match = orderId ? this.openLines().find((line) => line.orderId === orderId) : undefined;
+      if (match && this.form.controls.purchaseOrderLineId.value === '') {
+        this.form.controls.purchaseOrderLineId.setValue(match.lineId);
+        this.orderLineChosen();
+      }
     } catch {
       this.openLines.set([]);
     }

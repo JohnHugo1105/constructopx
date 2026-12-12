@@ -183,7 +183,6 @@ describe('DashboardPage', () => {
       '118.01%',
       '₱10,000.00',
       '₱11,800.75',
-      '₱48,496,000.00',
     ]);
     expect(rows[0]!.querySelector('app-status-chip app-icon')).not.toBeNull();
     expect(text(rows[0]!, 'th .cell-sub')).toBe('Active');
@@ -199,22 +198,22 @@ describe('DashboardPage', () => {
     expect(idleRow.textContent).not.toContain('₱0.00');
   });
 
-  it('shows a margin column only when a project has a contract price', async () => {
-    const withPrice = await open();
-    expect(texts(withPrice.root, 'thead th')).toContain('Margin so far');
-    TestBed.resetTestingModule();
+  it('no longer shows the contract price less spent as a column, which read as a profit figure', async () => {
+    const { root } = await open();
 
-    const unpriced = dashboard([
-      row('a', 'A', 'OnTrack', {
-        contractPriceMinor: null,
-        marginAfterActualMinor: null,
-        budgetMarginMinor: null,
-      }),
+    expect(texts(root, 'thead th')).not.toContain('Margin so far');
+    expect(root.textContent).not.toContain('Margin so far');
+  });
+
+  it('never says On track while the server says the forecast is over budget, and words how far over', async () => {
+    const data = dashboard([
+      row('a', 'A', 'OnTrack', { healthSignal: { health: 'OverBudget', source: 'Forecast', overBudgetMinor: 1_080_000_000 } }),
     ]);
-    const noPrice = await open({
-      data: { ...unpriced, totals: { ...unpriced.totals, contractPriceMinor: null } },
-    });
-    expect(texts(noPrice.root, 'thead th')).not.toContain('Margin so far');
+    const { root } = await open({ data });
+
+    const chip = text(root, 'tbody tr app-status-chip');
+    expect(chip).toBe('Forecast: over budget by ₱10,800,000.00');
+    expect(root.querySelector('tbody')!.textContent).not.toContain('On track');
   });
 
   it('shows the headline from every project and a pager for the rest, asking the server for the next page', async () => {

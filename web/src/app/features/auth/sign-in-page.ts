@@ -52,6 +52,8 @@ export class SignInPage {
   protected readonly error = signal<ApiError | null>(null);
   protected readonly needsSetup = signal(false);
   protected readonly sessionEnded = this.route.snapshot.queryParamMap.get('reason') === 'expired';
+  /** The person chose to sign out: the page confirms it, so they know it worked. */
+  protected readonly signedOut = this.route.snapshot.queryParamMap.get('reason') === 'signed-out';
 
   private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('formElement');
   private readonly focusInvalid = injectFocusFirstInvalid();

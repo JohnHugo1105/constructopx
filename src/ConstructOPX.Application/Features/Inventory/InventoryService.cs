@@ -336,7 +336,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
 
     private static string Qty(decimal quantity) => quantity.ToString("0.####", CultureInfo.InvariantCulture);
 
-    private static string Money(long minor, string currencyCode) => $"{currencyCode} {(minor / 100m).ToString("N2", CultureInfo.InvariantCulture)}";
+    private static string Money(long minor, string currencyCode) => CostingInput.MoneyText(minor, currencyCode);
 
     /// <summary>Keeps a name short enough that an audit summary or a cost description can't outgrow its column.</summary>
     private static string Short(string text, int maximum) => text.Length <= maximum ? text : text[..(maximum - 1)].TrimEnd() + "…";

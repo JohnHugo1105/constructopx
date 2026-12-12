@@ -13,7 +13,7 @@ import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { describeBasis, describeRemaining, describeUsed } from '../costing/figures';
-import { presentHealth } from '../costing/health';
+import { presentStatus } from '../costing/health';
 import { CommitmentLine } from '../costing/ui/commitment-line';
 import { isForecastOver } from '../costing/costing.models';
 import { CostPosition } from '../costing/ui/cost-position';
@@ -77,25 +77,20 @@ export class DashboardPage {
     return data !== undefined && data.totals.health !== 'NoActivity';
   });
 
-  /** Margins have a column only when at least one project has a contract price to work them out from. */
-  protected readonly showMargin = computed(
-    () => (this.state.dashboard()?.totals.contractPriceMinor ?? null) !== null,
-  );
-
   /** One page of rows, worst first as the server sorts them, with their words and amounts worked out so the template only prints them. */
   protected readonly rows = computed(() => {
     const data = this.state.dashboard();
     if (!data) return [];
     const currency = this.session.currencyCode();
     return data.projects.map((row) => {
-      const health = presentHealth(row.health);
+      const health = presentStatus(row.healthSignal, row.health, currency);
       const idle = row.health === 'NoActivity';
-      const margin = row.marginAfterActualMinor;
       return {
         row,
         link: ['/projects', row.id, 'budget'],
         status: PROJECT_STATUS[row.status].label,
         health,
+        signal: row.healthSignal,
         idle,
         /** How far over the budget the work done says the project will finish; null when it is not forecast over. */
         forecastOver: isForecastOver(row.progressForecast)
@@ -105,8 +100,6 @@ export class DashboardPage {
         spent: formatMoney(row.actualMinor, currency),
         remaining: describeRemaining(row.remainingMinor, currency),
         used: describeUsed(row.usedBps),
-        margin:
-          margin === null ? null : { text: formatMoney(margin, currency), negative: margin < 0 },
       };
     });
   });

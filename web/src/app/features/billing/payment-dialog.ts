@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
-  OnInit,
   computed,
   inject,
   input,
@@ -68,6 +67,9 @@ import { Bill, PaymentMethod } from './billing.models';
           >
             <app-money-input formControlName="amount" data-autofocus />
           </app-form-field>
+          <button appButton type="button" class="pay-in-full" (click)="payInFull()">
+            Pay in full
+          </button>
           <app-form-field
             label="Date received"
             [control]="form.controls.paidOn"
@@ -115,12 +117,16 @@ import { Bill, PaymentMethod } from './billing.models';
     </app-dialog>
   `,
   styles: `
+    .pay-in-full {
+      justify-self: start;
+    }
+
     .choice-list--inline {
       grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
     }
   `,
 })
-export class PaymentDialog implements OnInit {
+export class PaymentDialog {
   readonly bill = input.required<Bill>();
 
   readonly saved = output<Bill>();
@@ -156,8 +162,10 @@ export class PaymentDialog implements OnInit {
       `Still to collect on this bill: ${formatMoney(this.bill().outstandingMinor, this.session.currencyCode())}.`,
   );
 
-  ngOnInit(): void {
+  /** The usual case of the client settling the whole bill, one tap; the amount otherwise starts empty so a part payment is typed, not typed over. */
+  protected payInFull(): void {
     this.form.controls.amount.setValue(this.bill().outstandingMinor);
+    this.form.controls.amount.markAsDirty();
   }
 
   protected cancel(): void {

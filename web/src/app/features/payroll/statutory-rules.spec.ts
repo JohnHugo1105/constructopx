@@ -20,13 +20,13 @@ const row = (overrides: Partial<StatutoryRow> = {}): StatutoryRow => ({
 });
 
 describe('statutory rules', () => {
-  it('words where a deduction came from', () => {
-    expect(deductionSource(statutory('a', 'Sss', 100))).toBe('SSS, calculated');
+  it('words where a deduction came from, without repeating the agency the line already names', () => {
+    expect(deductionSource(statutory('a', 'Sss', 100))).toBe('Calculated');
     expect(deductionSource(statutory('a', 'PagIbig', 100, { isAdjusted: true }))).toBe(
-      'Pag-IBIG, adjusted',
+      'Adjusted',
     );
     expect(deductionSource(statutory('a', 'WithholdingTax', 0, { isLimited: true }))).toBe(
-      'Withholding tax, limited to the pay',
+      'Limited to the pay',
     );
     expect(deductionSource(manual('m', 'Cash advance', 100))).toBeNull();
   });

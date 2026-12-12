@@ -56,7 +56,7 @@ const TAB_PAGE_SIZE = 100;
           title="No subcontracts on this project"
           [message]="
             canAdd()
-              ? 'Give work to another firm here: its sum and retention, then certify its claims as the work is done.'
+              ? 'Give work to another supplier here: its sum and retention, then certify its claims as the work is done.'
               : 'Subcontracts given on this project will show here.'
           "
         >

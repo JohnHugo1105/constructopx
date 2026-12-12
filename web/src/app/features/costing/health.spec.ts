@@ -5,6 +5,7 @@ import {
   describeAttention,
   healthOf,
   presentHealth,
+  presentStatus,
   sortBySeverity,
 } from './health';
 
@@ -118,5 +119,18 @@ describe('figures', () => {
   it('states the VAT basis in one plain line', () => {
     expect(describeBasis('IncludingVat')).toBe('Amounts include VAT');
     expect(describeBasis('ExcludingVat')).toBe('Amounts exclude VAT');
+  });
+});
+
+describe('presentStatus', () => {
+  it('words a forecast over budget with how far, instead of the plain money-spent health', () => {
+    const chip = presentStatus({ health: 'OverBudget', source: 'Forecast', overBudgetMinor: 1_083_929_329 }, 'OnTrack', 'PHP');
+    expect(chip.label).toBe('Forecast: over budget by ₱10,839,293.29');
+    expect(chip.tone).toBe(presentHealth('OverBudget').tone);
+  });
+
+  it('keeps the plain words when money already spent is the worst signal, and falls back without a status', () => {
+    expect(presentStatus({ health: 'OverBudget', source: 'Spent', overBudgetMinor: 100 }, 'OnTrack', 'PHP').label).toBe('Over budget');
+    expect(presentStatus(null, 'NearLimit', 'PHP').label).toBe(presentHealth('NearLimit').label);
   });
 });

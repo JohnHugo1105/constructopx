@@ -110,14 +110,14 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
         Assert.Equal(185_000, summary.MarginAfterActualMinor);
         Assert.Equal(130_000, summary.BudgetMarginMinor);
 
-        // By division, worst first. "Unclassified" (budget 20,000, actual 30,000, remaining -10,000, 150.00%) is over budget.
+        // By division, worst first, with the group that has no division last. "Not yet assigned to a division" (budget 20,000, actual 30,000, remaining -10,000, 150.00%) is over budget.
         // Division 3 holds the rest: budget 450,000, actual 385,000, remaining 65,000, 385,000 / 450,000 = 85.56%.
         Assert.Equal(2, summary.ByDivision.Count);
-        var unclassified = summary.ByDivision[0];
-        Assert.Equal((null, "Unclassified", 20_000L, 30_000L, -10_000L, (int?)15_000, "OverBudget"),
+        var unclassified = summary.ByDivision[1];
+        Assert.Equal((null, "Not yet assigned to a division", 20_000L, 30_000L, -10_000L, (int?)15_000, "OverBudget"),
             (unclassified.Division, unclassified.Name, unclassified.BudgetMinor, unclassified.ActualMinor, unclassified.RemainingMinor, unclassified.UsedBps, unclassified.Health));
         Assert.Empty(unclassified.Wbs);
-        var concrete = summary.ByDivision[1];
+        var concrete = summary.ByDivision[0];
         Assert.Equal((3, "Concrete", 450_000L, 385_000L, 65_000L, (int?)8_556, "OnTrack"),
             ((int?)concrete.Division, concrete.Name, concrete.BudgetMinor, concrete.ActualMinor, concrete.RemainingMinor, concrete.UsedBps, concrete.Health));
 
@@ -274,14 +274,14 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
         }, rows);
 
         // Overall: budget 150,000, actual 100,000, remaining 50,000, 66.67%. The price and margins add up only projects that have a price (A and C).
-        Assert.Equal(new DashboardTotalsDto(3, 900_000, 150_000, 100_000, 50_000, 6_667, "OnTrack", 860_000, 800_000, HealthCounts: new DashboardHealthCountsDto(1, 0, 0, 1)),
+        Assert.Equal(new DashboardTotalsDto(3, 900_000, 150_000, 100_000, 50_000, 6_667, "OnTrack", 860_000, 800_000, HealthCounts: new DashboardHealthCountsDto(1, 0, 0, 1), HealthSignal: new HealthSignalDto("OnTrack", "Spent", 0)),
             dashboard.Totals);
 
         // With archived projects: D adds budget 10,000 and a contract price of 100,000 (margin 100,000 now, 90,000 on budget).
         var all = await client.GetAsync<DashboardDto>("/api/reports/dashboard?includeArchived=true");
         Assert.Equal(["B Villas", "A Tower", "D Annex", "C Clinic"], all.Projects.Select(row => row.Name));
         Assert.Equal("Archived", all.Projects[2].Status);
-        Assert.Equal(new DashboardTotalsDto(4, 1_000_000, 160_000, 100_000, 60_000, 6_250, "OnTrack", 960_000, 890_000, HealthCounts: new DashboardHealthCountsDto(1, 0, 0, 2)),
+        Assert.Equal(new DashboardTotalsDto(4, 1_000_000, 160_000, 100_000, 60_000, 6_250, "OnTrack", 960_000, 890_000, HealthCounts: new DashboardHealthCountsDto(1, 0, 0, 2), HealthSignal: new HealthSignalDto("OnTrack", "Spent", 0)),
             all.Totals);
 
         // The dashboard and each project page come from the same calculation.
@@ -414,7 +414,7 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
         Assert.Equal(HttpStatusCode.NotFound, (await theirs.GetAsync($"/api/projects/{project.Id}/cost-summary/export")).StatusCode);
         var theirDashboard = await theirs.GetAsync<DashboardDto>("/api/reports/dashboard?includeArchived=true");
         Assert.Empty(theirDashboard.Projects);
-        Assert.Equal(new DashboardTotalsDto(0, null, 0, 0, 0, null, "NoActivity", null, null, HealthCounts: new DashboardHealthCountsDto(0, 0, 0, 0)), theirDashboard.Totals);
+        Assert.Equal(new DashboardTotalsDto(0, null, 0, 0, 0, null, "NoActivity", null, null, HealthCounts: new DashboardHealthCountsDto(0, 0, 0, 0), HealthSignal: new HealthSignalDto("NoActivity", "Spent", 0)), theirDashboard.Totals);
 
         // Their own busy project does not leak into mine.
         await MakeProjectWithActivityAsync(theirs, "Theirs");
@@ -446,7 +446,7 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
             "3|Concrete|3400|Precast Concrete|1000.00|1000.01|-0.01|100.00|Over budget|With VAT",
             "3|Concrete|3500|Cementitious Decks and Underlayment|0.00|50.00|-50.00||Not budgeted|With VAT",
             "3|Concrete|3600|Grouts|500.00|0.00|500.00|0.00|On track|With VAT",
-            "|Unclassified|||200.00|300.00|-100.00|150.00|Over budget|With VAT"
+            "|Not yet assigned to a division|||200.00|300.00|-100.00|150.00|Over budget|With VAT"
         }, rows);
 
         // A negative remaining is a number, not text: it is not given the injection apostrophe.

@@ -5,6 +5,7 @@ import { SessionState } from '../../core/session/session-state';
 import { formatDate, todayIn } from '../../shared/presentation/business-time';
 import { formatMoney } from '../../shared/presentation/money';
 import { Button } from '../../shared/ui/button/button';
+import { Menu } from '../../shared/ui/menu/menu';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { ChangeRateDialog } from './change-rate-dialog';
 import { rateInForce } from './rate-change';
@@ -20,15 +21,24 @@ import { WorkerDetail } from './workforce.models';
  */
 @Component({
   selector: 'app-worker-pay-panel',
-  imports: [Button, ChangeRateDialog, WorkerStatutoryDialog],
+  imports: [Button, Menu, ChangeRateDialog, WorkerStatutoryDialog],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card" aria-labelledby="pay-heading">
       <div class="panel-head">
         <h2 id="pay-heading" class="card__title">Pay</h2>
-        @if (canChange()) {
-          <button appButton type="button" (click)="changing.set(true)">Change pay rate</button>
-        }
+        <div class="pay__actions">
+          @if (canChange()) {
+            <button appButton type="button" (click)="changing.set(true)">Change pay rate</button>
+          }
+          @if (showsPay() && contributions() && canChangeContributions()) {
+            <app-menu label="More" ariaLabel="More pay actions" align="end">
+              <button type="button" class="menu__item" (click)="editingContributions.set(true)">
+                Change contributions
+              </button>
+            </app-menu>
+          }
+        </div>
       </div>
 
       @if (!showsPay()) {
@@ -51,16 +61,6 @@ import { WorkerDetail } from './workforce.models';
         @if (contributions(); as words) {
           <div class="pay__statutory">
             <p class="text-small"><span class="text-muted">Contributions:</span> {{ words }}</p>
-            @if (canChangeContributions()) {
-              <button
-                appButton
-                variant="ghost"
-                type="button"
-                (click)="editingContributions.set(true)"
-              >
-                Change contributions
-              </button>
-            }
           </div>
         }
 
@@ -136,6 +136,12 @@ import { WorkerDetail } from './workforce.models';
   styles: `
     :host {
       display: block;
+    }
+
+    .pay__actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2);
     }
 
     .pay__rate {

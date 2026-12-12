@@ -34,13 +34,18 @@ public sealed record SubcontractListQuery(Guid? ProjectId, Guid? SubcontractorId
 
 public sealed record SubcontractListFilter(Guid? ProjectId, Guid? SubcontractorId, SubcontractStatus? Status, string? Search);
 
-/// <summary>One row of the list. Base amounts are on the subcontract's own VAT treatment.</summary>
+/// <summary>
+/// One row of the list. <c>RevisedSumMinor</c> is on the subcontract's own VAT treatment; the net and gross pairs give the same revised sum and
+/// certified work before VAT and with VAT, and <c>Basis</c> (IncludingVat or ExcludingVat) is the company's comparison setting, so a column
+/// can show one basis on every row.
+/// </summary>
 /// <param name="RetentionHeldMinor">Retention still held (held on certified claims minus what was released).</param>
 /// <param name="PaidMinor">Every recorded payment: against claims and retention released.</param>
 /// <param name="OutstandingMinor">Net payable on certified claims not yet paid.</param>
 public sealed record SubcontractListItemDto(Guid Id, string Number, string Title, Guid SubcontractorId, string SubcontractorName, Guid ProjectId,
     string ProjectName, string? SubProjectName, string Status, string VatTreatment, long RevisedSumMinor, long CertifiedWorkMinor,
-    int? PercentCertifiedBps, long RetentionHeldMinor, long PaidMinor, long OutstandingMinor, int Version);
+    int? PercentCertifiedBps, long RetentionHeldMinor, long PaidMinor, long OutstandingMinor, int Version,
+    string Basis = "IncludingVat", long RevisedSumNetMinor = 0, long RevisedSumGrossMinor = 0, long CertifiedNetMinor = 0, long CertifiedGrossMinor = 0);
 
 /// <summary>A progress claim. Every figure comes from the domain; a draft has no number and <c>IsStale</c> says its chain has moved.</summary>
 public sealed record SubcontractClaimDto(Guid Id, int? ClaimNumber, string Status, DateOnly ClaimDate, DateOnly PeriodEnd, long CumulativeWorkMinor,

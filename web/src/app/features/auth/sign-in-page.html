@@ -14,6 +14,10 @@
     >
   }
 
+  @if (signedOut) {
+    <app-alert tone="success">You've been signed out.</app-alert>
+  }
+
   <app-api-error-alert [error]="error()" />
 
   <form class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
@@ -49,4 +53,6 @@
       Sign in
     </button>
   </form>
+
+  <p class="text-muted text-small">Forgot your password? Ask your administrator to reset it.</p>
 </app-auth-frame>

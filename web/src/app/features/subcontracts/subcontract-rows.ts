@@ -5,7 +5,7 @@ import { formatMoney } from '../../shared/presentation/money';
 import { formatBps } from '../../shared/presentation/percent';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../shared/ui/viewport/viewport';
-import { SUBCONTRACT_STATUS, VAT_WORDS } from './subcontract-presentation';
+import { SUBCONTRACT_STATUS } from './subcontract-presentation';
 import { SubcontractListItem } from './subcontracts.models';
 
 /**
@@ -24,9 +24,15 @@ import { SubcontractListItem } from './subcontracts.models';
             <tr>
               <th scope="col">Subcontract</th>
               <th scope="col">Status</th>
-              <th scope="col" class="num">Revised sum</th>
-              <th scope="col" class="num">Certified</th>
-              <th scope="col" class="num">Owed</th>
+              <th scope="col" class="num">
+                Revised sum <span class="cell-sub">{{ basisWords() }}</span>
+              </th>
+              <th scope="col" class="num">
+                Certified <span class="cell-sub">{{ basisWords() }}</span>
+              </th>
+              <th scope="col" class="num">
+                Owed <span class="cell-sub">after deductions</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -41,7 +47,7 @@ import { SubcontractListItem } from './subcontracts.models';
                 </td>
                 <td class="num">
                   {{ row.revised }}
-                  <span class="cell-sub">{{ row.vat }}</span>
+                  <span class="cell-sub">{{ row.revisedOther }}</span>
                 </td>
                 <td class="num">
                   {{ row.certified }}
@@ -68,7 +74,7 @@ import { SubcontractListItem } from './subcontracts.models';
             <p class="text-small text-muted">{{ row.sub }}</p>
             <p class="text-small">
               Certified <span class="money">{{ row.certified }}</span> of
-              <span class="money">{{ row.revised }}</span> {{ row.vat }}
+              <span class="money">{{ row.revised }}</span> {{ basisWords() }}
               @if (row.percent) {
                 ({{ row.percent }})
               }
@@ -92,6 +98,25 @@ export class SubcontractRows {
   protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
 
+  private readonly withVat = computed(() => (this.items()[0]?.basis ?? 'IncludingVat') === 'IncludingVat');
+  protected readonly basisWords = computed(() => (this.withVat() ? 'with VAT' : 'before VAT'));
+  protected readonly otherWords = computed(() => (this.withVat() ? 'before VAT' : 'with VAT'));
+
+  private onBasis(item: SubcontractListItem, which: 'revised' | 'certified'): number {
+    return this.pick(item, which, this.withVat());
+  }
+
+  private otherBasis(item: SubcontractListItem, which: 'revised' | 'certified'): number {
+    return this.pick(item, which, !this.withVat());
+  }
+
+  /** The server's own net and gross figures; an older answer without them falls back to the one amount it has. */
+  private pick(item: SubcontractListItem, which: 'revised' | 'certified', gross: boolean): number {
+    const fallback = which === 'revised' ? item.revisedSumMinor : item.certifiedWorkMinor;
+    if (which === 'revised') return (gross ? item.revisedSumGrossMinor : item.revisedSumNetMinor) ?? fallback;
+    return (gross ? item.certifiedGrossMinor : item.certifiedNetMinor) ?? fallback;
+  }
+
   protected readonly rows = computed(() => {
     const currency = this.session.currencyCode();
     return this.items().map((item) => {
@@ -101,9 +126,10 @@ export class SubcontractRows {
         heading: `${item.number} ${item.title}`,
         sub: this.showProject() ? `${item.subcontractorName} · ${place}` : item.subcontractorName,
         status: SUBCONTRACT_STATUS[item.status],
-        revised: formatMoney(item.revisedSumMinor, currency),
-        vat: VAT_WORDS[item.vatTreatment],
-        certified: formatMoney(item.certifiedWorkMinor, currency),
+        // One basis on every row (the company's comparison setting), so the column can be read down and added; the other basis is a note.
+        revised: formatMoney(this.onBasis(item, 'revised'), currency),
+        revisedOther: `${formatMoney(this.otherBasis(item, 'revised'), currency)} ${this.otherWords()}`,
+        certified: formatMoney(this.onBasis(item, 'certified'), currency),
         percent: item.certifiedWorkMinor > 0 && item.percentCertifiedBps !== null ? formatBps(item.percentCertifiedBps) : '',
         owed: item.outstandingMinor > 0 ? formatMoney(item.outstandingMinor, currency) : '',
       };

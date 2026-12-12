@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, Subject, of, throwError } from 'rxjs';
@@ -100,6 +100,13 @@ async function open(
 }
 
 const actionButtons = (root: HTMLElement) => texts(root, '.head__actions .btn');
+/** Void payroll sits under More, away from the main action. */
+async function voidFromMenu(root: HTMLElement, fixture: ComponentFixture<unknown>): Promise<void> {
+  buttonNamed(root, 'More').click();
+  await settle(fixture);
+  buttonNamed(root, 'Void payroll').click();
+  await settle(fixture);
+}
 
 describe('PayrollRunPage start-up requests', () => {
   it('asks for the set-up status and the contributions together once the run is read, not one after the other', async () => {
@@ -175,7 +182,7 @@ describe('PayrollRunPage who can do what', () => {
   it('lets a preparer enter deductions and void a draft, and tells them an accountant approves', async () => {
     const { root } = await open(run(), PREPARER);
 
-    expect(actionButtons(root)).toEqual(['Void payroll']);
+    expect(actionButtons(root)).toEqual(['Copy link for an accountant', 'More']);
     expect(texts(root, 'button')).toContain('Edit deductions');
     expect(text(root, 'app-alert .alert__title')).toBe('An accountant approves payroll');
     expect(text(root, 'app-alert')).toContain('ask an accountant to approve this payroll');
@@ -184,7 +191,7 @@ describe('PayrollRunPage who can do what', () => {
   it('gives an approver the approve button and no note', async () => {
     const { root } = await open(run(), APPROVER);
 
-    expect(actionButtons(root)).toEqual(['Approve payroll', 'Void payroll']);
+    expect(actionButtons(root)).toEqual(['Approve payroll', 'More']);
     expect(root.querySelector('app-alert')).toBeNull();
   });
 
@@ -205,7 +212,7 @@ describe('PayrollRunPage who can do what', () => {
     TestBed.resetTestingModule();
 
     const { root } = await open(approved(), APPROVER);
-    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'Void payroll']);
+    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'More']);
   });
 
   it('tells an approved payroll that some workers are owed 13th-month pay, and links to prepare it', async () => {
@@ -268,7 +275,7 @@ describe('PayrollRunPage approving', () => {
     expect(approve).toHaveBeenCalledWith('run1', 2);
     expect(root.querySelector('app-approve-run-dialog')).toBeNull();
     expect(text(root, '.head app-status-chip')).toBe('Approved');
-    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'Void payroll']);
+    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'More']);
   });
 
   it('keeps the dialog open on a refusal, says it in the API’s words and offers to reload', async () => {
@@ -319,8 +326,7 @@ describe('PayrollRunPage voiding', () => {
     const voidRun = stub(() => of(run({ status: 'Voided', voidReason: 'Prepared by mistake' })));
     const { root, fixture } = await open(run(), PREPARER, { void: voidRun });
 
-    buttonNamed(root, 'Void payroll').click();
-    await settle(fixture);
+    await voidFromMenu(root, fixture);
     const dialog = root.querySelector('app-void-run-dialog')!;
     expect(text(dialog, '.dialog__body p')).toBe(
       'Voiding this draft releases its attendance so it can be paid in a new payroll. The draft stays on record.',
@@ -344,8 +350,7 @@ describe('PayrollRunPage voiding', () => {
   it('says an approved payroll also reverses the labor cost already posted, and to which projects', async () => {
     const { root, fixture } = await open(approved(), APPROVER);
 
-    buttonNamed(root, 'Void payroll').click();
-    await settle(fixture);
+    await voidFromMenu(root, fixture);
 
     const dialog = root.querySelector('app-void-run-dialog')!;
     expect(text(dialog, '.dialog__body p')).toBe(
@@ -362,8 +367,7 @@ describe('PayrollRunPage voiding', () => {
     const voidRun = stub(() => throwError(() => conflict()));
     const { root, fixture } = await open(run(), PREPARER, { void: voidRun });
 
-    buttonNamed(root, 'Void payroll').click();
-    await settle(fixture);
+    await voidFromMenu(root, fixture);
     const dialog = root.querySelector('app-void-run-dialog')!;
     type(dialog, 'textarea', 'Wrong period');
     buttonNamed(dialog, 'Void payroll').click();
@@ -554,9 +558,9 @@ describe('PayrollRunPage contributions and tax', () => {
     await settle(fixture);
     const detail = root.querySelector('.detail-row')!;
     expect(texts(detail, 'section[aria-label^="Deductions"] li .text-small')).toEqual([
-      'SSS, adjusted',
+      'Adjusted',
       'Reason: Agency statement',
-      'Withholding tax, limited to the pay',
+      'Limited to the pay',
     ]);
     expect(texts(detail, '.detail__note')).toEqual([
       'Deductions were limited to the pay.',

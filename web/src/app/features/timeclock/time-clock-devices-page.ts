@@ -413,15 +413,22 @@ export class TimeClockDevicesPage {
   protected readonly capabilityTitle = computed(() =>
     this.list.hasValue() && this.list.value().capability.status === 'Available'
       ? 'Time clock: Available'
-      : 'Time clock: Needs setup',
+      : this.registered()
+        ? 'Time clock: No scans yet'
+        : 'Time clock: Needs setup',
   );
 
+  /** A clock is registered but has not sent a scan: the banner must not say "register one below" above a registered clock. */
+  private readonly registered = computed(() => this.list.hasValue() && this.list.value().items.length > 0);
+
   /** The server's capability line without its leading "Time clock: ..." words, which the title already says. */
-  protected readonly capabilityText = computed(() =>
-    this.list.hasValue()
-      ? this.list.value().capability.message.replace(/^Time clock: [^.]*\.\s*/, '')
-      : '',
-  );
+  protected readonly capabilityText = computed(() => {
+    if (!this.list.hasValue()) return '';
+    const status = this.list.value().capability.status;
+    if (status !== 'Available' && this.registered())
+      return "A time clock is registered but has not sent any scans yet. Enter its key on the machine. Until scans arrive, record attendance on the project's Team tab.";
+    return this.list.value().capability.message.replace(/^Time clock: [^.]*\.\s*/, '');
+  });
 
   protected asError(failure: unknown): ApiError {
     return asApiError(failure);

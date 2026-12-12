@@ -20,6 +20,7 @@ import { formatDate, todayIn } from '../../shared/presentation/business-time';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
+import { Control } from '../../shared/ui/form-field/control';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
@@ -49,7 +50,7 @@ import {
 /**
  * Reviewing the time clock (`/time-clock`, timeclock.review): pick a project and a day (by default the earliest day still waiting), see each worker's
  * day worked out from the scans, approve overtime row by row, fix a missing or wrong scan, and confirm. Confirming records the attendance; nothing is
- * confirmed by itself. "Confirm all clean rows" is the one primary action. Hours only: pay is never shown here.
+ * confirmed by itself. "Confirm all matching rows" is the one primary action. Hours only: pay is never shown here.
  */
 @Component({
   selector: 'app-time-clock-review-page',
@@ -59,6 +60,7 @@ import {
     Alert,
     ApiErrorAlert,
     Button,
+    Control,
     EmptyState,
     Pager,
     Skeleton,
@@ -78,7 +80,7 @@ import {
       }
       @if (canManage() && day()) {
         <button appButton type="button" (click)="importing.set(true)">
-          Import a machine's file
+          Import a file from the time clock
         </button>
       }
     </app-page-header>
@@ -102,7 +104,7 @@ import {
           <label class="field">
             <span class="field__label">Day</span>
             <input
-              class="input"
+              appControl
               type="date"
               [max]="today()"
               [value]="day()?.workDate ?? date() ?? ''"
@@ -115,8 +117,8 @@ import {
       @if (!projectId()) {
         <app-empty-state
           icon="clock"
-          title="Choose a project"
-          message="See the scans of its crew a day at a time, and confirm them as attendance."
+          title="No scans to show yet"
+          message="Choose a project above to see the scans of its crew a day at a time, and confirm them as attendance."
         />
       } @else if (loadError(); as problem) {
         <app-api-error-alert
@@ -281,7 +283,7 @@ import {
                 [busy]="confirming() === 'all'"
                 (click)="confirmAll()"
               >
-                Confirm all clean rows
+                Confirm all matching rows
               </button>
             </div>
           }
@@ -464,7 +466,7 @@ export class TimeClockReviewPage {
   protected readonly removing = signal<{ punch: TimeClockPunch; name: string } | null>(null);
   protected readonly importing = signal(false);
 
-  /** The rows on the page that "Confirm all clean rows" takes: no exception, and any overtime approved. The server decides again when it confirms. */
+  /** The rows on the page that "Confirm all matching rows" takes: no exception, and any overtime approved. The server decides again when it confirms. */
   private readonly cleanRows = computed(() =>
     (this.day()?.items ?? []).filter(
       (row) =>

@@ -107,7 +107,16 @@ public readonly record struct MeasuredAmounts(long NetMinor, long GrossMinor)
 /// measured shows nothing. A separate signal from <c>Health</c>, which only compares money spent with the budget.</param>
 public sealed record DashboardProjectRowDto(Guid Id, string Name, string Status, long? ContractPriceMinor, long BudgetMinor, long ActualMinor,
     long RemainingMinor, int? UsedBps, string Health, long? MarginAfterActualMinor, long? BudgetMarginMinor,
-    CommitmentPositionDto? Commitments = null, ProgressForecastDto? ProgressForecast = null);
+    CommitmentPositionDto? Commitments = null, ProgressForecastDto? ProgressForecast = null, HealthSignalDto? HealthSignal = null);
+
+/// <summary>
+/// The one verdict a project's health chip shows: the worst of money spent against the budget, the forecast with committed orders, and
+/// the forecast from the work done (so a project is never "on track" beside a forecast that finishes over budget).
+/// </summary>
+/// <param name="Health">OnTrack, NearLimit, OverBudget, Unbudgeted or NoActivity: the worst of the signals.</param>
+/// <param name="Source">Spent, Committed or Forecast: which signal gave that health, so the chip can say what it is about.</param>
+/// <param name="OverBudgetMinor">How far over the budget that signal is; zero when it is not over.</param>
+public sealed record HealthSignalDto(string Health, string Source, long OverBudgetMinor);
 
 /// <summary>
 /// The overall row. Budget, actual and remaining add up every project in the list. The contract price and the two margins add up only the
@@ -117,7 +126,7 @@ public sealed record DashboardProjectRowDto(Guid Id, string Name, string Status,
 /// with a positive <c>OverBudgetMinor</c>); 0 when none is.</param>
 public sealed record DashboardTotalsDto(int ProjectCount, long? ContractPriceMinor, long BudgetMinor, long ActualMinor, long RemainingMinor,
     int? UsedBps, string Health, long? MarginAfterActualMinor, long? BudgetMarginMinor, CommitmentPositionDto? Commitments = null,
-    int ForecastOverBudgetCount = 0, DashboardHealthCountsDto? HealthCounts = null);
+    int ForecastOverBudgetCount = 0, DashboardHealthCountsDto? HealthCounts = null, HealthSignalDto? HealthSignal = null);
 
 /// <summary>How many of every listed project (not only the rows of the page) are in each budget state, so the headline never depends on the page.</summary>
 public sealed record DashboardHealthCountsDto(int OverBudget, int Unbudgeted, int NearLimit, int OnTrack);
@@ -167,4 +176,4 @@ public sealed record ProgressForecastDto(long EstimateAtCompletionMinor, long Ov
 public sealed record CostSummaryDto(Guid ProjectId, string ProjectName, string ProjectStatus, string Basis, long? ContractPriceMinor,
     BudgetPositionDto Position, long? MarginAfterActualMinor, long? BudgetMarginMinor, IReadOnlyList<DivisionSummaryDto> ByDivision,
     IReadOnlyList<SubProjectSummaryDto> BySubProject, IReadOnlyList<ItemTypeSummaryDto> ByItemType, CommitmentPositionDto? Commitments = null,
-    ProgressForecastDto? ProgressForecast = null);
+    ProgressForecastDto? ProgressForecast = null, HealthSignalDto? HealthSignal = null);

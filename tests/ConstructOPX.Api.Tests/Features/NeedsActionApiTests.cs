@@ -26,7 +26,7 @@ using static ConstructOPX.Api.Tests.Features.CostingTestKit;
 namespace ConstructOPX.Api.Tests.Features;
 
 /// <summary>
-/// "Needs your action" end to end on SQL Server: which groups each role receives (a group it can't act on is absent, not empty), what each
+/// "Needs action" end to end on SQL Server: which groups each role receives (a group it can't act on is absent, not empty), what each
 /// group counts, that another company's and archived projects' records never appear, that acting on an item removes it, that a Warehouse
 /// Keeper never receives anything money-shaped, and that both routes cost a fixed number of statements however many records wait.
 /// </summary>

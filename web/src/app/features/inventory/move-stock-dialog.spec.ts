@@ -73,11 +73,11 @@ describe('MoveStockDialog: the places', () => {
 
     expect(texts(root, 'select[formControlName="to"] > option')).toEqual([
       'Choose a place',
-      'Warehouse',
+      'Main warehouse',
       'Harbor Warehouse',
     ]);
     expect(texts(root, 'select[formControlName="to"] optgroup option')).toEqual([
-      'Old School Annex',
+      'Old School Annex (archived)',
     ]);
     expect(root.querySelector('select[formControlName="to"] optgroup')!.getAttribute('label')).toBe(
       "Archived projects (can't receive stock)",
@@ -86,7 +86,7 @@ describe('MoveStockDialog: the places', () => {
     await pick(fixture, root, 'from', 'warehouse');
     expect(texts(root, 'select[formControlName="to"] > option')).toEqual([
       'Choose a place',
-      'Warehouse',
+      'Main warehouse',
       'Harbor Warehouse',
       'Riverside Residences',
     ]);

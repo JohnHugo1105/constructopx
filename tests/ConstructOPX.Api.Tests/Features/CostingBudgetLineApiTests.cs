@@ -397,7 +397,7 @@ public sealed class CostingBudgetLineApiTests : IClassFixture<ConstructOpxApiFac
 
         var trail = await client.GetAsync<PagedResult<AuditEntryDto>>($"/api/audit?entityType=BudgetLine&entityId={line.Id}");
         Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Created" && entry.Summary.Contains("Audited cement") && entry.Summary.Contains("Audit Tower"));
-        Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Updated" && entry.Summary.Contains("PHP 123.45") && entry.Summary.Contains("PHP 200.00"));
+        Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Updated" && entry.Summary.Contains("₱123.45") && entry.Summary.Contains("₱200.00"));
         Assert.Contains(trail.Items, entry => entry.Action == "BudgetLine.Removed" && entry.Summary.Contains("Audited cement") && !entry.Summary.Contains("Wrong supplier"));
     }
 
