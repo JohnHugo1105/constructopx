@@ -12,15 +12,21 @@ export interface CategoryPresentation {
 
 /** How each category looks and reads, in one place: the list, the detail page and the forms always agree. */
 export const CATEGORY: Record<InventoryCategory, CategoryPresentation> = {
+  Consumable: { label: 'Consumable', plural: 'Consumables', icon: 'stock' },
   Tool: { label: 'Tool', plural: 'Tools', icon: 'pencil' },
   Equipment: { label: 'Equipment', plural: 'Equipment', icon: 'sliders' },
   Machinery: { label: 'Machinery', plural: 'Machinery', icon: 'construction' },
 };
 
-export const CATEGORIES: readonly InventoryCategory[] = ['Tool', 'Equipment', 'Machinery'];
+export const CATEGORIES: readonly InventoryCategory[] = [
+  'Tool',
+  'Equipment',
+  'Machinery',
+  'Consumable',
+];
 
 /** The category chips above the stock list. "All" leaves the category out of the question. */
-export const CATEGORY_FILTERS = ['All', 'Tool', 'Equipment', 'Machinery'] as const;
+export const CATEGORY_FILTERS = ['All', 'Tool', 'Equipment', 'Machinery', 'Consumable'] as const;
 export type CategoryFilter = (typeof CATEGORY_FILTERS)[number];
 
 export function categoryFilterLabel(filter: CategoryFilter): string {
@@ -29,7 +35,7 @@ export function categoryFilterLabel(filter: CategoryFilter): string {
 
 /** The one plain sentence that explains the difference, shown where the category is chosen. */
 export const CATEGORY_EXPLANATION =
-  'Tools are counted. Equipment and machinery are single pieces tracked by serial number.';
+  'Tools and consumables are counted. Equipment and machinery are single pieces tracked by serial number.';
 
 /** What a category means for the form: single pieces need a serial number and are always one. */
 export interface CategoryRules {

@@ -48,6 +48,25 @@ export const routes: Routes = [
           import('./features/auth/change-password-page').then((m) => m.ChangePasswordPage),
       },
       {
+        path: 'shop',
+        title: 'Shop',
+        canActivate: [permissionGuard(Permission.shopManage)],
+        loadComponent: () => import('./features/operations/shop-page').then((m) => m.ShopPage),
+      },
+      {
+        path: 'cash',
+        title: 'Cash and funding',
+        canActivate: [permissionGuard(Permission.cashManage)],
+        loadComponent: () => import('./features/operations/cash-page').then((m) => m.CashPage),
+      },
+      {
+        path: 'supplies',
+        title: 'Employee supplies',
+        canActivate: [permissionGuard(Permission.inventoryManage)],
+        loadComponent: () =>
+          import('./features/operations/supplies-page').then((m) => m.SuppliesPage),
+      },
+      {
         path: 'dashboard',
         title: 'Dashboard',
         canActivate: [permissionGuard(Permission.costsRead)],
@@ -101,6 +120,13 @@ export const routes: Routes = [
         canActivate: [permissionGuard(Permission.receivingRecord)],
         loadChildren: () =>
           import('./features/receiving/receiving.routes').then((m) => m.RECEIVING_ROUTES),
+      },
+      {
+        path: 'purchasing/suppliers',
+        title: 'Suppliers',
+        canActivate: [permissionGuard(Permission.suppliersRead)],
+        loadChildren: () =>
+          import('./features/purchasing/purchasing.routes').then((m) => m.SUPPLIER_ROUTES),
       },
       {
         path: 'purchasing',

@@ -77,10 +77,10 @@ describe('ItemFormPage: choosing a category', () => {
     const { root } = await open('/stock/new', {});
 
     const radios = root.querySelectorAll<HTMLInputElement>('input[type="radio"]');
-    expect(texts(root, 'label.choice')).toEqual(['Tool', 'Equipment', 'Machinery']);
+    expect(texts(root, 'label.choice')).toEqual(['Tool', 'Equipment', 'Machinery', 'Consumable']);
     expect(Array.from(radios).some((radio) => radio.checked)).toBe(false);
     expect(text(root, 'app-field-group .field__hint')).toBe(
-      'Tools are counted. Equipment and machinery are single pieces tracked by serial number.',
+      'Tools and consumables are counted. Equipment and machinery are single pieces tracked by serial number.',
     );
     // Nothing that depends on the category is shown yet.
     expect(labelsIn(root).join('|')).not.toContain('Quantity');

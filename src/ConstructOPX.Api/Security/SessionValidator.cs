@@ -1,3 +1,5 @@
+using ConstructOPX.Domain.Features.Subscriptions;
+using ConstructOPX.Application.Features.Organizations;
 using System.Globalization;
 using System.Security.Claims;
 using ConstructOPX.Application.Common;
@@ -47,7 +49,9 @@ public static class SessionValidator
         {
             entry.AbsoluteExpirationRelativeToNow = CacheFor;
             var user = await services.GetRequiredService<IUserRepository>().FindByUsernameAsync(username, context.HttpContext.RequestAborted);
-            return user is null ? null : new SessionState(user.Id, user.TenantId, user.IsActive, user.Roles, user.MustChangePassword, user.SecurityStamp.ToString("N"));
+            if (user is null) return null;
+            var company = await services.GetRequiredService<IOrganizationRepository>().FindAsync(user.TenantId, context.HttpContext.RequestAborted);
+            return company is null ? null : new SessionState(company.IncludedModules, company.PaidModules, company.PaidThroughUtc, user.Id, user.TenantId, user.IsActive, user.Roles, user.MustChangePassword, user.SecurityStamp.ToString("N"));
         });
 
         var cookieUserId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -57,6 +61,8 @@ public static class SessionValidator
         if (state is null || !state.IsActive || state.UserId.ToString() != cookieUserId || state.TenantId.ToString() != cookieTenant || (int)state.Roles != rolesInCookie ||
             state.MustChangePassword != cookieMustChange || !string.Equals(state.SecurityStamp, cookieStamp, StringComparison.Ordinal))
             await Reject(context);
+        else
+            context.HttpContext.Items[typeof(Module)] = Modules.Active(state.Included, state.Paid, state.End, services.GetRequiredService<IClock>().UtcNow);
     }
 
     /// <summary>Forget the cached answer for a person right after their account changes, so the change is immediate on this server.</summary>
@@ -68,5 +74,5 @@ public static class SessionValidator
         await context.HttpContext.SignOutAsync(SessionCookies.Scheme);
     }
 
-    private sealed record SessionState(Guid UserId, Guid TenantId, bool IsActive, AccessRole Roles, bool MustChangePassword, string SecurityStamp);
+    private sealed record SessionState(Module Included, Module Paid, DateTimeOffset? End, Guid UserId, Guid TenantId, bool IsActive, AccessRole Roles, bool MustChangePassword, string SecurityStamp);
 }

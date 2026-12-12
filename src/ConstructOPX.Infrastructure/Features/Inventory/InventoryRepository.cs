@@ -62,7 +62,7 @@ internal sealed class InventoryReader(ConstructOpxDbContext db) : IInventoryRead
                 item.Unit,
                 item.UnitCostMinor,
                 item.Status,
-                Balances = item.Balances.Select(balance => new BalanceRow(balance.ProjectId, balance.Quantity,
+                Balances = item.Balances.Select(balance => new BalanceRow(balance.LocationKey, balance.ProjectId, balance.Quantity,
                     db.Set<Project>().Where(project => project.Id == balance.ProjectId).Select(project => project.Name).FirstOrDefault())).ToList()
             })
             .ToListAsync(cancellationToken);
@@ -92,7 +92,7 @@ internal sealed class InventoryReader(ConstructOpxDbContext db) : IInventoryRead
                 item.Status,
                 item.RetiredReason,
                 item.Version,
-                Balances = item.Balances.Select(balance => new BalanceRow(balance.ProjectId, balance.Quantity,
+                Balances = item.Balances.Select(balance => new BalanceRow(balance.LocationKey, balance.ProjectId, balance.Quantity,
                     db.Set<Project>().Where(project => project.Id == balance.ProjectId).Select(project => project.Name).FirstOrDefault())).ToList()
             })
             .FirstOrDefaultAsync(cancellationToken);
@@ -165,11 +165,13 @@ internal sealed class InventoryReader(ConstructOpxDbContext db) : IInventoryRead
         return PagedResult<ProjectStockDto>.Of(dtos, total, page);
     }
 
-    private sealed record BalanceRow(Guid? ProjectId, decimal Quantity, string? ProjectName);
+    private sealed record BalanceRow(string Key, Guid? ProjectId, decimal Quantity, string? ProjectName);
 
     /// <summary>The warehouse first, then projects by name.</summary>
     private static IReadOnlyList<StockBalanceDto> ToBalances(IEnumerable<BalanceRow> rows) => rows
-        .Select(row => row.ProjectId is null
+        .Select(row => row.Key == StockLocation.Custody.Key
+            ? new StockBalanceDto("Custody", null, "With employees", row.Quantity)
+            : row.ProjectId is null
             ? new StockBalanceDto(nameof(StockLocationKind.Warehouse), null, null, row.Quantity)
             : new StockBalanceDto(nameof(StockLocationKind.Project), row.ProjectId, row.ProjectName, row.Quantity))
         .OrderBy(balance => balance.ProjectId is null ? 0 : 1)
@@ -179,6 +181,7 @@ internal sealed class InventoryReader(ConstructOpxDbContext db) : IInventoryRead
     private static string? PlaceName(string? key, string? projectName) => key switch
     {
         null => null,
+        "C" => "With employees",
         _ when key == WarehouseKey => nameof(StockLocationKind.Warehouse),
         _ => projectName
     };

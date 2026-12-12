@@ -32,7 +32,13 @@ export function itemTypeField(): ListQueryField<'' | ItemType> {
   return listField.choice<'' | ItemType>(['', ...ITEM_TYPES], '');
 }
 
-export const COST_ORIGINS: readonly CostOrigin[] = ['Manual', 'Payroll', 'Inventory', 'Subcontract'];
+export const COST_ORIGINS: readonly CostOrigin[] = [
+  'Manual',
+  'Payroll',
+  'Inventory',
+  'Subcontract',
+  'Shop',
+];
 
 /** Where a cost came from, or empty for all of them. */
 export function originField(): ListQueryField<'' | CostOrigin> {

@@ -43,6 +43,20 @@ export const NAV_ITEMS: readonly NavItem[] = [
     permissions: [Permission.projectsRead],
   },
   {
+    label: 'Shop',
+    link: '/shop',
+    icon: 'receipt',
+    permissions: [Permission.shopManage],
+    group: 'Money',
+  },
+  {
+    label: 'Cash and funding',
+    link: '/cash',
+    icon: 'payroll',
+    permissions: [Permission.cashManage],
+    group: 'Money',
+  },
+  {
     label: 'Purchasing',
     link: '/purchasing',
     icon: 'cart',
@@ -63,7 +77,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     permissions: [Permission.billingRead],
     group: 'Money',
   },
-  { label: 'Bonds', link: '/bonds', icon: 'lock', permissions: [Permission.bondsRead], group: 'Money' },
+  {
+    label: 'Bonds',
+    link: '/bonds',
+    icon: 'lock',
+    permissions: [Permission.bondsRead],
+    group: 'Money',
+  },
   {
     label: 'Workers',
     link: '/workers',
@@ -85,7 +105,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     permissions: [Permission.payrollRead],
     group: 'People',
   },
-  { label: 'Stock', link: '/stock', icon: 'stock', permissions: [Permission.inventoryRead], group: 'Site' },
+  {
+    label: 'Stock',
+    link: '/stock',
+    icon: 'stock',
+    permissions: [Permission.inventoryRead],
+    group: 'Site',
+  },
   {
     label: 'Receiving',
     link: '/receiving',
@@ -106,11 +132,16 @@ export function visibleNavItems(
   items: readonly NavItem[],
   hasAnyPermission: (...permissions: readonly string[]) => boolean,
 ): NavItem[] {
-  return items.filter((item) => hasAnyPermission(...item.permissions)).map((item) => named(item, hasAnyPermission));
+  return items
+    .filter((item) => hasAnyPermission(...item.permissions))
+    .map((item) => named(item, hasAnyPermission));
 }
 
 /** Admin opens the activity log and nothing else for a person who may only read it, so the entry says what they get. */
-function named(item: NavItem, hasAnyPermission: (...permissions: readonly string[]) => boolean): NavItem {
+function named(
+  item: NavItem,
+  hasAnyPermission: (...permissions: readonly string[]) => boolean,
+): NavItem {
   const onlyActivityLog =
     item.link === '/admin' &&
     hasAnyPermission(Permission.auditRead) &&

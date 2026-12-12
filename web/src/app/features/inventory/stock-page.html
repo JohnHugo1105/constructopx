@@ -11,6 +11,7 @@
         (searched)="state.query.set({ search: $event }, { replace: true })"
       />
       @if (canManage()) {
+        <a class="btn" routerLink="/supplies">Employee supplies</a>
         <a appButton variant="primary" routerLink="/stock/new">
           <app-icon name="plus" [size]="18" />
           Add an item

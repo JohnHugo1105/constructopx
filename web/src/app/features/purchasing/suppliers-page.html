@@ -1,4 +1,4 @@
-<app-page-header title="Purchasing" />
+<app-page-header title="Suppliers" />
 <app-purchasing-tabs />
 
 <div class="stack">
@@ -8,7 +8,7 @@
       <app-search-box
         class="toolbar__search"
         label="Search suppliers by name or contact person"
-        placeholder="Search suppliers"
+        placeholder="Search firms"
         [value]="state.query.values().search"
         (searched)="state.query.set({ search: $event }, { replace: true })"
       />

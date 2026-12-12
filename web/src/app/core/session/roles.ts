@@ -38,6 +38,11 @@ export const ROLES: readonly RoleInfo[] = [
     description: 'Manages workers, attendance and payroll.',
   },
   {
+    name: 'ShopClerk',
+    label: 'Shop Clerk',
+    description: 'Records shop jobs, requests payment and handles collections when Shop is active.',
+  },
+  {
     name: 'Viewer',
     label: 'Viewer',
     description: 'Can look at projects, costs, workers and stock, but not change them.',
@@ -55,6 +60,7 @@ export const MAIN_JOB_LINKS: Readonly<Record<string, readonly string[]>> = {
   Accountant: ['/payroll', '/billing', '/purchasing', '/projects'],
   WarehouseKeeper: ['/stock', '/receiving', '/projects', '/needs-action'],
   HrOfficer: ['/workers', '/payroll', '/time-clock', '/needs-action'],
+  ShopClerk: ['/shop', '/projects'],
   Viewer: ['/dashboard', '/projects', '/workers', '/stock'],
 };
 

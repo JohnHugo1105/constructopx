@@ -66,6 +66,7 @@ describe('quantities and places', () => {
       'Tools',
       'Equipment',
       'Machinery',
+      'Consumables',
     ]);
   });
 });

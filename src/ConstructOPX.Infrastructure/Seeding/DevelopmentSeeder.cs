@@ -1,3 +1,4 @@
+using ConstructOPX.Domain.Features.Subscriptions;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Identity;
@@ -50,7 +51,7 @@ public sealed class DevelopmentSeeder(ConstructOpxDbContext db, IPasswordHasher 
         }
 
         var now = clock.UtcNow;
-        var organization = Organization.Create(Guid.NewGuid(), "Demo Builders Inc.", now);
+        var organization = Organization.Create(Guid.NewGuid(), "Demo Builders Inc.", now, Modules.All);
         var tenant = organization.Id;
         var today = organization.TodayLocal(now);
         db.Add(organization);

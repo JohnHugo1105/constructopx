@@ -56,7 +56,7 @@ public sealed class TimeClockEndpoints : IEndpointModule
             .RequirePermission(Permissions.TimeClockManage);
 
         // ---- Machines (settings.manage) ----
-        var devices = clock.MapGroup("/devices");
+        var devices = clock.MapGroup("/devices").RequireAuthorization(Permissions.TimeClockManage);
         devices.MapGet("", async (TimeClockDeviceService service, CancellationToken ct) => Results.Ok(await service.ListAsync(ct)))
             .RequirePermission(Permissions.SettingsManage);
 

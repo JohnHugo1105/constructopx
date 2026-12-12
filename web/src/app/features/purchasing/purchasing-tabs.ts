@@ -19,7 +19,11 @@ export class PurchasingTabs {
   private readonly session = inject(SessionState);
 
   protected readonly tabs = computed<readonly TabLink[]>(() => {
-    const tabs: TabLink[] = [{ label: 'Purchase orders', link: ['/purchasing'], exact: true }];
+    const tabs: TabLink[] = [];
+    if (this.session.can(Permission.purchasingRead))
+      tabs.push({ label: 'Purchase orders', link: ['/purchasing'], exact: true });
+    else if (this.session.can(Permission.subcontractsRead))
+      tabs.push({ label: 'Subcontracts', link: ['/subcontracts'] });
     if (this.session.can(Permission.suppliersRead))
       tabs.push({ label: 'Suppliers', link: ['/purchasing', 'suppliers'] });
     return tabs;

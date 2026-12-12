@@ -53,9 +53,18 @@ export const ADMIN_ROUTES: Routes = [
           import('./settings/company-settings-page').then((m) => m.CompanySettingsPage),
       },
       {
+        path: 'subscription',
+        title: 'Subscription',
+        canActivate: [permissionGuard(Permission.settingsManage)],
+        loadComponent: () => import('../operations/plan-page').then((m) => m.PlanPage),
+      },
+      {
         path: 'time-clocks',
         title: 'Time clocks',
-        canActivate: [permissionGuard(Permission.settingsManage)],
+        canActivate: [
+          permissionGuard(Permission.settingsManage),
+          permissionGuard(Permission.timeClockManage),
+        ],
         loadComponent: () =>
           import('../timeclock/time-clock-devices-page').then((m) => m.TimeClockDevicesPage),
       },

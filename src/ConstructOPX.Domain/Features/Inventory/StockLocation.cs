@@ -6,6 +6,7 @@ namespace ConstructOPX.Domain.Features.Inventory;
 /// </summary>
 public readonly record struct StockLocation(StockLocationKind Kind, Guid? ProjectId)
 {
+    public static StockLocation Custody => new(StockLocationKind.Custody, null);
     public static StockLocation Warehouse => new(StockLocationKind.Warehouse, null);
 
     public static StockLocation Project(Guid projectId)
@@ -15,12 +16,13 @@ public readonly record struct StockLocation(StockLocationKind Kind, Guid? Projec
     }
 
     /// <summary>A stable text key used for storage and comparison: <c>W</c> or <c>P:{projectId}</c>.</summary>
-    public string Key => Kind == StockLocationKind.Warehouse ? "W" : $"P:{ProjectId:N}";
+    public string Key => Kind == StockLocationKind.Custody ? "C" : Kind == StockLocationKind.Warehouse ? "W" : $"P:{ProjectId:N}";
 
     public bool IsWarehouse => Kind == StockLocationKind.Warehouse;
 
     public static StockLocation FromKey(string key)
     {
+        if (key == "C") return Custody;
         if (key == "W") return Warehouse;
         if (key.StartsWith("P:", StringComparison.Ordinal) && Guid.TryParseExact(key[2..], "N", out var id)) return Project(id);
         throw new ArgumentException("That isn't a stock location key.", nameof(key));

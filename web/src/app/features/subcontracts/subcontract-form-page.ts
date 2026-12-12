@@ -15,6 +15,8 @@ import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { SessionState } from '../../core/session/session-state';
+import { Permission } from '../../core/session/permissions';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { injectFocusFirstInvalid } from '../../shared/forms/server-errors';
@@ -69,8 +71,15 @@ import { Subcontract, SubcontractTerms } from './subcontracts.models';
       <app-empty-state
         icon="contract"
         title="Add the subcontractor first"
-        message="No supplier is set up as a subcontractor yet. Add the supplier under Suppliers and tick Subcontractor, then come back here."
+        [message]="
+          canAddSupplier()
+            ? 'Choose Subcontractor when adding the supplier, then come back here.'
+            : 'Ask an administrator to add a supplier marked as a subcontractor.'
+        "
       >
+        @if (canAddSupplier()) {
+          <a appButton variant="primary" routerLink="/purchasing/suppliers/new">Add a supplier</a>
+        }
         <a appButton routerLink="/subcontracts">Back to subcontracts</a>
       </app-empty-state>
     } @else {
@@ -219,6 +228,7 @@ export class SubcontractFormPage {
   /** Bound from the query string when started from a project (`?projectId=`). */
   readonly projectId = input<string>();
 
+  protected readonly canAddSupplier = inject(SessionState).permit(Permission.suppliersManage);
   private readonly api = inject(SubcontractsApi);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);

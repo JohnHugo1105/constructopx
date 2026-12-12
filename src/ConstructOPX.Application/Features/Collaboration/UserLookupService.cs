@@ -23,7 +23,7 @@ public sealed class UserLookupService(IColleagueReader colleagues, ICollaboratio
         var kind = CollaborationAccess.ParseKind(targetKind, "targetKind", RecordKinds.CanCarryComments,
             "Choose the record: Project, Task, PurchaseOrder, ChangeOrder, ClientBill or Subcontract.");
         if (targetId is not { } id || id == Guid.Empty) throw new ValidationFailedException("targetId", "Choose the record.");
-        if (!CollaborationAccess.CanReadKind(currentUser.Roles, kind)) throw new UnauthorizedAccessException("You can't open this record.");
+        if (!CollaborationAccess.CanReadKind(currentUser, kind)) throw new UnauthorizedAccessException("You can't open this record.");
         var target = await targets.FindAsync(kind, id, cancellationToken);
         if (target is null || !CollaborationAccess.CanRead(currentUser.UserId, currentUser.Roles, target)) throw new NotFoundException("that record");
 

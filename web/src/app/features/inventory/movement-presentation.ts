@@ -12,6 +12,9 @@ export interface MovementPresentation {
 
 /** How each kind of history line looks. The words are the ones a warehouse keeper uses: a "Count" is a stock count. */
 export const MOVEMENT_TYPE: Record<MovementType, MovementPresentation> = {
+  Loan: { label: 'Loan', tone: 'info', icon: 'stock' },
+  Issue: { label: 'Issued', tone: 'info', icon: 'stock' },
+  Return: { label: 'Returned', tone: 'neutral', icon: 'restore' },
   Purchase: { label: 'Purchase', tone: 'info', icon: 'plus' },
   Transfer: { label: 'Transfer', tone: 'neutral', icon: 'chevron-right' },
   Adjustment: { label: 'Count', tone: 'neutral', icon: 'sliders' },
@@ -21,6 +24,9 @@ export const MOVEMENT_TYPE: Record<MovementType, MovementPresentation> = {
 
 /** What to call a side that is outside the system, by the kind of line it is on. */
 const OUTSIDE: Record<MovementType, { readonly from: string; readonly to: string }> = {
+  Loan: { from: 'Warehouse', to: 'With employees' },
+  Issue: { from: 'Warehouse', to: 'Used' },
+  Return: { from: 'Employee', to: 'Warehouse' },
   Purchase: { from: 'Supplier', to: 'Outside stock' },
   Transfer: { from: 'Outside stock', to: 'Outside stock' },
   Adjustment: { from: 'Stock count', to: 'Stock count' },
@@ -37,8 +43,7 @@ export function movementEnds(movement: StockMovement): { from: string; to: strin
 }
 
 export type ReverseCheck =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: string };
+  { readonly allowed: true } | { readonly allowed: false; readonly reason: string };
 
 /** Why a line cannot be reversed, in the same words the server uses. The server still decides when the person tries. */
 export const NOT_REVERSIBLE = {
@@ -55,6 +60,8 @@ export function reverseCheck(
   movement: Pick<StockMovement, 'type' | 'isReversed'>,
   itemStatus: InventoryItemStatus,
 ): ReverseCheck {
+  if (['Loan', 'Return', 'Issue'].includes(movement.type))
+    return { allowed: false, reason: 'Manage returns in Employee supplies.' };
   if (movement.type === 'Reversal') return { allowed: false, reason: NOT_REVERSIBLE.reversal };
   if (movement.isReversed) return { allowed: false, reason: NOT_REVERSIBLE.alreadyReversed };
   if (itemStatus === 'Retired' && movement.type !== 'WriteOff')
@@ -83,6 +90,9 @@ export function reversalSummary(
       return 'Undoes the count: the stock goes back to what it was before.';
     case 'WriteOff':
       return `Puts ${amount} back into ${from}.${item.status === 'Retired' ? ' The item is active again.' : ''}`;
+    case 'Issue':
+    case 'Loan':
+    case 'Return':
     case 'Reversal':
       return '';
   }

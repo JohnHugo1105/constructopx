@@ -41,6 +41,9 @@ import { SubcontractStatus } from './subcontracts.models';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header title="Subcontracts" />
+    @if (showSuppliers()) {
+      <a appButton class="firms" routerLink="/purchasing/suppliers">Suppliers</a>
+    }
 
     <div class="stack">
       @if (!empty()) {
@@ -56,9 +59,14 @@ import { SubcontractStatus } from './subcontracts.models';
             <label class="toolbar__project">
               <span class="visually-hidden">Project</span>
               <select appControl #projectSelect (change)="setProject(projectSelect.value)">
-                <option value="" [selected]="state.query.values().project === ''">All projects</option>
+                <option value="" [selected]="state.query.values().project === ''">
+                  All projects
+                </option>
                 @for (project of projects(); track project.id) {
-                  <option [value]="project.id" [selected]="state.query.values().project === project.id">
+                  <option
+                    [value]="project.id"
+                    [selected]="state.query.values().project === project.id"
+                  >
                     {{ project.name }}
                   </option>
                 }
@@ -88,7 +96,12 @@ import { SubcontractStatus } from './subcontracts.models';
       }
 
       @if (state.error(); as problem) {
-        <app-api-error-alert [error]="problem" [allowRetry]="true" reloadLabel="Try again" (reload)="state.reload()" />
+        <app-api-error-alert
+          [error]="problem"
+          [allowRetry]="true"
+          reloadLabel="Try again"
+          (reload)="state.reload()"
+        />
       }
 
       @if (state.loadingFirst()) {
@@ -106,8 +119,14 @@ import { SubcontractStatus } from './subcontracts.models';
         />
       } @else if (!state.error()) {
         @if (state.query.isFiltered()) {
-          <app-empty-state icon="search" title="No subcontracts match" message="Try another state, project or search.">
-            <button appButton type="button" (click)="state.query.reset()">Show all subcontracts</button>
+          <app-empty-state
+            icon="search"
+            title="No subcontracts match"
+            message="Try another state, project or search."
+          >
+            <button appButton type="button" (click)="state.query.reset()">
+              Show all subcontracts
+            </button>
           </app-empty-state>
         } @else {
           <app-empty-state
@@ -135,6 +154,12 @@ import { SubcontractStatus } from './subcontracts.models';
       display: block;
     }
 
+    .firms {
+      margin-bottom: var(--space-3);
+    }
+    .filter-chips {
+      flex-wrap: wrap;
+    }
     .toolbar {
       display: flex;
       flex-wrap: wrap;
@@ -171,11 +196,15 @@ export class SubcontractsPage {
   private readonly api = inject(SubcontractsApi);
   private readonly session = inject(SessionState);
 
+  protected readonly showSuppliers = () =>
+    this.session.can(Permission.suppliersRead) && !this.session.can(Permission.purchasingRead);
   protected readonly canManage = this.session.permit(Permission.subcontractsManage);
   protected readonly filters = STATUS_FILTERS;
 
   private readonly projectList = rxResource({ stream: () => this.api.projects() });
-  protected readonly projects = computed(() => (this.projectList.hasValue() ? this.projectList.value() : []));
+  protected readonly projects = computed(() =>
+    this.projectList.hasValue() ? this.projectList.value() : [],
+  );
 
   /** Nothing exists and nothing is filtered: the empty state carries the one next step, so the toolbar would only repeat it. */
   protected readonly empty = computed(

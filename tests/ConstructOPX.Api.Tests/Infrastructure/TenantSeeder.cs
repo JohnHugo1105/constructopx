@@ -1,3 +1,4 @@
+using ConstructOPX.Domain.Features.Subscriptions;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Domain.Features.Identity;
 using ConstructOPX.Domain.Features.Organizations;
@@ -18,14 +19,14 @@ public static class TenantSeeder
 
     public static string Unique(string prefix) => $"{prefix}-{Guid.NewGuid():N}"[..24];
 
-    public static async Task<SeededUser> CreateTenantAsync(ConstructOpxApiFactory factory, AccessRole roles = AccessRole.Administrator, string company = "Test Builders")
+    public static async Task<SeededUser> CreateTenantAsync(ConstructOpxApiFactory factory, AccessRole roles = AccessRole.Administrator, string company = "Test Builders", Module included = Modules.Legacy)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ConstructOpxDbContext>();
         var hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
         var now = DateTimeOffset.UtcNow;
 
-        var organization = Organization.Create(Guid.NewGuid(), company, now);
+        var organization = Organization.Create(Guid.NewGuid(), company, now, included);
         var user = User.Create(Guid.NewGuid(), organization.Id, Unique("admin"), "Test Admin", null, hasher.Hash(Password), roles, false, now);
         db.Add(organization);
         db.Add(user);

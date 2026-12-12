@@ -32,7 +32,12 @@ import { greaterThanZero, notBlank } from './stock-validators';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [hasChanges]="form.dirty" title="Write off stock" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog
+      [hasChanges]="form.dirty"
+      title="Write off stock"
+      [locked]="saving()"
+      (closed)="dismissed.emit()"
+    >
       <div class="stack">
         <p>
           <strong>{{ item().description }}</strong>
@@ -128,10 +133,12 @@ export class WriteOffDialog extends StockActionDialog {
 
   /** Only places that hold some, with how much. */
   protected readonly placeOptions = computed(() =>
-    this.item().balances.map((balance) => ({
-      value: balanceKey(balance),
-      label: `${balanceName(balance)} (${quantityWithUnit(balance.quantity, this.item().unit)})`,
-    })),
+    this.item()
+      .balances.filter((b) => b.location !== 'Custody')
+      .map((balance) => ({
+        value: balanceKey(balance),
+        label: `${balanceName(balance)} (${quantityWithUnit(balance.quantity, this.item().unit)})`,
+      })),
   );
 
   protected override prepare(item: InventoryItem): void {
@@ -140,7 +147,7 @@ export class WriteOffDialog extends StockActionDialog {
       rules.singlePiece ? [] : [Validators.required, greaterThanZero],
     );
     this.form.controls.quantity.updateValueAndValidity({ emitEvent: false });
-    const [only, ...others] = item.balances;
+    const [only, ...others] = item.balances.filter((b) => b.location !== 'Custody');
     if (only && others.length === 0) this.form.controls.place.setValue(balanceKey(only));
   }
 

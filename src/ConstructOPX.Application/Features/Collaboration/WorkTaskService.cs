@@ -143,7 +143,7 @@ public sealed class WorkTaskService(IWorkTaskRepository tasks, IWorkTaskReader r
         var kind = CollaborationAccess.ParseKind(linkKind, "linkKind", RecordKinds.CanBeLinkedFromTask,
             "A task can link to a project, a purchase order, a change order, a bill, a subcontract or a bond.");
         if (linkId is not { } id || id == Guid.Empty) throw new ValidationFailedException("linkId", "Choose the record the task is about.");
-        if (!CollaborationAccess.CanReadKind(currentUser.Roles, kind)) throw new UnauthorizedAccessException("You can't open that record.");
+        if (!CollaborationAccess.CanReadKind(currentUser, kind)) throw new UnauthorizedAccessException("You can't open that record.");
         var target = await targets.FindAsync(kind, id, cancellationToken) ?? throw new NotFoundException("that record");
         return (new TaskLink(kind, id), target);
     }

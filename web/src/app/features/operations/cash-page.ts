@@ -1,0 +1,77 @@
+import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { Desk, amount, fields, value } from './desk';
+import { Entries } from './entries';
+import { Summary } from './operations.models';
+@Component({
+  selector: 'app-cash-page',
+  imports: [Entries],
+  styleUrl: './operations.scss',
+  templateUrl: './cash-page.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class CashPage extends Desk {
+  readonly date = signal(this.today);
+  readonly info = signal<Summary | null>(null);
+  readonly mode = signal('Day');
+  readonly kind = signal('Expense');
+  readonly accounts = [
+    { key: 'cashMinor', label: 'Cash' },
+    { key: 'gCashMinor', label: 'GCash' },
+    { key: 'bankMinor', label: 'Bank' },
+  ] as const;
+  constructor() {
+    super();
+    void this.load(this.today);
+  }
+  load(date: string) {
+    return this.run(async () => {
+      this.info.set(await this.api.day('cash', date));
+      this.date.set(date);
+    });
+  }
+  async refresh() {
+    this.mode.set('Day');
+    this.info.set(await this.api.day('cash', this.date()));
+  }
+  record(event: SubmitEvent) {
+    const f = fields(event);
+    return this.run(async () => {
+      const kind = this.kind();
+      await this.save('cash/entries', {
+        entry: {
+          kind,
+          date: value(f, 'date'),
+          amountMinor: amount(f, 'amount'),
+          description: value(f, 'description'),
+          account: value(f, 'account'),
+          destination: value(f, 'destination') || null,
+          department: value(f, 'department'),
+          reference: value(f, 'reference'),
+          due: value(f, 'due') || null,
+          payee: value(f, 'payee'),
+          tin: value(f, 'tin'),
+          address: value(f, 'address'),
+          tax: value(f, 'tax') || 'Unclassified',
+        },
+        occurrences: Number(value(f, 'months') || 1),
+      });
+      await this.refresh();
+    });
+  }
+  close(event: SubmitEvent) {
+    const f = fields(event);
+    return this.run(async () => {
+      await this.save('cash/close', {
+        date: this.date(),
+        expected: this.info()?.expected,
+        counted: {
+          cashMinor: amount(f, 'cashMinor'),
+          gCashMinor: amount(f, 'gCashMinor'),
+          bankMinor: amount(f, 'bankMinor'),
+        },
+        explanation: value(f, 'explanation'),
+      });
+      await this.refresh();
+    });
+  }
+}

@@ -84,9 +84,10 @@ describe('UserFormPage (new user)', () => {
       'Accountant',
       'Warehouse Keeper',
       'HR Officer',
+      'Shop Clerk',
       'Viewer',
     ]);
-    expect(group.querySelectorAll('.choice__hint')).toHaveLength(7);
+    expect(group.querySelectorAll('.choice__hint')).toHaveLength(8);
     expect(group.querySelectorAll('input[type="checkbox"]:checked')).toHaveLength(0);
   });
 

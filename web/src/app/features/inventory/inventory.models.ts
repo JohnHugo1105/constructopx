@@ -1,14 +1,15 @@
 /** What kind of thing an item is. Tools are counted; equipment and machinery are single pieces with a serial number. */
-export type InventoryCategory = 'Tool' | 'Equipment' | 'Machinery';
+export type InventoryCategory = 'Tool' | 'Equipment' | 'Machinery' | 'Consumable';
 
 export type InventoryItemStatus = 'Active' | 'Retired';
 
 /** The kinds of line in an item's history, as the API writes them. */
-export type MovementType = 'Purchase' | 'Transfer' | 'Adjustment' | 'WriteOff' | 'Reversal';
+export type MovementType =
+  'Purchase' | 'Transfer' | 'Adjustment' | 'WriteOff' | 'Reversal' | 'Loan' | 'Issue' | 'Return';
 
 /** How much of an item is in one place. Only places that hold some are listed: warehouse first, then projects by name. */
 export interface StockBalance {
-  readonly location: 'Warehouse' | 'Project';
+  readonly location: 'Warehouse' | 'Project' | 'Custody';
   readonly projectId: string | null;
   readonly projectName: string | null;
   readonly quantity: number;
@@ -88,8 +89,7 @@ export interface ProjectLookup {
 
 /** Where stock is, as a request writes it. */
 export type StockLocation =
-  | { readonly kind: 'Warehouse' }
-  | { readonly kind: 'Project'; readonly projectId: string };
+  { readonly kind: 'Warehouse' } | { readonly kind: 'Project'; readonly projectId: string };
 
 export interface InventoryListParams {
   readonly search: string;

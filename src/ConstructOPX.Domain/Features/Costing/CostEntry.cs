@@ -22,7 +22,8 @@ public enum CostOrigin
     Inventory = 2,
 
     /// <summary>A certified subcontractor progress claim posted the work done.</summary>
-    Subcontract = 3
+    Subcontract = 3,
+    Shop = 4
 }
 
 /// <summary>
@@ -132,6 +133,7 @@ public sealed class CostEntry : AggregateRoot
         {
             CostOrigin.Payroll => string.IsNullOrWhiteSpace(sourceName) ? "Payroll" : sourceName.Trim(),
             CostOrigin.Subcontract => string.IsNullOrWhiteSpace(sourceName) ? "Subcontractor" : sourceName.Trim(),
+            CostOrigin.Shop => "Shop operations",
             _ => "Warehouse"
         }, null);
         return entry;

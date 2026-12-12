@@ -96,6 +96,8 @@ describe('Shell on a wide screen', () => {
       'Needs action',
       'Tasks',
       'Projects',
+      'Shop',
+      'Cash and funding',
       'Purchasing',
       'Subcontracts',
       'Billing',
@@ -196,6 +198,8 @@ describe('Shell on a phone', () => {
     expect(sheet.hasAttribute('open')).toBe(true);
     expect(texts(sheet, '.more-list__link')).toEqual([
       'Tasks',
+      'Shop',
+      'Cash and funding',
       'Purchasing',
       'Subcontracts',
       'Billing',
@@ -376,7 +380,8 @@ describe('Shell user menu', () => {
   it('allows Stay before sign-out and skips the leave guard only after confirmed sign-out', async () => {
     const { harness, backend, root, router } = await open();
     const prompt = TestBed.inject(LeavePrompt);
-    const protectedPage = harness.fixture.debugElement.query(By.directive(ProjectsPage)).componentInstance as ProjectsPage;
+    const protectedPage = harness.fixture.debugElement.query(By.directive(ProjectsPage))
+      .componentInstance as ProjectsPage;
     protectedPage.unsaved.set(true);
     const clickSignOut = async () => {
       const trigger = root.querySelector<HTMLButtonElement>('app-user-menu button')!;
@@ -397,7 +402,9 @@ describe('Shell user menu', () => {
     await clickSignOut();
     prompt.answer(true);
     await settle(harness.fixture);
-    backend.expectOne('/api/identity/sign-out').flush(null, { status: 204, statusText: 'No Content' });
+    backend
+      .expectOne('/api/identity/sign-out')
+      .flush(null, { status: 204, statusText: 'No Content' });
     await flushMicrotasks(8);
     await harness.fixture.whenStable();
 

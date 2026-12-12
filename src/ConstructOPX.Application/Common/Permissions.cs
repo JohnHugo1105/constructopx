@@ -8,6 +8,8 @@ namespace ConstructOPX.Application.Common;
 /// </summary>
 public static class Permissions
 {
+    public const string ShopManage = "shop.manage";
+    public const string CashManage = "cash.manage";
     public const string ProjectsRead = "projects.read";
     public const string ProjectsManage = "projects.manage";
     public const string CostsRead = "costs.read";
@@ -80,6 +82,8 @@ public static class Permissions
     private static readonly Dictionary<string, AccessRole> Matrix = new(StringComparer.Ordinal)
     {
         // Everyone who signs in with a role can see the project list; only managers change it.
+        [ShopManage] = Admin | Acct | AccessRole.ShopClerk,
+        [CashManage] = Admin | Acct,
         [ProjectsRead] = AccessRoles.All,
         [ProjectsManage] = Admin | Pm,
         [CostsRead] = Admin | Pm | Cost | Acct | View,

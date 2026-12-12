@@ -1,3 +1,4 @@
+using ConstructOPX.Domain.Features.Subscriptions;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Organizations;
 using ConstructOPX.Application.Features.Receiving;
@@ -19,7 +20,7 @@ public sealed class NeedsActionService(INeedsActionReader reader, IReceivingRead
 {
     public async Task<NeedsActionDto> GetAsync(CancellationToken cancellationToken)
     {
-        var groups = NeedsActionGroups.For(currentUser.Roles);
+        var groups = AvailableGroups();
         var contributed = ContributedGroups();
         if (groups.Count == 0 && contributed.Count == 0) return new NeedsActionDto([]);
 
@@ -34,7 +35,7 @@ public sealed class NeedsActionService(INeedsActionReader reader, IReceivingRead
 
     public async Task<NeedsActionCountDto> CountAsync(CancellationToken cancellationToken)
     {
-        var groups = NeedsActionGroups.For(currentUser.Roles);
+        var groups = AvailableGroups();
         var contributed = ContributedGroups();
         if (groups.Count == 0 && contributed.Count == 0) return new NeedsActionCountDto(0);
 
@@ -46,7 +47,24 @@ public sealed class NeedsActionService(INeedsActionReader reader, IReceivingRead
     }
 
     /// <summary>The groups other features contribute that the caller may act on, decided from the caller's own roles.</summary>
-    private IReadOnlyList<INeedsActionSource> ContributedGroups() => sources.Where(source => source.CanActOn(currentUser.Roles)).ToArray();
+    private IReadOnlyList<INeedsActionSource> ContributedGroups() => sources.Where(source => source.CanActOn(currentUser.Roles) &&
+        currentUser.Grants.HasFlag(source.Key switch
+        {
+            "activities-behind" => Module.Planning,
+            "time-clock-to-review" => Module.Payroll,
+            _ => Module.None
+        })).ToArray();
+
+    private IReadOnlyList<NeedsActionGroup> AvailableGroups() => NeedsActionGroups.For(currentUser.Roles)
+        .Where(group => currentUser.Grants.HasFlag(group switch
+        {
+            NeedsActionGroup.PurchaseOrdersToApprove or NeedsActionGroup.DeliveriesExpected => Module.Purchasing,
+            NeedsActionGroup.BillsToIssue or NeedsActionGroup.BillsToChase => Module.Billing,
+            NeedsActionGroup.ClaimsToCertify => Module.Subcontracts,
+            NeedsActionGroup.PayrollToApprove or NeedsActionGroup.StatutoryNeedsSetup => Module.Payroll,
+            NeedsActionGroup.ProgressNotUpdated => Module.Planning,
+            _ => Module.None
+        })).ToArray();
 
     private async Task<int> CountAsync(NeedsActionGroup group, NeedsActionDates dates, CancellationToken cancellationToken) => group switch
     {

@@ -15,13 +15,14 @@ public enum AccessRole
     Accountant = 8,
     WarehouseKeeper = 16,
     HrOfficer = 32,
-    Viewer = 64
+    Viewer = 64,
+    ShopClerk = 128
 }
 
 public static class AccessRoles
 {
     public const AccessRole All = AccessRole.Administrator | AccessRole.ProjectManager | AccessRole.CostEngineer |
-        AccessRole.Accountant | AccessRole.WarehouseKeeper | AccessRole.HrOfficer | AccessRole.Viewer;
+        AccessRole.Accountant | AccessRole.WarehouseKeeper | AccessRole.HrOfficer | AccessRole.Viewer | AccessRole.ShopClerk;
 
     public static bool HasAny(this AccessRole held, AccessRole needed) => (held & needed) != AccessRole.None;
 
@@ -39,6 +40,7 @@ public static class AccessRoles
         AccessRole.WarehouseKeeper => "Warehouse Keeper",
         AccessRole.HrOfficer => "HR Officer",
         AccessRole.Viewer => "Viewer",
+        AccessRole.ShopClerk => "Shop Clerk",
         _ => role.ToString()
     };
 }

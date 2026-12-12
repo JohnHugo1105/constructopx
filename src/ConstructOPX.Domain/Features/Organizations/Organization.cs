@@ -1,3 +1,4 @@
+using ConstructOPX.Domain.Features.Subscriptions;
 using ConstructOPX.Domain.Common;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.TimeClock;
@@ -69,9 +70,45 @@ public sealed class Organization : AggregateRoot
     /// <summary>The settings a day of time-clock scans is worked out with.</summary>
     public TimeClockSettings TimeClock => new(TimeZoneId, TimeClockDayStartMinutes, UnpaidBreakMinutes, PunchRoundingMinutes, HoursPerDay);
 
-    public static Organization Create(Guid id, string name, DateTimeOffset now)
+    public Module IncludedModules { get; private set; }
+    public Module PaidModules { get; private set; }
+    public DateTimeOffset? PaidThroughUtc { get; private set; }
+    public Module ActiveModules(DateTimeOffset now) => Modules.Active(IncludedModules, PaidModules, PaidThroughUtc, now);
+
+    public const Module PesoRegisters = Module.Shop | Module.Cash;
+    public bool Supports(Module selection) => CurrencyCode == DefaultCurrency || (selection & PesoRegisters) == 0;
+
+    public void EnsureSupported(Module selection)
     {
-        var organization = new Organization { Name = Guard.RequiredText(name, "name", "the company name", 120) };
+        if (!Supports(selection))
+            throw new DomainRuleException("Shop and Cash require a company that keeps its accounts in Philippine pesos.");
+    }
+
+    // A settings editor who already checked for pending orders must lose the currency-change race
+    // if a peso order commits first. Touch even when the test clock or database timestamp is unchanged.
+    public void NoteSubscriptionRequest(Module selection, DateTimeOffset now)
+    {
+        EnsureSupported(selection);
+        if ((selection & PesoRegisters) != 0)
+            Touch(now == UpdatedAtUtc ? now.AddTicks(1) : now);
+    }
+
+    public void ApplyPayment(SubscriptionOrder order, long amount, string receipt, DateTimeOffset now)
+    {
+        EnsureSupported(order.Selection);
+        if (order.TenantId != Id || (order.Selection & IncludedModules) != 0)
+            throw new DomainRuleException("Check the company and included features.");
+        if (PaidThroughUtc > now && PaidModules != order.Selection)
+            throw new DomainRuleException("Finish the current term before changing features.");
+        order.Confirm(amount, receipt, PaidThroughUtc > now ? PaidThroughUtc.Value : now, now);
+        PaidModules = order.Selection;
+        PaidThroughUtc = order.EndsAtUtc;
+        Touch(now);
+    }
+
+    public static Organization Create(Guid id, string name, DateTimeOffset now, Module included = Module.None)
+    {
+        var organization = new Organization { IncludedModules = included, Name = Guard.RequiredText(name, "name", "the company name", 120) };
         organization.Initialize(id, id, now);
         return organization;
     }
@@ -89,6 +126,8 @@ public sealed class Organization : AggregateRoot
         var cleanName = (name ?? "").Trim();
         if (cleanName.Length is 0 or > 120) errors.Add("name", "Enter the company name (up to 120 characters).");
         var currency = (currencyCode ?? "").Trim().ToUpperInvariant();
+        if (currency != CurrencyCode && (ActiveModules(now) & PesoRegisters) != 0)
+            errors.Add("currencyCode", "Keep Philippine pesos while Shop or Cash is active.");
         if (currency != CurrencyCode && !SupportedCurrencies.Contains(currency)) errors.Add("currencyCode", "Choose a currency from the list.");
         if (vatRateBps is < 0 or > LineAmounts.MaximumVatRateBps) errors.Add("vatRateBps", "Enter a VAT rate between 0% and 100%.");
         if (hoursPerDay is < 1m or > 24m || decimal.Round(hoursPerDay, 2) != hoursPerDay) errors.Add("hoursPerDay", "Enter paid hours per day between 1 and 24.");

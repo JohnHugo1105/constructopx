@@ -42,6 +42,6 @@ public sealed class StatutoryEndpoints : IEndpointModule
         // payroll.read, because only people who may see pay see the flags.
         var workers = api.MapFeature("/workers", "Workers");
         workers.MapPut("/{id:guid}/statutory", async (Guid id, SetWorkerStatutoryRequest request, WorkerService service, CancellationToken ct) =>
-            Results.Ok(await service.SetStatutoryAsync(id, request, ct))).RequirePermission(Permissions.WorkforceManage);
+            Results.Ok(await service.SetStatutoryAsync(id, request, ct))).RequirePermission(Permissions.WorkforceManage).RequirePermission(Permissions.PayrollRead);
     }
 }

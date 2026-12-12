@@ -1,0 +1,476 @@
+<div class="stack">
+  <div class="bar no-print">
+    <h1>Shop jobs</h1>
+    @if (mode() === 'Jobs') {
+      <button class="btn btn--primary" [disabled]="busy()" (click)="start('New')">New job</button>
+    } @else {
+      <button class="btn" [disabled]="busy()" (click)="load(query())">Back to jobs</button>
+    }
+  </div>
+  @if (error()) {
+    <p role="alert">{{ error() }}</p>
+  }
+  @if (notice()) {
+    <p role="status" class="no-print">{{ notice() }}</p>
+  }
+  @switch (mode()) {
+    @case ('Jobs') {
+      <div class="row">
+        <button class="btn" [disabled]="busy()" (click)="balances()">Balances</button>
+        <button class="btn" [disabled]="busy()" (click)="start('Payments')">Payments</button>
+        <button class="btn" [disabled]="busy()" (click)="report(today)">Daily report</button>
+      </div>
+      <app-register-controls
+        [query]="query()"
+        [busy]="busy()"
+        hint="Customer, job or bill"
+        [exportable]="true"
+        (changed)="load($event)"
+        (download)="download($event)"
+      />
+      @if (selected().length) {
+        <section class="card stack compact">
+          <strong>{{ selected().length }} selected · {{ selected()[0].customer }}</strong>
+          <div class="row">
+            <button class="btn" [disabled]="busy()" (click)="start('Collect')">Take payment</button>
+            @if (billable()) {
+              <button class="btn" [disabled]="busy()" (click)="bill()">
+                Create billing request
+              </button>
+            }
+            <button class="btn" (click)="selected.set([])">Clear selection</button>
+          </div>
+        </section>
+      }
+      @if (jobs(); as page) {
+        @for (j of page.items; track j.id) {
+          <section class="record stack compact">
+            <div class="bar">
+              <strong>{{ j.number }} · {{ j.customer }}</strong
+              ><strong class="num">{{ money(j.amountMinor) }}</strong>
+            </div>
+            <p>{{ j.description }} · {{ j.department }}</p>
+            <small
+              >{{ day(j.date) }} · {{ labels[j.stage] }}
+              {{
+                j.kind === 'Internal'
+                  ? '· Internal'
+                  : j.outstandingMinor === 0 && j.stage !== 'Void'
+                    ? '· Paid'
+                    : ''
+              }}
+              @if (j.promised) {
+                · Promised {{ day(j.promised) }}
+              }
+            </small>
+            @if (j.stage !== 'Void' && j.kind !== 'Internal' && j.outstandingMinor > 0) {
+              <label class="checks"
+                ><input
+                  type="checkbox"
+                  [checked]="chosen(j)"
+                  [disabled]="busy() || (!chosen(j) && selected().length >= 100)"
+                  (change)="toggle(j)"
+                />
+                <span
+                  >{{ j.statement ? 'Select for payment' : 'Select for billing or payment' }} ·
+                  {{ money(j.outstandingMinor) }} owed</span
+                >
+              </label>
+              @if (j.due) {
+                <small>Due {{ day(j.due) }}</small>
+              }
+              @if (j.pendingMinor) {
+                <small>Includes {{ money(j.pendingMinor) }} in pending cheques</small>
+              }
+            }
+            @if (j.statement) {
+              <div>
+                <button class="btn" [disabled]="busy()" (click)="bill(j)">
+                  View {{ j.statement }}
+                </button>
+              </div>
+            }
+            <details>
+              <summary>Details and progress</summary>
+              <div class="stack compact">
+                <p>
+                  {{ j.quantity }} {{ j.unit }} × {{ money(j.unitPriceMinor) }}
+                  @if (j.reference) {
+                    · {{ j.reference }}
+                  }
+                </p>
+                @if (j.discountMinor) {
+                  <p>Discount {{ money(j.discountMinor) }}</p>
+                }
+                @if (j.issuedMinor) {
+                  <p>Warehouse issues {{ money(j.issuedMinor) }}</p>
+                }
+                @if (j.contributionMinor !== null) {
+                  <p>After direct costs {{ money(j.contributionMinor) }}</p>
+                }
+                @if (j.notes || j.voidReason) {
+                  <p>{{ j.notes }} {{ j.voidReason }}</p>
+                }
+                @if (nextStage[j.stage]; as next) {
+                  <button class="btn" [disabled]="busy()" (click)="change(j)">
+                    Mark {{ labels[next] }}
+                  </button>
+                }
+                @if (j.stage !== 'Void' && !j.paidMinor && !j.issuedMinor && !j.pendingMinor) {
+                  <form class="row" (submit)="change(j, $event)">
+                    <label
+                      >Reason for voiding<input
+                        class="input"
+                        name="reason"
+                        required
+                        maxlength="300"
+                    /></label>
+                    <button class="btn btn--danger" [disabled]="busy()">Void job</button>
+                  </form>
+                }
+              </div>
+            </details>
+          </section>
+        } @empty {
+          <p>No jobs found. Add a job or change the filters.</p>
+        }
+        <app-register-pages [page]="page" [busy]="busy()" (moved)="next($event)" />
+      } @else if (busy()) {
+        <p role="status">Loading jobs…</p>
+      }
+    }
+    @case ('New') {
+      <form class="card stack" (submit)="create($event)">
+        <h2>New job</h2>
+        <div class="row">
+          <label
+            >Work type<select class="input" #kindField (change)="type(kindField.value)">
+              <option value="Counter">Paid now</option>
+              <option value="Account">On account</option>
+              <option value="Internal">Internal work</option>
+            </select></label
+          >
+          <label
+            >Date<input
+              class="input"
+              type="date"
+              name="date"
+              [value]="today"
+              [max]="today"
+              required
+          /></label>
+        </div>
+        <div class="row">
+          <label
+            >Department<input
+              class="input"
+              name="department"
+              value="Machine shop"
+              list="departments"
+              required
+              maxlength="80"
+          /></label>
+          <datalist id="departments">
+            <option>Machine shop</option>
+            <option>Bending and cutting</option>
+            <option>Laser cutting</option>
+            <option>Hydraulics</option>
+            <option>Printing</option>
+          </datalist>
+          <label
+            >{{ kind() === 'Internal' ? 'For department or equipment' : 'Customer'
+            }}<input
+              class="input"
+              name="customer"
+              [placeholder]="kind() === 'Counter' ? 'Walk-in' : ''"
+              [required]="kind() !== 'Counter'"
+              maxlength="120"
+          /></label>
+        </div>
+        <label
+          >Work description<input class="input" name="description" required maxlength="180"
+        /></label>
+        <div class="row">
+          <label
+            >Unit price (₱)<input class="input" inputmode="decimal" name="price" required
+          /></label>
+          @if (kind() === 'Counter') {
+            <label
+              >Paid into<select class="input" name="account">
+                <option>Cash</option>
+                <option>GCash</option>
+                <option>Bank</option>
+              </select></label
+            >
+          } @else if (kind() === 'Account') {
+            <label>Payment due<input class="input" type="date" name="due" required /></label>
+          } @else if (canCharge()) {
+            <label
+              >Charge on release<select class="input" name="project">
+                <option value="">Department only</option>
+                @for (p of projects(); track p.id) {
+                  <option [value]="p.id">{{ p.name }}</option>
+                }
+              </select></label
+            >
+          }
+        </div>
+        <label class="checks"
+          ><input type="checkbox" name="completed" [checked]="kind() === 'Counter'" />Work
+          released</label
+        >
+        <details>
+          <summary>Quantity, references and delivery</summary>
+          <div class="grid">
+            <label
+              >Quantity<input
+                class="input"
+                name="quantity"
+                type="number"
+                min="0.0001"
+                step="any"
+                value="1"
+                required
+            /></label>
+            <label>Unit<input class="input" name="unit" placeholder="job" maxlength="20" /></label>
+            <label>Receipt or invoice<input class="input" name="reference" maxlength="60" /></label>
+            @if (kind() === 'Counter') {
+              <label
+                >Payment reference<input class="input" name="paymentReference" maxlength="80"
+              /></label>
+            }
+            <label>Promised date<input class="input" type="date" name="promised" /></label>
+            <label>Notes<input class="input" name="notes" maxlength="300" /></label>
+          </div>
+        </details>
+        <details>
+          <summary>Direct costs, discounts and tax</summary>
+          <div class="grid">
+            <label>Labor (₱)<input class="input" name="labor" inputmode="decimal" /></label>
+            <label
+              >Materials outside stock (₱)<input class="input" name="materials" inputmode="decimal"
+            /></label>
+            @if (kind() !== 'Internal') {
+              <label>Discount (₱)<input class="input" name="discount" inputmode="decimal" /></label>
+              <label
+                >Commission cost (₱)<input class="input" name="commission" inputmode="decimal"
+              /></label>
+              <label>Customer address<input class="input" name="address" maxlength="250" /></label>
+              <label>Customer TIN<input class="input" name="tin" maxlength="30" /></label>
+              <label
+                >Tax treatment<select class="input" name="tax">
+                  <option value="Unclassified">For review</option>
+                  <option value="Included">VAT included</option>
+                  <option value="ZeroRated">Zero-rated</option>
+                  <option>Exempt</option>
+                </select></label
+              >
+            }
+          </div>
+        </details>
+        <button class="btn btn--primary" [disabled]="busy()">
+          {{ kind() === 'Counter' ? 'Save job and payment' : 'Save job' }}
+        </button>
+      </form>
+    }
+    @case ('Payments') {
+      <app-entries [shop]="true" />
+    }
+    @case ('Collect') {
+      <form class="card stack" (submit)="collect($event)">
+        <h2>Payment from {{ selected()[0].customer }}</h2>
+        @for (j of selected(); track j.id) {
+          <p>{{ j.number }} · {{ j.description }} · {{ money(j.outstandingMinor) }} owed</p>
+          @if (j.pendingMinor) {
+            <small>{{ money(j.pendingMinor) }} already covered by pending cheques</small>
+          }
+          @if (selected().length > 1) {
+            <label
+              >Apply to {{ j.number }} (₱)<input
+                class="input"
+                inputmode="decimal"
+                [name]="j.id"
+                required
+            /></label>
+          }
+        }
+        <div class="grid">
+          <label
+            >Total received (₱)<input class="input" inputmode="decimal" name="total" required
+          /></label>
+          <label
+            >Received on<input
+              type="date"
+              class="input"
+              name="date"
+              [value]="today"
+              [max]="today"
+              required
+          /></label>
+          <label
+            >Payment method<select class="input" #payment (change)="method.set(payment.value)">
+              <option>Cash</option>
+              <option>GCash</option>
+              <option>Bank</option>
+              <option>Cheque</option>
+            </select></label
+          >
+          <label
+            >Reference<input
+              class="input"
+              name="ref"
+              maxlength="80"
+              [required]="method() === 'Cheque'"
+          /></label>
+          @if (method() === 'Cheque') {
+            <label>Cheque date<input type="date" name="due" class="input" required /></label>
+          }
+        </div>
+        <button class="btn btn--primary" [disabled]="busy()">
+          {{ method() === 'Cheque' ? 'Record pending cheque' : 'Record payment' }}
+        </button>
+      </form>
+    }
+    @case ('Statement') {
+      @if (statement(); as bill) {
+        <section class="card stack">
+          <div class="bar">
+            <h2>{{ bill.company }}</h2>
+            <button class="btn no-print" (click)="print()">Print billing request</button>
+          </div>
+          <p class="statement-heading">
+            Request for payment · {{ bill.number }} · {{ day(bill.date) }}
+          </p>
+          <strong>{{ bill.jobs[0].customer }}</strong>
+          @if (bill.jobs[0].address || bill.jobs[0].tin) {
+            <p>{{ bill.jobs[0].address }} {{ bill.jobs[0].tin }}</p>
+          }
+          @for (j of bill.jobs; track j.id) {
+            @if (j.stage === 'Void') {
+              <p class="record">{{ j.number }} · {{ day(j.date) }} · Void · Excluded from total</p>
+            } @else {
+              <div class="record">
+                <div class="bar">
+                  <strong
+                    >{{ j.number }} · {{ day(j.date) }}
+                    @if (j.reference) {
+                      · {{ j.reference }}
+                    }</strong
+                  ><strong>{{ money(j.amountMinor) }}</strong>
+                </div>
+                <p>
+                  {{ j.description }} · {{ j.quantity }} {{ j.unit }} ×
+                  {{ money(j.unitPriceMinor) }}
+                  @if (j.discountMinor) {
+                    less {{ money(j.discountMinor) }}
+                  }
+                </p>
+                @if (j.due) {
+                  <small>Due {{ day(j.due) }}</small>
+                }
+              </div>
+            }
+          }
+          <p>Total {{ money(bill.totalMinor) }} · Paid {{ money(bill.paidMinor) }}</p>
+          <strong>Remaining balance {{ money(bill.balanceMinor) }}</strong>
+          <p>{{ bill.balanceInWords }}</p>
+        </section>
+      }
+    }
+    @case ('Balances') {
+      <h2>Customer balances</h2>
+      @if (accounts(); as page) {
+        @for (a of page.items; track $index) {
+          <section class="record stack compact">
+            <div class="bar">
+              <strong>{{ a.customer }} {{ a.tin }}</strong
+              ><strong>{{ money(a.balanceMinor) }}</strong>
+            </div>
+            @if (a.overdueMinor) {
+              <p>Overdue {{ money(a.overdueMinor) }}</p>
+            }
+            @if (a.pendingMinor) {
+              <p>Pending cheques included {{ money(a.pendingMinor) }}</p>
+            }
+            <div>
+              <button
+                class="btn"
+                [disabled]="busy()"
+                (click)="load({ search: a.customer, open: true })"
+              >
+                View open jobs
+              </button>
+            </div>
+          </section>
+        } @empty {
+          <p>All customer balances are settled.</p>
+        }
+        <app-register-pages [page]="page" [busy]="busy()" (moved)="balances($event)" />
+      }
+    }
+    @case ('Report') {
+      @if (summary(); as s) {
+        <div class="bar">
+          <h2>Daily report</h2>
+          <label
+            >Job date<input
+              class="input"
+              type="date"
+              #date
+              [value]="s.date"
+              [max]="today"
+              [disabled]="busy()"
+              (change)="date.value && report(date.value)"
+          /></label>
+        </div>
+        <div class="card stack compact">
+          <strong
+            >Sales {{ money(s.salesMinor) }}
+            @if (s.internalMinor) {
+              · Internal work {{ money(s.internalMinor) }}
+            }
+          </strong>
+          <p>Sales less direct costs {{ money(s.contributionMinor) }}</p>
+          <strong>Collections {{ money(s.collectionsMinor) }}</strong>
+          <p>
+            Cash {{ money(s.collections.cashMinor) }} · GCash
+            {{ money(s.collections.gCashMinor) }} · Bank {{ money(s.collections.bankMinor) }}
+          </p>
+          <small
+            >Collections include payments on earlier jobs. Pending cheques count when
+            cleared.</small
+          >
+        </div>
+        <h2>Departments</h2>
+        @for (d of departments()?.items; track d.department) {
+          <div class="record">
+            <strong>{{ d.department }} · {{ d.jobs }} jobs</strong>
+            <p>
+              Sales {{ money(d.salesMinor) }} · After direct costs {{ money(d.contributionMinor) }}
+            </p>
+            @if (d.collections.cashMinor || d.collections.gCashMinor || d.collections.bankMinor) {
+              <small
+                >Collected · Cash {{ money(d.collections.cashMinor) }} · GCash
+                {{ money(d.collections.gCashMinor) }} · Bank
+                {{ money(d.collections.bankMinor) }}</small
+              >
+            }
+            @if (d.internalMinor) {
+              <p>Internal work {{ money(d.internalMinor) }}</p>
+            }
+          </div>
+        } @empty {
+          <p>No jobs recorded for this day.</p>
+        }
+        <app-register-pages
+          [page]="departments()"
+          [busy]="busy()"
+          (moved)="report(s.date, $event)"
+        />
+        <button class="btn" (click)="balances()">
+          Current balances · {{ money(s.outstandingMinor) }} outstanding
+        </button>
+      }
+    }
+  }
+</div>
