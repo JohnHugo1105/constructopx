@@ -37,6 +37,9 @@
             @if (actions().exportRegister) {
               <a appButton [href]="info.exportUrl" download>Export register</a>
             }
+            @if (info.status.label === 'Approved') {
+              <a appButton [routerLink]="['/payroll', state.run().id, 'payslips']">Payslips</a>
+            }
             @if (actions().void) {
               <button appButton type="button" (click)="voiding.set(true)">Void payroll</button>
             }
@@ -93,6 +96,14 @@
         }
         @if (archivedNote(); as note) {
           <p class="text-muted text-small setup-line">{{ note }}</p>
+        }
+        @if (differenceNote(); as owed) {
+          <app-alert tone="info" title="Some 13th-month pay is still owed">
+            {{ owed.text }}
+            <a appButton routerLink="/payroll/thirteenth-month" [queryParams]="{ year: owed.year }"
+              >Prepare 13th-month pay</a
+            >
+          </app-alert>
         }
         @for (setup of setupLines(); track setup) {
           <p class="text-muted text-small setup-line">{{ setup }}</p>

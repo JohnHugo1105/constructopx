@@ -19,8 +19,11 @@ public interface IWorkerRepository
     /// <summary>The worker a form submission already hired, so a double click returns that worker instead of a second one.</summary>
     Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
 
-    /// <summary>The latest work day of this worker that a payroll run has already taken (draft or approved), or null when none has.</summary>
-    Task<DateOnly?> LatestWorkDateInPayrollAsync(Guid workerId, CancellationToken cancellationToken);
+    /// <summary>
+    /// The latest day already paid for this worker in a payroll run (draft or approved): a work day the run took, or a regular holiday it
+    /// paid without work. Null when none has.
+    /// </summary>
+    Task<DateOnly?> LatestPaidDateAsync(Guid workerId, CancellationToken cancellationToken);
 
     void Add(Worker worker);
 }

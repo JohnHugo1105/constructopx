@@ -111,6 +111,13 @@ public sealed class Organization : AggregateRoot
         Touch(now);
     }
 
+    /// <summary>
+    /// Bumps the organization's version without changing a setting. A payroll approval and a holiday change both do it, so two such saves
+    /// that read the same state at the same moment can't both succeed: the second fails as a stale save instead of leaving an approved
+    /// payroll that disagrees with the holiday calendar.
+    /// </summary>
+    public void MarkPayCalendarChanged(DateTimeOffset now) => Touch(now);
+
     /// <summary>Today's calendar date in the organization's business time zone (never the UTC day).</summary>
     public DateOnly TodayLocal(DateTimeOffset now) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(TimeZoneId)).DateTime);

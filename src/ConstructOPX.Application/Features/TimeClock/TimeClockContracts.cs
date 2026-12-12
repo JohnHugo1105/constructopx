@@ -58,6 +58,12 @@ public interface ITimePunchRepository
     /// <summary>True when the worker already has attendance (not removed) on the project for the day, on any sub-project.</summary>
     Task<bool> DayRecordedAsync(Guid workerId, Guid projectId, DateOnly workDate, CancellationToken cancellationToken);
 
+    /// <summary>
+    /// Marks (or unmarks) the scans not removed of these workers on a project and work date as settled: the day has attendance. One statement,
+    /// outside the unit of work, so it never fails the save it follows; the reads still check the attendance itself.
+    /// </summary>
+    Task SetSettledAsync(Guid projectId, DateOnly workDate, IReadOnlyCollection<Guid> workerIds, bool settled, CancellationToken cancellationToken);
+
     /// <summary>Which of these codes some worker of the company already carries.</summary>
     Task<IReadOnlySet<string>> CodesInUseAsync(IReadOnlyCollection<string> codes, CancellationToken cancellationToken);
 
@@ -101,7 +107,8 @@ public interface ITimeClockReader
 
 public sealed record TimeClockProject(Guid Id, string Name, bool IsArchived);
 
-public sealed record ReviewWorker(Guid WorkerId, string FirstName, string? MiddleName, string LastName, bool AlreadyRecorded, bool Posted);
+public sealed record ReviewWorker(Guid WorkerId, string FirstName, string? MiddleName, string LastName, bool AlreadyRecorded, bool Posted,
+    decimal RegularRecordedElsewhere = 0m);
 
 public sealed record ReviewPunch(Guid Id, Guid WorkerId, DateTimeOffset PunchedAtUtc, PunchDirection Direction, PunchSource Source, string? DeviceName,
     bool NotPostedHere, string? Reason, int Version);
@@ -160,11 +167,14 @@ public sealed record TimeClockDayListDto(Guid ProjectId, string ProjectName, boo
 /// <c>AlreadyRecorded</c>: the worker already has attendance on this project that day; the row is never confirmed over it.
 /// <c>CanConfirm</c>: no missing scan, hours above zero, not already recorded and the project open. <c>IsClean</c>: no exception and no overtime
 /// waiting, so "Confirm all clean rows" takes it. <c>ScanStamp</c>: a short stamp of the scans the row was worked out from; sent back when
-/// confirming so a row whose scans changed meanwhile is skipped rather than confirmed. Hours only: never a pay figure.
+/// confirming so a row whose scans changed meanwhile is skipped rather than confirmed. <c>RegularRecordedElsewhereHours</c>: regular hours the worker
+/// already has on other projects that day; they use up the paid hours per day, so the regular hours here are what is left and the rest is
+/// proposed overtime. Hours only: never a pay figure.
 /// </summary>
 public sealed record TimeClockDayRowDto(Guid WorkerId, string WorkerName, DateTimeOffset? FirstIn, string? FirstInLocal, DateTimeOffset? LastOut,
     string? LastOutLocal, int BreakMinutes, decimal RegularHours, decimal ProposedOvertimeHours, decimal NightHours, IReadOnlyList<string> Exceptions,
-    bool AlreadyRecorded, bool CanConfirm, bool IsClean, IReadOnlyList<TimeClockPunchDto> Punches, string ScanStamp);
+    bool AlreadyRecorded, bool CanConfirm, bool IsClean, IReadOnlyList<TimeClockPunchDto> Punches, string ScanStamp,
+    decimal RegularRecordedElsewhereHours = 0m);
 
 /// <summary>One scan on the review page. <c>Source</c> is Kiosk, Terminal, Import or Manual; <c>Reason</c> is a supervisor's reason for a manual scan.</summary>
 public sealed record TimeClockPunchDto(Guid Id, DateTimeOffset PunchedAtUtc, string LocalTime, string Direction, string Source, string? DeviceName,

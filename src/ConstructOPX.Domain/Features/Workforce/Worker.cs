@@ -287,6 +287,9 @@ public sealed class Worker : AggregateRoot
             throw new DomainRuleException($"{FullName} has {Status.ToString().ToLowerInvariant()}. Use reinstate to bring them back.");
         if (effectiveDate < DateHired || effectiveDate > today)
             throw new ValidationFailedException("effectiveDate", "Choose a date between the hire date and today.");
+        // A change dated before the last one would be stored as the current status while the history says otherwise.
+        if (StatusChangedOn is { } last && effectiveDate < last)
+            throw new ValidationFailedException("effectiveDate", $"Choose {last:d MMM yyyy} or later, the date of the last status change.");
         var cleanReason = Guard.OptionalText(reason, "reason", "the reason", 300);
         if (target is WorkerStatus.Suspended or WorkerStatus.Terminated && cleanReason is null)
             throw new ValidationFailedException("reason", target == WorkerStatus.Suspended ? "Say why the worker is suspended." : "Say why the worker is terminated.");
@@ -296,7 +299,11 @@ public sealed class Worker : AggregateRoot
         StatusReason = cleanReason;
         _statusChanges.Add(new WorkerStatusChange(Guid.NewGuid(), TenantId, Id, target, effectiveDate, cleanReason, now));
         if (WorkerStatusRules.IsTerminal(target) && CurrentAssignment is { } current)
-            current.End(effectiveDate > current.StartDate ? effectiveDate : current.StartDate);
+        {
+            // The end is exclusive, so the last day worked (the effective date) stays posted and is still paid.
+            var end = effectiveDate.AddDays(1);
+            current.End(end > current.StartDate ? end : current.StartDate);
+        }
         Touch(now);
     }
 
@@ -304,7 +311,8 @@ public sealed class Worker : AggregateRoot
     public void Reinstate(DateOnly effectiveDate, string? reason, DateOnly today, DateTimeOffset now)
     {
         if (!WorkerStatusRules.IsTerminal(Status)) throw new DomainRuleException($"{FullName} hasn't left, so there is nothing to reinstate.");
-        if (effectiveDate < (StatusChangedOn ?? DateHired) || effectiveDate > today)
+        // Dated the last day worked, the history would still say the worker left while the status is Active.
+        if (effectiveDate <= (StatusChangedOn ?? DateHired) || effectiveDate > today)
             throw new ValidationFailedException("effectiveDate", "Choose a date after the worker left and not in the future.");
         var cleanReason = Guard.RequiredText(reason, "reason", "the reason for reinstating", 300);
         Status = WorkerStatus.Active;

@@ -82,8 +82,9 @@ internal sealed class PayrollRepository(ConstructOpxDbContext db) : IPayrollRepo
             .ToListAsync(cancellationToken);
         if (basic.Count == 0) return [];
 
+        // Only a worker in another 13th-month payroll still being prepared is left out: one already approved is paid the difference.
         var claimed = (await db.Set<PayrollLine>().AsNoTracking()
-                .Where(line => line.ThirteenthMonthYear == year && line.PayrollRunId != excludingRunId)
+                .Where(line => line.ThirteenthMonthDraftYear == year && line.PayrollRunId != excludingRunId)
                 .Select(line => line.WorkerId).ToListAsync(cancellationToken))
             .ToHashSet();
         var workerIds = basic.Select(item => item.WorkerId).Where(id => !claimed.Contains(id)).Distinct().ToArray();
@@ -105,10 +106,23 @@ internal sealed class PayrollRepository(ConstructOpxDbContext db) : IPayrollRepo
             .OrderBy(worker => worker.LastName).ThenBy(worker => worker.FirstName).ThenBy(worker => worker.Id)
             .ToListAsync(cancellationToken);
 
+        // What approved 13th-month payrolls of the year already paid these workers, by project: one grouped statement.
+        var paidRows = await (
+            from allocation in db.Set<PayrollAllocation>().AsNoTracking()
+            join line in db.Set<PayrollLine>() on allocation.PayrollLineId equals line.Id
+            join run in db.Set<PayrollRun>() on line.PayrollRunId equals run.Id
+            where run.Kind == PayrollRunKind.ThirteenthMonth && run.Status == PayrollRunStatus.Approved && run.Year == year && run.Id != excludingRunId &&
+                workerIds.Contains(line.WorkerId)
+            group allocation by new { line.WorkerId, allocation.ProjectId, allocation.SubProjectId } into paid
+            select new { paid.Key.WorkerId, paid.Key.ProjectId, paid.Key.SubProjectId, PaidMinor = paid.Sum(item => item.GrossMinor) })
+            .ToListAsync(cancellationToken);
+
         var sharesByWorker = basic.ToLookup(item => item.WorkerId);
+        var paidByWorker = paidRows.ToLookup(item => item.WorkerId);
         return people.Select(person => new ThirteenthMonthBasis(person.Id, WorkerNames.Full(person.FirstName, person.MiddleName, person.LastName),
                 person.EmployeeNumber, person.Designation ?? "",
-                sharesByWorker[person.Id].Select(item => new BasicPayShare(item.ProjectId, item.SubProjectId, item.BasicMinor)).ToArray()))
+                sharesByWorker[person.Id].Select(item => new BasicPayShare(item.ProjectId, item.SubProjectId, item.BasicMinor)).ToArray(),
+                paidByWorker[person.Id].Select(item => new ThirteenthMonthPaidShare(item.ProjectId, item.SubProjectId, item.PaidMinor)).ToArray()))
             .ToArray();
     }
 
@@ -119,7 +133,9 @@ internal sealed class PayrollRepository(ConstructOpxDbContext db) : IPayrollRepo
             join thirteenth in db.Set<PayrollRun>() on claim.PayrollRunId equals thirteenth.Id
             where claim.ThirteenthMonthYear == year && claim.PayrollRunId != runId &&
                 db.Set<PayrollLine>().Any(line => line.PayrollRunId == runId && line.WorkerId == claim.WorkerId)
-            select new ThirteenthMonthClaim(claim.WorkerId, thirteenth.Status == PayrollRunStatus.Approved))
+            group thirteenth by claim.WorkerId into perWorker
+            // A worker can have a line in several 13th-month payrolls of the year (the difference is paid in a second one): one claim each.
+            select new ThirteenthMonthClaim(perWorker.Key, perWorker.Any(item => item.Status == PayrollRunStatus.Approved)))
             .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<string>> ArchivedPlacesAsync(IReadOnlyCollection<(Guid ProjectId, Guid? SubProjectId)> places,
@@ -200,6 +216,36 @@ internal sealed class PayRulesReader(ConstructOpxDbContext db) : IPayRulesReader
 
 internal sealed class PayrollReader(ConstructOpxDbContext db) : IPayrollReader
 {
+    private async Task<int> ThirteenthMonthDifferenceWorkersAsync(Guid runId, int year, DateTimeOffset approvedAt, CancellationToken cancellationToken)
+    {
+        var first = new DateOnly(year, 1, 1);
+        var last = new DateOnly(year, 12, 31);
+        var rows = await db.Set<PayrollLine>().AsNoTracking().Where(line => line.PayrollRunId == runId).Select(line => line.WorkerId).Distinct()
+            .Select(workerId => new
+            {
+                Paid = (from allocation in db.Set<PayrollAllocation>()
+                        join line in db.Set<PayrollLine>() on allocation.PayrollLineId equals line.Id
+                        join run in db.Set<PayrollRun>() on line.PayrollRunId equals run.Id
+                        where line.WorkerId == workerId && run.Kind == PayrollRunKind.ThirteenthMonth && run.Status == PayrollRunStatus.Approved && run.Year == year
+                        select (long?)allocation.GrossMinor).Sum() ?? 0L,
+                Basic = (from allocation in db.Set<PayrollAllocation>()
+                         join line in db.Set<PayrollLine>() on allocation.PayrollLineId equals line.Id
+                         join run in db.Set<PayrollRun>() on line.PayrollRunId equals run.Id
+                         where line.WorkerId == workerId && run.Kind == PayrollRunKind.Regular && run.Status == PayrollRunStatus.Approved &&
+                             run.PeriodEnd >= first && run.PeriodEnd <= last
+                         select (long?)allocation.BasicPayMinor).Sum() ?? 0L,
+                // Paid before this payroll was approved: a payroll approved ahead of the 13th-month pay was counted by it, so nothing is owed on it.
+                PaidBefore = (from line in db.Set<PayrollLine>()
+                              join run in db.Set<PayrollRun>() on line.PayrollRunId equals run.Id
+                              where line.WorkerId == workerId && run.Kind == PayrollRunKind.ThirteenthMonth && run.Status == PayrollRunStatus.Approved &&
+                                  run.Year == year && run.ApprovedAtUtc < approvedAt
+                              select run.Id).Any(),
+                InDraft = db.Set<PayrollLine>().Any(line => line.WorkerId == workerId && line.ThirteenthMonthDraftYear == year)
+            })
+            .ToListAsync(cancellationToken);
+        return rows.Count(row => row.Paid > 0 && row.PaidBefore && !row.InDraft && row.Basic >= 12 * row.Paid + 6);
+    }
+
     public async Task<PagedResult<PayrollRunListItemDto>> ListAsync(PayrollRunListQuery query, PageRequest page, CancellationToken cancellationToken)
     {
         var runs = db.Set<PayrollRun>().AsNoTracking();
@@ -280,6 +326,12 @@ internal sealed class PayrollReader(ConstructOpxDbContext db) : IPayrollReader
         }).SingleOrDefaultAsync(cancellationToken);
         if (run is null) return null;
 
+        // On an approved regular payroll: workers paid 13th-month pay for the year before this payroll was approved, who this payroll adds to.
+        // One statement for the payroll's own workers, only for that kind of payroll. round(basic / 12) > paid is the same as basic >= 12 * paid + 6.
+        var differenceWorkers = run.Kind == PayrollRunKind.Regular && run.Status == PayrollRunStatus.Approved && run.ApprovedAtUtc is { } approvedAt
+            ? await ThirteenthMonthDifferenceWorkersAsync(id, run.PeriodEnd.Year, approvedAt, cancellationToken)
+            : 0;
+
         // The holiday days come with the lines (one joined statement; few lines have any).
         var lines = await db.Set<PayrollLine>().AsNoTracking().Include(line => line.HolidayPays).Where(line => line.PayrollRunId == id)
             .OrderBy(line => line.WorkerName).ThenBy(line => line.Id)
@@ -346,7 +398,7 @@ internal sealed class PayrollReader(ConstructOpxDbContext db) : IPayrollReader
                     item.RegularHours, item.OvertimeHours, item.GrossMinor)).ToArray(),
                 lineDeductions.Sum(item => item.EmployerShareMinor), lineDeductions.Any(item => item.IsLimited), line.NightHours, line.PremiumPayMinor,
                 line.NightPayMinor, line.HolidayPayMinor, line.ThirteenthMonthPayMinor, line.ThirteenthMonthBasisMinor,
-                line.HolidayPays.Select(item => item.HolidayDate).Order().ToArray());
+                line.HolidayPays.Select(item => item.HolidayDate).Order().ToArray(), line.ThirteenthMonthEarlierMinor);
         }).ToArray();
 
         var totalGross = lineDtos.Sum(line => line.GrossPayMinor);
@@ -354,6 +406,6 @@ internal sealed class PayrollReader(ConstructOpxDbContext db) : IPayrollReader
         return new PayrollRunDto(run.Id, run.PeriodStart, run.PeriodEnd, run.Status.ToString(), lineDtos.Length, totalGross, totalDeductions,
             totalGross - totalDeductions, run.HoursPerDay, run.OvertimeMultiplierBps, run.CreatedBy, run.CreatedAtUtc, run.ApprovedBy, run.ApprovedAtUtc,
             run.VoidedBy, run.VoidedAtUtc, run.VoidReason, lineDtos, run.Version, run.RunsPerMonth, lineDtos.Sum(line => line.EmployerSharesMinor),
-            run.Kind.ToString(), run.Year, run.NoHolidaysThatYear ? run.PeriodEnd.Year : null, run.LeftOutOnArchived);
+            run.Kind.ToString(), run.Year, run.NoHolidaysThatYear ? run.PeriodEnd.Year : null, run.LeftOutOnArchived, differenceWorkers);
     }
 }

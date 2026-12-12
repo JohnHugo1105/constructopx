@@ -2154,6 +2154,12 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<long>("ThirteenthMonthBasisMinor")
                         .HasColumnType("bigint");
 
+                    b.Property<int?>("ThirteenthMonthDraftYear")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ThirteenthMonthEarlierMinor")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("ThirteenthMonthPayMinor")
                         .HasColumnType("bigint");
 
@@ -2177,8 +2183,11 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId", "WorkerId");
 
-                    b.HasIndex("TenantId", "WorkerId", "ThirteenthMonthYear")
+                    b.HasIndex("TenantId", "WorkerId", "ThirteenthMonthDraftYear")
                         .IsUnique()
+                        .HasFilter("[ThirteenthMonthDraftYear] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "WorkerId", "ThirteenthMonthYear")
                         .HasFilter("[ThirteenthMonthYear] IS NOT NULL");
 
                     b.ToTable("PayrollLines", (string)null);
@@ -3687,6 +3696,9 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("RecordedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("Settled")
+                        .HasColumnType("bit");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -3734,6 +3746,12 @@ namespace ConstructOPX.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "DeviceId", "ClientPunchId")
                         .IsUnique()
                         .HasFilter("[ClientPunchId] IS NOT NULL");
+
+                    b.HasIndex("TenantId", "ProjectId", "WorkDate")
+                        .HasDatabaseName("IX_TimePunches_Waiting")
+                        .HasFilter("[Settled] = 0");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TenantId", "ProjectId", "WorkDate"), new[] { "WorkerId", "Direction", "NotPostedHere", "Status" });
 
                     b.HasIndex("TenantId", "WorkerId", "WorkDate");
 

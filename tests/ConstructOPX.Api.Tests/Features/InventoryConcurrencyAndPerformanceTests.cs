@@ -118,6 +118,23 @@ public sealed class InventoryConcurrencyAndPerformanceTests : IClassFixture<Cons
         db.Set<InventoryItem>().IgnoreQueryFilters().Include(item => item.Balances).SingleAsync(item => item.Id == itemId);
 
     [SqlServerFact]
+    public async Task The_same_transfer_sent_twice_at_once_is_answered_twice_and_moves_the_stock_once()
+    {
+        using var world = await StartAsync(_factory);
+        var site = await world.ProjectAsync("Tower A");
+        for (var round = 0; round < 4; round++)
+        {
+            var item = await world.RegisterToolAsync($"Spirit level {round}", 10m);
+            var body = Move(Warehouse, At(site.Id), 3m, item.Version, requestId: Guid.NewGuid().ToString());
+            var moved = await Task.WhenAll(world.Client.PostAsync(Url(item.Id, "transfer"), body), world.Client.PostAsync(Url(item.Id, "transfer"), body));
+            Assert.All(moved, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+            var after = await world.GetAsync(item.Id);
+            Assert.Equal(10m, after.TotalQuantity);
+            Assert.Equal(1, (await world.LedgerAsync(item.Id)).Count(line => line.Type == "Transfer"));
+        }
+    }
+
+    [SqlServerFact]
     public async Task A_double_click_that_sends_the_same_request_twice_at_once_is_applied_once()
     {
         using var world = await StartAsync(_factory);

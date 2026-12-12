@@ -127,7 +127,7 @@ public sealed class WorkerService(IWorkerRepository workers, IWorkerReader reade
 
         // Pay already worked out in a payroll run was calculated at the old rate. A rate that starts on or before such a day would make the
         // pay history disagree with the pay that was approved, so the change has to start after it (or the run be voided first).
-        if (await workers.LatestWorkDateInPayrollAsync(worker.Id, cancellationToken) is { } paidThrough && request.EffectiveFrom <= paidThrough)
+        if (await workers.LatestPaidDateAsync(worker.Id, cancellationToken) is { } paidThrough && request.EffectiveFrom <= paidThrough)
             throw new ValidationFailedException("effectiveFrom",
                 $"Pay up to {Format(paidThrough)} is already in a payroll run at the old rate. Choose a later date, or void that payroll run first.");
         worker.ChangeRate(category, request.Designation, request.RateMinor, EnumText.Parse<RateUnit>(request.RateUnit), request.EffectiveFrom, request.Reason,

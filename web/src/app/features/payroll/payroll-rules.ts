@@ -19,10 +19,14 @@ export const PAYROLL_STATUS: Record<PayrollStatus, StatusPresentation> = {
 /** The most days a pay period may span, counting both the first and the last day (1 to 31 October is fine; 1 October to 1 November is not). */
 export const LONGEST_PERIOD_DAYS = 31;
 
-/** The pay period offered first: the 14 days that ended yesterday. Today is not yet worked, so it is left out. */
+/**
+ * The pay period offered first: the 14 days that ended yesterday. Today is not yet worked, so it is left out. A pay period never runs
+ * past 31 December (the 13th-month pay is worked out by calendar year), so early in January the period starts on 1 January.
+ */
 export function defaultPeriod(today: string): { readonly start: string; readonly end: string } {
   const end = addDays(today, -1) ?? today;
-  return { start: addDays(end, -13) ?? end, end };
+  const start = addDays(end, -13) ?? end;
+  return { start: start.slice(0, 4) === end.slice(0, 4) ? start : `${end.slice(0, 4)}-01-01`, end };
 }
 
 /** Whole days from one business date to a later one. */
@@ -50,6 +54,10 @@ export function checkPeriod(start: string, end: string, today: string): PeriodPr
   if (end > today) return { end: "The pay period can't end in the future." };
   if (daysBetween(start, end) + 1 > LONGEST_PERIOD_DAYS)
     return { end: `A pay period is at most ${LONGEST_PERIOD_DAYS} days.` };
+  if (start.slice(0, 4) !== end.slice(0, 4))
+    return {
+      end: `A pay period can't run past 31 December. End this one on 31 Dec ${start.slice(0, 4)} and start the next on 1 Jan ${end.slice(0, 4)}.`,
+    };
   return {};
 }
 

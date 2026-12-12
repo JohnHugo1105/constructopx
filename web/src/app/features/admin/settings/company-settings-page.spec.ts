@@ -235,4 +235,27 @@ describe('CompanySettingsPage', () => {
       .closest('app-form-field')!;
     expect(text(zoneField, '.field__error')).toBe('Choose a valid time zone.');
   });
+
+  it('puts the refusal to change the paid hours per day under the hours field', async () => {
+    const message =
+      'Paid hours per day can\'t change while 2 attendance entries from 5 Oct 2026 are not in an approved payroll: they were recorded as 8-hour days. Approve the payrolls for those days first, then change this setting.';
+    const update = stub(() =>
+      throwError(
+        () =>
+          new ApiError({
+            status: 422,
+            title: 'Some details need your attention',
+            detail: 'Check the highlighted fields and try again.',
+            errors: { hoursPerDay: [message] },
+          }),
+      ),
+    );
+    const { harness, root } = await open(update);
+
+    save(root).click();
+    await settle(harness.fixture);
+
+    const field = root.querySelector('[formControlName="hoursPerDay"]')!.closest('app-form-field')!;
+    expect(text(field, '.field__error')).toBe(message);
+  });
 });

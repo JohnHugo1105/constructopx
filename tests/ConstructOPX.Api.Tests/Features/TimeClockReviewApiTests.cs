@@ -8,6 +8,8 @@ using ConstructOPX.Application.Features.TimeClock;
 using ConstructOPX.Application.Features.Workforce;
 using ConstructOPX.Domain.Features.Identity;
 using ConstructOPX.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit.Abstractions;
 using static ConstructOPX.Api.Tests.Features.TimeClockTestKit;
 using static ConstructOPX.Api.Tests.Features.WorkforceTestKit;
@@ -137,7 +139,7 @@ public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITes
         Assert.Equal([crew[1].Worker.Id], result.Confirmed);
         var skipped = Assert.Single(result.Skipped);
         Assert.Equal(crew[0].Worker.Id, skipped.WorkerId);
-        Assert.Contains("scans changed after you opened this day", skipped.Reason);
+        Assert.Contains("changed after you opened this day", skipped.Reason);
 
         // Only the worker whose scans were unchanged has attendance.
         var entry = Assert.Single((await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries);
@@ -180,6 +182,88 @@ public sealed class TimeClockReviewApiTests(ConstructOpxApiFactory factory, ITes
         // Nothing chosen and not "all clean": refused.
         Assert.Equal(HttpStatusCode.UnprocessableEntity,
             (await admin.PostAsync("/api/timeclock/days/confirm", new { projectId = project.Id, workDate = Iso(date), allClean = false, rows = Array.Empty<object>() })).StatusCode);
+    }
+
+    [SqlServerFact]
+    public async Task Regular_hours_recorded_on_another_project_use_up_the_paid_day_and_the_rest_is_proposed_as_overtime()
+    {
+        var (admin, _) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 3);
+        var other = await NewProjectAsync(admin, "Warehouse B");
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        var date = Today.AddDays(-1);
+        var (a, b, c) = (crew[0].Worker.Id, crew[1].Worker.Id, crew[2].Worker.Id);
+        await RecordAsync(admin, a, other.Id, Iso(date), 6m);
+        await RecordAsync(admin, b, other.Id, Iso(date), 8m);
+        await PushAsync(_factory, key,
+            Scan("a1", crew[0].Code, At(1, 7, 0)), Scan("a2", crew[0].Code, At(1, 18, 0)),   // 11 h less the break: 10 h
+            Scan("b1", crew[1].Code, At(1, 7, 0)), Scan("b2", crew[1].Code, At(1, 16, 0)),   // 8 h
+            Scan("c1", crew[2].Code, At(1, 7, 0)), Scan("c2", crew[2].Code, At(1, 16, 0)));  // 8 h
+
+        var day = await DayAsync(admin, project.Id, date);
+        var rowA = day.Items.Single(row => row.WorkerId == a);
+        Assert.Equal((2m, 8m, 6m), (rowA.RegularHours, rowA.ProposedOvertimeHours, rowA.RegularRecordedElsewhereHours));
+        Assert.Equal((0m, 8m, 8m), (day.Items.Single(row => row.WorkerId == b).RegularHours, day.Items.Single(row => row.WorkerId == b).ProposedOvertimeHours,
+            day.Items.Single(row => row.WorkerId == b).RegularRecordedElsewhereHours));
+        Assert.Equal(0m, day.Items.Single(row => row.WorkerId == c).RegularRecordedElsewhereHours);
+
+        // Typing regular hours for the third worker on the other project after the day was read changes what the row would record.
+        var stamps = day.Items.ToDictionary(row => row.WorkerId, row => row.ScanStamp);
+        await RecordAsync(admin, c, other.Id, Iso(date), 4m);
+
+        var result = await ConfirmSeenAsync(admin, project.Id, date, (a, true, stamps[a]), (b, false, stamps[b]), (c, false, stamps[c]));
+
+        Assert.Equal([a], result.Confirmed);
+        var skipped = result.Skipped.ToDictionary(item => item.WorkerId, item => item.Reason);
+        Assert.Equal("Every hour of this day is overtime because regular hours were already recorded on another project. Approve the overtime to record it.", skipped[b]);
+        Assert.Contains("other attendance changed after you opened this day", skipped[c]);
+        var entry = (await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries.Single();
+        Assert.Equal((a, 2m, 8m), (entry.WorkerId, entry.RegularHours, entry.OvertimeHours));
+    }
+
+    [SqlServerFact]
+    public async Task A_confirmed_day_settles_its_scans_a_voided_entry_brings_them_back_and_typed_hours_settle_them_too()
+    {
+        var (admin, _) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var (project, crew) = await CrewAsync(admin, 3);
+        var key = (await RegisterAsync(admin, project.Id)).Key;
+        var date = Today.AddDays(-1);
+        await PushAsync(_factory, key,
+            Scan("a1", crew[0].Code, At(1, 7, 0)), Scan("a2", crew[0].Code, At(1, 16, 0)),
+            Scan("b1", crew[1].Code, At(1, 7, 0)), Scan("b2", crew[1].Code, At(1, 16, 0)),
+            Scan("c1", crew[2].Code, At(1, 7, 0)), Scan("c2", crew[2].Code, At(1, 16, 0)));
+        Assert.Equal(3, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.Equal(6, SettledScans(_factory, project.Id).Count(settled => !settled));
+
+        var confirmed = await ConfirmAsync(admin, project.Id, date, false, (crew[0].Worker.Id, false), (crew[1].Worker.Id, false));
+        Assert.Equal(2, confirmed.Confirmed.Count);
+
+        Assert.Equal(1, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.Equal(4, SettledScans(_factory, project.Id).Count(settled => settled));
+
+        // Removing the first worker's entry makes the day wait again: their two scans are unmarked, the other worker's stay marked.
+        var entry = (await admin.GetAsync<AttendanceSheetDto>($"/api/projects/{project.Id}/attendance?date={Iso(date)}")).Entries.Single(item => item.WorkerId == crew[0].Worker.Id);
+        await admin.PostAsync<AttendanceEntryDto>($"/api/attendance/{entry.Id}/void", new { reason = "Entered by mistake", version = entry.Version });
+        Assert.Equal(2, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.Equal(2, SettledScans(_factory, project.Id).Count(settled => settled));
+
+        Assert.Single((await ConfirmAsync(admin, project.Id, date, false, (crew[0].Worker.Id, false))).Confirmed);
+        Assert.Equal(1, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+
+        // Hours typed on the attendance sheet for the third worker settle that worker's scans as well.
+        await RecordAsync(admin, crew[2].Worker.Id, project.Id, Iso(date), 8m);
+        Assert.Equal(0, (await admin.GetAsync<TimeClockSummaryDto>($"/api/timeclock/summary?projectId={project.Id}")).RowsWaiting);
+        Assert.All(SettledScans(_factory, project.Id), Assert.True);
+    }
+
+    private static List<bool> SettledScans(ConstructOpxApiFactory factory, Guid projectId)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConstructOPX.Infrastructure.Persistence.ConstructOpxDbContext>();
+        return db.Set<ConstructOPX.Domain.Features.TimeClock.TimePunch>().IgnoreQueryFilters().Where(punch => punch.ProjectId == projectId)
+            .Select(punch => punch.Settled).ToList();
     }
 
     [SqlServerFact]

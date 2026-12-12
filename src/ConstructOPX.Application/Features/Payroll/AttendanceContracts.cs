@@ -18,9 +18,18 @@ public interface IAttendanceRepository
     Task<IReadOnlyList<ExistingAttendance>> ListActiveAsync(Guid projectId, DateOnly workDate, IReadOnlyCollection<Guid> workerIds,
         CancellationToken cancellationToken);
 
-    /// <summary>Hours (regular plus overtime) already recorded for each worker on a day across every project, not counting one entry being revised.</summary>
-    Task<IReadOnlyDictionary<Guid, decimal>> TotalHoursAsync(DateOnly workDate, IReadOnlyCollection<Guid> workerIds, Guid? excludeEntryId,
+    /// <summary>
+    /// Hours already recorded for each worker on a day across every project (the regular hours, and regular plus overtime), not counting
+    /// one entry being revised. A worker with nothing recorded has no key.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, DayHours>> DayHoursAsync(DateOnly workDate, IReadOnlyCollection<Guid> workerIds, Guid? excludeEntryId,
         CancellationToken cancellationToken);
+
+    /// <summary>
+    /// How many recorded entries are in no payroll or only in a draft one (so their pay is not final), and the earliest of their work dates,
+    /// in one statement.
+    /// </summary>
+    Task<AttendanceAwaitingPay> AwaitingPayAsync(CancellationToken cancellationToken);
 
     /// <summary>Recorded attendance in a period that no payroll run has taken yet, tracked for change so a run can lock it.</summary>
     Task<IReadOnlyList<AttendanceEntry>> ListUnpaidAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
@@ -33,6 +42,11 @@ public interface IAttendanceRepository
 
     void Add(AttendanceEntry entry);
 }
+
+/// <summary>A worker's recorded hours on one day: <c>Regular</c> hours, and <c>Total</c> (regular plus overtime).</summary>
+public sealed record DayHours(decimal Regular, decimal Total);
+
+public sealed record AttendanceAwaitingPay(int Count, DateOnly? Earliest);
 
 public sealed record ExistingAttendance(Guid EntryId, Guid WorkerId, Guid? SubProjectId);
 

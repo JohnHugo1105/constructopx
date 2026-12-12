@@ -69,7 +69,11 @@ public sealed class PayRulesService(IPayRulesRepository repository, IPayRulesRea
         if (await repository.HolidayExistsOnAsync(holiday.Date, cancellationToken))
             throw new ValidationFailedException("date", $"{Format(holiday.Date)} already has a holiday. Open it to change it.");
         // A holiday added on a day an approved payroll paid as an ordinary day would make that payroll disagree with the calendar.
+        // The organization is read first and marked after the check: a payroll approved at the same moment marks it too, so only one of the
+        // two saves can succeed.
+        var organization = await organizations.GetCurrentAsync(cancellationToken);
         await EnsureNoApprovedPayrollAsync(holiday.Date, "adding a holiday on this date", cancellationToken);
+        organization.MarkPayCalendarChanged(clock.UtcNow);
 
         repository.AddHoliday(holiday);
         audit.Record("PayRules.HolidayAdded", nameof(CompanyHoliday), holiday.Id,
@@ -87,7 +91,12 @@ public sealed class PayRulesService(IPayRulesRepository repository, IPayRulesRea
         var holiday = await LoadAsync(id, cancellationToken);
         ConcurrencyGuard.Ensure(holiday.Version, request.Version);
         var type = ParseType(request.Type);
-        if (type != holiday.Type) await EnsureNoApprovedPayrollAsync(holiday.Date, "changing this holiday", cancellationToken);
+        if (type != holiday.Type)
+        {
+            var organization = await organizations.GetCurrentAsync(cancellationToken);
+            await EnsureNoApprovedPayrollAsync(holiday.Date, "changing this holiday", cancellationToken);
+            organization.MarkPayCalendarChanged(clock.UtcNow);
+        }
         holiday.Change(request.Name, type, clock.UtcNow);
 
         audit.Record("PayRules.HolidayChanged", nameof(CompanyHoliday), holiday.Id,
@@ -101,7 +110,9 @@ public sealed class PayRulesService(IPayRulesRepository repository, IPayRulesRea
     {
         var holiday = await LoadAsync(id, cancellationToken);
         ConcurrencyGuard.Ensure(holiday.Version, request.Version);
+        var organization = await organizations.GetCurrentAsync(cancellationToken);
         await EnsureNoApprovedPayrollAsync(holiday.Date, "removing this holiday", cancellationToken);
+        organization.MarkPayCalendarChanged(clock.UtcNow);
 
         repository.RemoveHoliday(holiday);
         audit.Record("PayRules.HolidayRemoved", nameof(CompanyHoliday), holiday.Id, $"Removed the holiday {holiday.Name} on {Format(holiday.Date)}.");

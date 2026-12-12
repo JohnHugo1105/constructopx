@@ -89,6 +89,7 @@ const crew = [
     regularHours: 8,
     isClean: false,
     scanStamp: 'fp2',
+    regularRecordedElsewhereHours: 4,
   }),
   row({
     workerId: 'w3',
@@ -180,6 +181,10 @@ describe('TimeClockReviewPage', () => {
     expect(pedro.textContent).toContain('Add the missing time out, or remove an extra time in.');
     expect(() => buttonNamed(pedro, 'Confirm Pedro Reyes')).toThrow();
 
+    expect(card(root, 'Ana Bautista').textContent).toContain(
+      '4 regular hours are already recorded on other projects that day.',
+    );
+    expect(juan.textContent).not.toContain('already recorded on other projects');
     const maria = card(root, 'Maria Santos');
     expect(texts(maria, '.chip')).toEqual(['Already recorded']);
     expect(maria.classList).toContain('review-row--done');

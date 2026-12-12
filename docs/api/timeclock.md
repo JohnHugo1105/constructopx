@@ -138,15 +138,19 @@ and `summary`. Each item is one worker's day:
 | `canConfirm` | No missing scan, hours above zero, not recorded, project open. |
 | `isClean` | No exception and no overtime waiting: "Confirm all clean rows" takes it. |
 | `punches` | The scans (`localTime`, `direction`, `source` Kiosk/Terminal/Import/Manual, `deviceName`, a manual scan's `reason`, `version`). |
-| `scanStamp` | A short stamp of the scans the row was worked out from; send it back when confirming (below). |
+| `scanStamp` | A short stamp of the scans the row was worked out from (and of the regular hours recorded elsewhere, when there are any); send it back when confirming (below). |
+| `regularRecordedElsewhereHours` | Regular hours the worker already has on other projects that day. They use up the paid day: `regularHours` is the rest, and the remainder of the worked time is proposed as overtime. 0 when none. |
 
 `summary`: `daysWaiting`, `rowsWaiting` (worker-days), `rowsWithExceptions` (a day whose In and Out counts differ, or a scan of a worker not
 posted there) and `earliestDate`, counting days before today with scans not yet recorded as attendance.
 
 `POST /api/timeclock/days/confirm` takes `{ "projectId", "workDate", "rows": [{ "workerId", "approveOvertime", "scanStamp" }], "allClean": false }`.
 Without `allClean`, exactly the listed rows are confirmed; a row's overtime is recorded only when `approveOvertime` is true. When a row
-carries the `scanStamp` it was read with and the worker's scans have changed since, the row is skipped ("The scans changed after you opened
-this day", nothing recorded); the review page always sends it, and sends only the clean rows it shows rather than `allClean`. With
+carries the `scanStamp` it was read with and the worker's scans, or their regular hours on another project, have changed since, the row is
+skipped ("The scans or this worker's other attendance changed after you opened this day. Reload it and look at this worker again.",
+nothing recorded); a row whose every hour is overtime because regular hours were already recorded elsewhere is skipped unless its
+overtime is approved ("Every hour of this day is overtime because regular hours were already recorded on another project. Approve the
+overtime to record it."); the review page always sends it, and sends only the clean rows it shows rather than `allClean`. With
 `allClean: true`, every row with no exception and no unapproved overtime is confirmed (approvals in `rows` count). A row with a missing scan
 is never confirmed; a row already recorded is left as it is. Each confirmed row becomes an attendance entry (whole project, no sub-project)
 through the attendance rules, marked `source: "TimeClock"` with `clockFirstIn`, `clockLastOut` and `clockBreakMinutes`. The answer is

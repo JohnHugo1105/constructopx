@@ -181,6 +181,13 @@ import {
                   <p>{{ scanLine(row) }}</p>
                 }
                 <p class="review-row__hours">{{ hoursLine(row) }}</p>
+                @if ((row.regularRecordedElsewhereHours ?? 0) > 0 && !row.alreadyRecorded) {
+                  <p class="review-muted">
+                    {{ row.regularRecordedElsewhereHours }} regular
+                    {{ (row.regularRecordedElsewhereHours ?? 0) === 1 ? 'hour is' : 'hours are' }}
+                    already recorded on other projects that day.
+                  </p>
+                }
                 @if (row.exceptions.length > 0 && !row.alreadyRecorded) {
                   <p class="review-muted">{{ chips[row.exceptions[0]!].help }}</p>
                 }

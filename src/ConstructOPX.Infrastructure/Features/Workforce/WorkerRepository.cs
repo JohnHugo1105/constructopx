@@ -20,10 +20,14 @@ internal sealed class WorkerRepository(ConstructOpxDbContext db) : IWorkerReposi
         return await Workers(includeHistory).Where(worker => wanted.Contains(worker.Id)).ToListAsync(cancellationToken);
     }
 
-    public async Task<DateOnly?> LatestWorkDateInPayrollAsync(Guid workerId, CancellationToken cancellationToken) =>
+    public async Task<DateOnly?> LatestPaidDateAsync(Guid workerId, CancellationToken cancellationToken) =>
+        // The latest day paid at the old rate: a day worked that a payroll run took, or a regular holiday paid without work (a standing claim).
         await db.Set<AttendanceEntry>().AsNoTracking()
             .Where(entry => entry.WorkerId == workerId && entry.PayrollRunId != null)
             .Select(entry => (DateOnly?)entry.WorkDate)
+            .Concat(db.Set<PayrollHolidayPay>().AsNoTracking()
+                .Where(holiday => holiday.WorkerId == workerId)
+                .Select(holiday => (DateOnly?)holiday.ClaimDate))
             .MaxAsync(cancellationToken);
 
     public Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? excludeWorkerId, CancellationToken cancellationToken) =>

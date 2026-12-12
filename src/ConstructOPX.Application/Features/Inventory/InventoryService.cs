@@ -233,7 +233,19 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
 
         var outcome = await change(new Step(item, organization, organization.TodayLocal(now), now, requestId));
         audit.Record(outcome.Action, nameof(InventoryItem), item.Id, outcome.Summary);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (requestId is not null && ex is ConcurrencyConflictException or DomainRuleException)
+        {
+            // The same tap sent twice at once: the first request saved after this one looked for it and before this one saved, so this one is
+            // stale (or hits the unique request id). Answer it with what the first did, not with a "reload" message. Without such a move
+            // for this item the refusal is a real one and is reported as it is.
+            if (await inventory.FindItemIdByRequestIdAsync(requestId, cancellationToken) is { } original && original == itemId)
+                return await ReadAsync(itemId, cancellationToken);
+            throw;
+        }
         return await ReadAsync(item.Id, cancellationToken);
     }
 

@@ -187,12 +187,24 @@ describe('PayrollRunPage who can do what', () => {
 
   it('lets only an approver void an approved payroll, and offers the register to everyone who reads', async () => {
     const preparer = await open(approved(), PREPARER);
-    expect(actionButtons(preparer.root)).toEqual(['Export register']);
+    expect(actionButtons(preparer.root)).toEqual(['Export register', 'Payslips']);
     expect(preparer.root.querySelector('app-alert')).toBeNull();
     TestBed.resetTestingModule();
 
     const { root } = await open(approved(), APPROVER);
-    expect(actionButtons(root)).toEqual(['Export register', 'Void payroll']);
+    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'Void payroll']);
+  });
+
+  it('tells an approved payroll that some workers are owed 13th-month pay, and links to prepare it', async () => {
+    const { root } = await open({ ...approved(), thirteenthMonthDifferenceWorkers: 1 }, PREPARER);
+
+    const alert = root.querySelector('app-alert')!;
+    expect(alert.textContent).toContain(
+      'The 13th-month pay for 2026 was paid before this payroll for 1 of its workers. Prepare the 13th-month pay for 2026 again to pay them the difference.',
+    );
+    expect(alert.querySelector('a')?.getAttribute('href')).toBe(
+      '/payroll/thirteenth-month?year=2026',
+    );
   });
 
   it('links the register to the export of this run, as a plain download link without any pay in it', async () => {
@@ -243,7 +255,7 @@ describe('PayrollRunPage approving', () => {
     expect(approve).toHaveBeenCalledWith('run1', 2);
     expect(root.querySelector('app-approve-run-dialog')).toBeNull();
     expect(text(root, '.head app-status-chip')).toBe('Approved');
-    expect(actionButtons(root)).toEqual(['Export register', 'Void payroll']);
+    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'Void payroll']);
   });
 
   it('keeps the dialog open on a refusal, says it in the API’s words and offers to reload', async () => {

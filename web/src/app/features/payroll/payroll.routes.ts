@@ -48,6 +48,12 @@ export const PAYROLL_ROUTES: Routes = [
     path: 'statutory/:id',
     loadComponent: () => import('./statutory-schedule-page').then((m) => m.StatutorySchedulePage),
   },
+  // The payslips of an approved payroll: read with payroll.read, like the payroll itself (the API checks the same).
+  {
+    path: ':id/payslips',
+    canActivate: [permissionGuard(Permission.payrollRead)],
+    loadComponent: () => import('./payslips-page').then((m) => m.PayslipsPage),
+  },
   {
     path: ':id',
     loadComponent: () => import('./payroll-run-page').then((m) => m.PayrollRunPage),

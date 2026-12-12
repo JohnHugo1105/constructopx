@@ -117,6 +117,24 @@ public sealed class PayrollCalculatorTests
     [Fact]
     public void Nothing_to_pay_gives_no_lines() =>
         Assert.Empty(PayrollCalculator.Calculate([], Workers(), HoursPerDay, OvertimeBps));
+
+    [Fact]
+    public void A_workers_regular_hours_across_all_entries_of_a_day_can_not_pass_the_paid_day()
+    {
+        var worker = TestData.NewWorker();
+        var date = new DateOnly(2026, 11, 3);
+        var building1 = Guid.NewGuid();
+        var building2 = Guid.NewGuid();
+
+        var ex = Assert.Throws<DomainRuleException>(() => PayrollCalculator.Calculate(
+            [Fact(worker.Id, building1, date, 5m), Fact(worker.Id, building2, date, 4m)], Workers(worker), HoursPerDay, OvertimeBps));
+        Assert.Equal("Juan Dela Cruz has 9 regular hours on 3 Nov 2026 across all entries, more than the 8 paid hours a day. " +
+            "Move the extra to overtime on those entries, then prepare this payroll again. If they are in a payroll that is still a draft, void it first.", ex.Message);
+
+        var line = Assert.Single(PayrollCalculator.Calculate([Fact(worker.Id, building1, date, 3m), Fact(worker.Id, building2, date, 5m)], Workers(worker),
+            HoursPerDay, OvertimeBps));
+        Assert.Equal(80_000, line.GrossMinor);
+    }
 }
 
 public sealed class AttendanceEntryTests
@@ -274,5 +292,20 @@ public sealed class PayrollRunTests
             new DateOnly(2026, 12, 15), [], 8m, 12_500, TestData.UserId, null, TestData.Today, TestData.Now)).Errors.Keys);
         Assert.Throws<DomainRuleException>(() => PayrollRun.Draft(Guid.NewGuid(), TestData.Tenant, new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 15), [],
             8m, 12_500, TestData.UserId, null, TestData.Today, TestData.Now));
+    }
+
+    [Fact]
+    public void A_pay_period_can_not_run_past_31_December()
+    {
+        var today = new DateOnly(2027, 1, 9);
+        var ex = Assert.Throws<ValidationFailedException>(() => PayrollRun.Draft(Guid.NewGuid(), TestData.Tenant, new DateOnly(2026, 12, 26),
+            new DateOnly(2027, 1, 8), [], 8m, 12_500, TestData.UserId, null, today, TestData.Now));
+        Assert.Equal("A pay period can't run past 31 December. End this one on 31 Dec 2026 and start the next on 1 Jan 2027.", Assert.Single(ex.Errors["periodEnd"]));
+
+        // Each side of the year end is a period of its own: both get past the period check (and stop at the empty attendance instead).
+        Assert.Throws<DomainRuleException>(() => PayrollRun.Draft(Guid.NewGuid(), TestData.Tenant, new DateOnly(2026, 12, 16), new DateOnly(2026, 12, 31), [],
+            8m, 12_500, TestData.UserId, null, today, TestData.Now));
+        Assert.Throws<DomainRuleException>(() => PayrollRun.Draft(Guid.NewGuid(), TestData.Tenant, new DateOnly(2027, 1, 1), new DateOnly(2027, 1, 8), [],
+            8m, 12_500, TestData.UserId, null, today, TestData.Now));
     }
 }

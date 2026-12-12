@@ -50,6 +50,9 @@ public sealed record CalculatedPayLine(Guid WorkerId, string WorkerName, string 
     /// <summary>On a 13th-month line: the year's basic pay the amount was worked out from.</summary>
     public long ThirteenthMonthBasisMinor { get; init; }
 
+    /// <summary>On a 13th-month line: what an approved 13th-month payroll of the same year already paid the worker (this line pays the rest).</summary>
+    public long ThirteenthMonthEarlierMinor { get; init; }
+
     public IReadOnlyList<CalculatedHolidayPay> HolidayPays { get; init; } = [];
 
     public long GrossMinor => checked(RegularPayMinor + PremiumPayMinor + OvertimePayMinor + NightPayMinor + HolidayPayMinor + ThirteenthMonthPayMinor);
@@ -89,7 +92,24 @@ public static class PayrollCalculator
         if (settings.OvertimeMultiplierBps < 10_000) throw new ArgumentOutOfRangeException(nameof(settings), "The overtime multiple is at least 100%.");
 
         var attendance = facts.ToList();
-        var worked = attendance.Select(fact => (fact.WorkerId, fact.WorkDate)).ToHashSet();
+
+        // A safety net behind the attendance rules: a worker's regular hours on one day, over all their entries, are never paid beyond a
+        // day. Entries recorded before that rule existed can break it; refusing is better than paying more than a day of regular pay.
+        var overfull = attendance.GroupBy(fact => (fact.WorkerId, fact.WorkDate))
+            .Select(group => (group.Key.WorkerId, group.Key.WorkDate, Regular: group.Sum(fact => fact.RegularHours)))
+            .Where(day => day.Regular > settings.HoursPerDay)
+            .OrderBy(day => day.WorkDate).ThenBy(day => workers[day.WorkerId].LastName).ThenBy(day => workers[day.WorkerId].FirstName).ThenBy(day => day.WorkerId)
+            .Take(1).ToList();
+        if (overfull.Count > 0)
+        {
+            var first = overfull[0];
+            throw new DomainRuleException($"{workers[first.WorkerId].FullName} has {first.Regular.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} regular hours on " +
+                $"{first.WorkDate.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)} across all entries, more than the " +
+                $"{settings.HoursPerDay.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)} paid hours a day. Move the extra to overtime on those entries, " +
+                "then prepare this payroll again. If they are in a payroll that is still a draft, void it first.");
+        }
+
+        var worked =attendance.Select(fact => (fact.WorkerId, fact.WorkDate)).ToHashSet();
         var holidays = holidayFacts
             .Where(fact => !worked.Contains((fact.WorkerId, fact.Date)))
             .GroupBy(fact => (fact.WorkerId, fact.Date)).Select(group => group.First())
@@ -218,13 +238,22 @@ public static class PayrollCalculator
 /// <summary>One project's part of a worker's basic pay for the year.</summary>
 public sealed record BasicPayShare(Guid ProjectId, Guid? SubProjectId, long BasicMinor);
 
-/// <summary>A worker's basic pay for a year, from the approved regular payrolls, by project.</summary>
-public sealed record ThirteenthMonthBasis(Guid WorkerId, string WorkerName, string EmployeeNumber, string Designation, IReadOnlyList<BasicPayShare> Shares);
+/// <summary>What an approved 13th-month payroll of the year already paid a worker, charged to one project (and sub-project).</summary>
+public sealed record ThirteenthMonthPaidShare(Guid ProjectId, Guid? SubProjectId, long PaidMinor);
+
+/// <summary>
+/// A worker's basic pay for a year, from the approved regular payrolls, by project, and what approved 13th-month payrolls of that year have
+/// already paid them (<c>Paid</c>, empty when nothing was).
+/// </summary>
+public sealed record ThirteenthMonthBasis(Guid WorkerId, string WorkerName, string EmployeeNumber, string Designation, IReadOnlyList<BasicPayShare> Shares,
+    IReadOnlyList<ThirteenthMonthPaidShare>? Paid = null);
 
 /// <summary>
 /// The 13th-month pay: one twelfth of the basic pay a worker earned in the calendar year (the plain-rate pay for the regular hours of the
-/// approved payrolls; overtime, premiums, night differential and holiday pay are not basic pay). It is rounded once, half away from zero,
-/// and charged to the projects in proportion to the basic pay earned on each, by the largest remainder, so the shares add up exactly.
+/// approved payrolls; overtime, premiums, night differential and holiday pay are not basic pay), less what an approved 13th-month payroll
+/// of the year already paid. It is rounded once, half away from zero, and the whole amount is charged to the projects in proportion to the
+/// basic pay earned on each, by the largest remainder. What is paid now goes to the projects where the amount so far falls short of that
+/// split, so the projects end up charged what one 13th-month payroll for the whole year would have charged, and the shares add up exactly.
 /// </summary>
 public static class ThirteenthMonthCalculator
 {
@@ -239,15 +268,34 @@ public static class ThirteenthMonthCalculator
             var basic = shares.Aggregate(0L, (sum, share) => checked(sum + share.BasicMinor));
             if (basic <= 0) continue;
             var amount = PayrollCalculator.RoundToMinor(basic / (decimal)MonthsInYear);
-            if (amount <= 0) continue;
-            var split = LargestRemainder(amount, shares.Select(share => share.BasicMinor).ToArray());
-            var allocations = shares.Select((share, index) => new CalculatedAllocation(share.ProjectId, share.SubProjectId, 0m, 0m, split[index]))
+            var paidShares = (worker.Paid ?? []).Where(share => share.PaidMinor != 0).ToArray();
+            var paid = paidShares.Aggregate(0L, (sum, share) => checked(sum + share.PaidMinor));
+            var difference = amount - paid;
+            if (difference <= 0) continue;
+
+            // Where the whole amount belongs, by basic pay; where the payrolls so far fell short of it is where this one charges. A project that
+            // was paid more than its target (the basic pay moved between projects) takes nothing now. The positive gaps add up to at least the
+            // difference, so there is always somewhere to put it.
+            var targets = LargestRemainder(amount, shares.Select(share => share.BasicMinor).ToArray());
+            var places = shares.Select(share => (share.ProjectId, share.SubProjectId))
+                .Concat(paidShares.Select(share => (share.ProjectId, share.SubProjectId)))
+                .Distinct().OrderBy(place => place.ProjectId).ThenBy(place => place.SubProjectId).ToArray();
+            var gaps = places.Select(place =>
+            {
+                var index = Array.FindIndex(shares, share => share.ProjectId == place.ProjectId && share.SubProjectId == place.SubProjectId);
+                var target = index < 0 ? 0L : targets[index];
+                var already = paidShares.Where(share => share.ProjectId == place.ProjectId && share.SubProjectId == place.SubProjectId).Sum(share => share.PaidMinor);
+                return Math.Max(0L, target - already);
+            }).ToArray();
+            var split = LargestRemainder(difference, gaps);
+            var allocations = places.Select((place, index) => new CalculatedAllocation(place.ProjectId, place.SubProjectId, 0m, 0m, split[index]))
                 .Where(allocation => allocation.GrossMinor > 0)
                 .ToArray();
             lines.Add(new CalculatedPayLine(worker.WorkerId, worker.WorkerName, worker.EmployeeNumber, worker.Designation, 0m, 0m, 0, 0, allocations, [])
             {
-                ThirteenthMonthPayMinor = amount,
-                ThirteenthMonthBasisMinor = basic
+                ThirteenthMonthPayMinor = difference,
+                ThirteenthMonthBasisMinor = basic,
+                ThirteenthMonthEarlierMinor = paid
             });
         }
 

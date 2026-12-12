@@ -89,7 +89,7 @@ public sealed class WorkforceAttendanceApiTests : IClassFixture<ConstructOpxApiF
 
         var otherBuilding = await RecordAsync(client, worker.Id, project.Id, "2026-10-05", 4m, subProjectId: building2);
         Assert.NotEqual(first.Id, otherBuilding.Id);
-        var wholeProject = await client.PostAsync("/api/attendance", new { workerId = worker.Id, projectId = project.Id, workDate = "2026-10-05", regularHours = 0.5m, overtimeHours = 0m });
+        var wholeProject = await client.PostAsync("/api/attendance", new { workerId = worker.Id, projectId = project.Id, workDate = "2026-10-05", regularHours = 0m, overtimeHours = 0.5m });
         Assert.Equal(HttpStatusCode.Created, wholeProject.StatusCode);
 
         await client.PostAsync<AttendanceEntryDto>($"/api/attendance/{first.Id}/void", new { reason = "Entered twice", version = first.Version });
@@ -99,6 +99,55 @@ public sealed class WorkforceAttendanceApiTests : IClassFixture<ConstructOpxApiF
         var foreign = await client.PostAsync("/api/attendance", new { workerId = worker.Id, projectId = project.Id, subProjectId = Guid.NewGuid(), workDate = "2026-10-06", regularHours = 4m, overtimeHours = 0m });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, foreign.StatusCode);
         Assert.True((await ApiClient.ProblemAsync(foreign)).GetProperty("errors").TryGetProperty("subProjectId", out _));
+    }
+
+    [SqlServerFact]
+    public async Task A_workers_regular_hours_are_capped_across_all_of_their_entries_that_day_and_the_rest_is_entered_as_overtime()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await NewProjectAsync(client);
+        project = await client.PostAsync<ProjectDto>($"/api/projects/{project.Id}/sub-projects", new { name = "Building 1", startDate = "2026-02-01", version = project.Version });
+        project = await client.PostAsync<ProjectDto>($"/api/projects/{project.Id}/sub-projects", new { name = "Building 2", startDate = "2026-02-01", version = project.Version });
+        var (building1, building2) = (project.SubProjects.Single(sub => sub.Name == "Building 1").Id, project.SubProjects.Single(sub => sub.Name == "Building 2").Id);
+        var warehouse = await NewProjectAsync(client, "Warehouse B");
+        var juan = await HireAsync(client, "W-001");
+
+        await RecordAsync(client, juan.Id, project.Id, "2026-10-05", 4m, subProjectId: building1);
+        var second = await RecordAsync(client, juan.Id, project.Id, "2026-10-05", 4m, subProjectId: building2);
+
+        async Task<System.Text.Json.JsonElement> ErrorsAsync(object body)
+        {
+            var response = await client.PostAsync("/api/attendance", body);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+            return (await ApiClient.ProblemAsync(response)).GetProperty("errors");
+        }
+
+        // Another entry for the same day, even with one regular hour, is refused: the day has 8 regular hours already.
+        var refused = await ErrorsAsync(new { workerId = juan.Id, projectId = warehouse.Id, workDate = "2026-10-05", regularHours = 1m, overtimeHours = 0m });
+        Assert.Equal("Juan Dela Cruz already has 8 regular hours on 5 Oct 2026 on other entries, the most for one day. Enter these hours as overtime.",
+            refused.GetProperty("regularHours")[0].GetString());
+        Assert.Equal(HttpStatusCode.Created, (await client.PostAsync("/api/attendance",
+            new { workerId = juan.Id, projectId = warehouse.Id, workDate = "2026-10-05", regularHours = 0m, overtimeHours = 1m })).StatusCode);
+
+        // A revision counts the other entries only.
+        var tooMuch = await client.PutAsync($"/api/attendance/{second.Id}", new { subProjectId = building2, regularHours = 5m, overtimeHours = 0m, remarks = (string?)null, version = second.Version });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, tooMuch.StatusCode);
+        Assert.Equal("Juan Dela Cruz already has 4 regular hours on 5 Oct 2026 on other entries, so at most 4 more can be regular. Enter the rest as overtime.",
+            (await ApiClient.ProblemAsync(tooMuch)).GetProperty("errors").GetProperty("regularHours")[0].GetString());
+        var split = await client.PutAsync<AttendanceEntryDto>($"/api/attendance/{second.Id}", new { subProjectId = building2, regularHours = 4m, overtimeHours = 1m, remarks = (string?)null, version = second.Version });
+        Assert.Equal((4m, 1m), (split.RegularHours, split.OvertimeHours));
+
+        // A crew's day on a whole project points at the line.
+        var pedro = await HireAsync(client, "W-002", "Pedro", "Reyes");
+        await RecordAsync(client, pedro.Id, warehouse.Id, "2026-10-06", 2m);
+        var batch = await client.PostAsync("/api/attendance/batch", new
+        {
+            projectId = project.Id, workDate = "2026-10-06",
+            entries = new[] { new { workerId = pedro.Id, regularHours = 7m, overtimeHours = 0m } }
+        });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, batch.StatusCode);
+        Assert.True((await ApiClient.ProblemAsync(batch)).GetProperty("errors").TryGetProperty("entries[0].regularHours", out _));
     }
 
     [SqlServerFact]
@@ -113,7 +162,7 @@ public sealed class WorkforceAttendanceApiTests : IClassFixture<ConstructOpxApiF
 
         // 8 + 8 on Tower A (16 h), 8 on Warehouse B reaches exactly 24 h, and nothing more fits on Clinic C.
         var onA = await RecordAsync(client, worker.Id, a.Id, "2026-10-05", 8m, 8m);
-        await RecordAsync(client, worker.Id, b.Id, "2026-10-05", 8m);
+        await RecordAsync(client, worker.Id, b.Id, "2026-10-05", 0m, 8m);
         var tooMuch = await client.PostAsync("/api/attendance", new { workerId = worker.Id, projectId = c.Id, workDate = "2026-10-05", regularHours = 0.5m, overtimeHours = 0m });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, tooMuch.StatusCode);
         var message = (await ApiClient.ProblemAsync(tooMuch)).GetProperty("errors").GetProperty("overtimeHours")[0].GetString()!;

@@ -172,6 +172,7 @@ public sealed class PayrollLine
         PayrollRunId = payrollRunId;
         WorkerId = calculated.WorkerId;
         ThirteenthMonthYear = thirteenthMonthYear;
+        ThirteenthMonthDraftYear = thirteenthMonthYear;
         Refresh(calculated);
     }
 
@@ -192,6 +193,7 @@ public sealed class PayrollLine
         HolidayPayMinor = calculated.HolidayPayMinor;
         ThirteenthMonthPayMinor = calculated.ThirteenthMonthPayMinor;
         ThirteenthMonthBasisMinor = calculated.ThirteenthMonthBasisMinor;
+        ThirteenthMonthEarlierMinor = calculated.ThirteenthMonthEarlierMinor;
         _allocations.Clear();
         foreach (var allocation in calculated.Allocations)
             _allocations.Add(new PayrollAllocation(Guid.NewGuid(), TenantId, Id, allocation.ProjectId, allocation.SubProjectId, allocation.RegularHours,
@@ -205,7 +207,7 @@ public sealed class PayrollLine
         RegularPayMinor == calculated.RegularPayMinor && PremiumPayMinor == calculated.PremiumPayMinor &&
         OvertimePayMinor == calculated.OvertimePayMinor && NightPayMinor == calculated.NightPayMinor &&
         HolidayPayMinor == calculated.HolidayPayMinor && ThirteenthMonthPayMinor == calculated.ThirteenthMonthPayMinor &&
-        ThirteenthMonthBasisMinor == calculated.ThirteenthMonthBasisMinor &&
+        ThirteenthMonthBasisMinor == calculated.ThirteenthMonthBasisMinor && ThirteenthMonthEarlierMinor == calculated.ThirteenthMonthEarlierMinor &&
         _allocations.Select(item => (item.ProjectId, item.SubProjectId, item.GrossMinor, item.BasicPayMinor)).OrderBy(item => item.ProjectId)
             .ThenBy(item => item.SubProjectId)
             .SequenceEqual(calculated.Allocations.Select(item => (item.ProjectId, item.SubProjectId, item.GrossMinor, item.BasicMinor))
@@ -217,6 +219,7 @@ public sealed class PayrollLine
     internal void ReleaseClaims()
     {
         ThirteenthMonthYear = null;
+        ThirteenthMonthDraftYear = null;
         foreach (var holiday in _holidayPays) holiday.Release();
     }
 
@@ -253,11 +256,23 @@ public sealed class PayrollLine
     /// <summary>On a 13th-month line: the year's basic pay the amount was worked out from.</summary>
     public long ThirteenthMonthBasisMinor { get; private set; }
 
+    /// <summary>On a 13th-month line: what an approved 13th-month payroll of the same year had already paid the worker; this line pays the rest.</summary>
+    public long ThirteenthMonthEarlierMinor { get; private set; }
+
     /// <summary>
-    /// On a 13th-month line: the year it pays, while the payroll stands (cleared when it is voided). The database lets only one standing
-    /// 13th-month line per worker and year.
+    /// On a 13th-month line: the year it pays, while the payroll stands (cleared when it is voided). A worker can have one such line for
+    /// a year in each approved 13th-month payroll, so this is no longer unique.
     /// </summary>
     public int? ThirteenthMonthYear { get; private set; }
+
+    /// <summary>
+    /// On a 13th-month line of a draft payroll: the year it pays; cleared on approval or when the payroll is voided. The database lets only
+    /// one draft 13th-month line per worker and year, so two payrolls being prepared never pay the same worker twice.
+    /// </summary>
+    public int? ThirteenthMonthDraftYear { get; private set; }
+
+    /// <summary>The payroll was approved: the line no longer stands in the way of another 13th-month payroll for the worker.</summary>
+    internal void ClearDraftYear() => ThirteenthMonthDraftYear = null;
 
     public IReadOnlyList<PayrollDeduction> Deductions => _deductions;
     public IReadOnlyList<PayrollAllocation> Allocations => _allocations;
@@ -394,6 +409,9 @@ public sealed class PayrollRun : AggregateRoot
         if (periodStart == default || periodEnd == default) errors.Add("periodStart", "Choose the first and last day of the pay period.");
         else if (periodEnd < periodStart) errors.Add("periodEnd", "The last day can't be before the first day.");
         else if (periodEnd.DayNumber - periodStart.DayNumber > MaximumPeriodDaysApart) errors.Add("periodEnd", "A pay period is at most 31 days.");
+        // The 13th-month pay counts a payroll's basic pay in the year its period ends in, so a period can't straddle two years.
+        else if (periodStart.Year != periodEnd.Year)
+            errors.Add("periodEnd", $"A pay period can't run past 31 December. End this one on 31 Dec {periodStart.Year} and start the next on 1 Jan {periodEnd.Year}.");
         else if (periodEnd > today) errors.Add("periodEnd", "The pay period can't end in the future.");
         errors.ThrowIfAny();
         if (lines.Count == 0) throw new DomainRuleException("There is no unpaid attendance in that period.");
@@ -426,7 +444,7 @@ public sealed class PayrollRun : AggregateRoot
         if (year > today.Year) throw new ValidationFailedException("year", "A 13th-month payroll can't be for a future year.");
         if (year < EarliestThirteenthMonthYear) throw new ValidationFailedException("year", $"Choose a year from {EarliestThirteenthMonthYear}.");
         if (lines.Count == 0)
-            throw new DomainRuleException($"No worker has approved pay in {year} that isn't already in a 13th-month payroll for that year.");
+            throw new DomainRuleException($"No 13th-month pay is left to pay for {year}. Every worker with approved pay that year is already paid in full or in a 13th-month payroll being prepared.");
         if (lines.Any(line => line.ThirteenthMonthPayMinor <= 0 || line.EntryIds.Count > 0))
             throw new ArgumentException("A 13th-month payroll is made of 13th-month lines only.", nameof(lines));
 
@@ -543,6 +561,7 @@ public sealed class PayrollRun : AggregateRoot
         Status = PayrollRunStatus.Approved;
         ApprovedByUserId = approvedByUserId;
         ApprovedAtUtc = now;
+        foreach (var line in _lines) line.ClearDraftYear();
         Touch(now);
     }
 

@@ -447,6 +447,64 @@ public sealed class PayrollPremiumTests
     public void The_largest_remainder_split_gives_left_over_centavos_to_the_largest_fractions(long total, long[] weights, long[] expected) =>
         Assert.Equal(expected, ThirteenthMonthCalculator.LargestRemainder(total, weights));
 
+
+    // ---- 13th-month pay already paid (the difference is paid in a second 13th-month payroll)
+
+    private static ThirteenthMonthBasis BasisPaid(Guid workerId, (Guid Project, long Basic)[] shares, params (Guid Project, long Paid)[] paid) =>
+        new(workerId, "Juan Dela Cruz", "W-001", "Mason", shares.Select(share => new BasicPayShare(share.Project, null, share.Basic)).ToArray(),
+            paid.Select(item => new ThirteenthMonthPaidShare(item.Project, null, item.Paid)).ToArray());
+
+    [Fact]
+    public void A_worker_already_paid_part_of_the_13th_month_is_paid_the_difference_to_the_amount_of_the_whole_year()
+    {
+        var tower = Guid.NewGuid();
+
+        var line = Assert.Single(ThirteenthMonthCalculator.Calculate([BasisPaid(Guid.NewGuid(), [(tower, 160_000)], (tower, 6_667))]));
+
+        // 160,000 / 12 = 13,333; 6,667 was paid, so 6,666 is left.
+        Assert.Equal(6_666, line.ThirteenthMonthPayMinor);
+        Assert.Equal(160_000, line.ThirteenthMonthBasisMinor);
+        Assert.Equal(6_667, line.ThirteenthMonthEarlierMinor);
+        var share = Assert.Single(line.Allocations);
+        Assert.Equal((tower, 6_666), (share.ProjectId, share.GrossMinor));
+        Assert.Equal(line.ThirteenthMonthPayMinor, line.GrossMinor);
+    }
+
+    [Fact]
+    public void The_difference_is_charged_to_the_projects_that_fell_short_of_their_share()
+    {
+        var b = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var a = Guid.Parse("00000000-0000-0000-0000-000000000002");
+
+        // Amount 20,000 split 10,000 each; A already carries 10,000, so the 10,000 left goes to B alone.
+        var line = Assert.Single(ThirteenthMonthCalculator.Calculate([BasisPaid(Guid.NewGuid(), [(b, 120_000), (a, 120_000)], (a, 10_000))]));
+
+        Assert.Equal(10_000, line.ThirteenthMonthPayMinor);
+        var share = Assert.Single(line.Allocations);
+        Assert.Equal((b, 10_000), (share.ProjectId, share.GrossMinor));
+    }
+
+    [Fact]
+    public void A_project_paid_more_than_its_share_takes_nothing_more_and_the_split_still_adds_up()
+    {
+        var b = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var a = Guid.Parse("00000000-0000-0000-0000-000000000002");
+
+        // Amount 202 (targets B 102, A 100). A was paid 101, which is 1 over its target, so all of the 101 left goes to B.
+        var line = Assert.Single(ThirteenthMonthCalculator.Calculate([BasisPaid(Guid.NewGuid(), [(b, 1_218), (a, 1_206)], (a, 101))]));
+
+        Assert.Equal(101, line.ThirteenthMonthPayMinor);
+        var share = Assert.Single(line.Allocations);
+        Assert.Equal((b, 101), (share.ProjectId, share.GrossMinor));
+    }
+
+    [Fact]
+    public void A_worker_paid_in_full_has_no_13th_month_line()
+    {
+        var tower = Guid.NewGuid();
+
+        Assert.Empty(ThirteenthMonthCalculator.Calculate([BasisPaid(Guid.NewGuid(), [(tower, 80_000)], (tower, 6_667))]));
+    }
     [Fact]
     public void A_worker_with_no_basic_pay_in_the_year_is_left_out()
     {
@@ -466,7 +524,7 @@ public sealed class PayrollPremiumTests
         Assert.Equal("A 13th-month payroll can't be for a future year.", future.Errors["year"][0]);
 
         var nobody = Assert.Throws<DomainRuleException>(() => ThirteenthMonth(2025));
-        Assert.Equal("No worker has approved pay in 2025 that isn't already in a 13th-month payroll for that year.", nobody.Message);
+        Assert.Equal("No 13th-month pay is left to pay for 2025. Every worker with approved pay that year is already paid in full or in a 13th-month payroll being prepared.", nobody.Message);
 
         var statutory = Assert.Throws<DomainRuleException>(() => run.ApplyStatutory(new Dictionary<Guid, IReadOnlyList<StatutoryAmount>>(), 2, TestData.Now));
         Assert.Equal("No contributions or tax are taken from 13th-month pay.", statutory.Message);

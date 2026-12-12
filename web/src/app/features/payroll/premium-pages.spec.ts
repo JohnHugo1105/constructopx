@@ -267,4 +267,17 @@ describe('ThirteenthMonthPage', () => {
     expect(calls[0]![1]).toMatch(/\S{8,}/);
     expect(router.url).toBe('/payroll/run13');
   });
+
+  it('opens on the year the run page asked for', async () => {
+    const last = new Date().getFullYear() - 1;
+    const { root } = await open(
+      ThirteenthMonthPage,
+      `/payroll/thirteenth-month?year=${last}`,
+      KEEPER,
+      {},
+      {},
+    );
+    const radios = Array.from(root.querySelectorAll<HTMLInputElement>('input[type="radio"]'));
+    expect(radios.map((radio) => radio.checked)).toEqual([false, true]);
+  });
 });

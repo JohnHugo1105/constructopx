@@ -2,6 +2,7 @@ using System.Net;
 using ConstructOPX.Api.Tests.Infrastructure;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Payroll;
+using ConstructOPX.Application.Features.Organizations;
 using ConstructOPX.Application.Features.Projects;
 using ConstructOPX.Application.Features.Workforce;
 using ConstructOPX.Domain.Features.Identity;
@@ -264,8 +265,8 @@ public sealed class PayrollPremiumApiTests : IClassFixture<ConstructOpxApiFactor
         await RecordAsync(client, juan.Id, tower.Id, "2026-10-07", 8m);
         await RecordAsync(client, ana.Id, tower.Id, "2026-10-05", 4m);
         await ApproveAsync(client, (await CreateRunAsync(client, "2026-10-01", "2026-10-15")).Id);
-        // Second half: Pedro (new on site) 4 h on Tower A, still a draft when the 13th-month pay is first worked out. A payroll of a worker
-        // the 13th-month pay already includes could not be approved after it (6.14), so the second half pays only Pedro.
+        // Second half: Pedro (new on site) 4 h on Tower A, still a draft when the 13th-month pay is first worked out. Approving it before the
+        // 13th-month pay is approved makes that draft stale, so it is recalculated first.
         await RecordAsync(client, pedro.Id, tower.Id, "2026-10-20", 4m);
         var secondHalf = await CreateRunAsync(client, "2026-10-16", "2026-10-31");
 
@@ -300,7 +301,7 @@ public sealed class PayrollPremiumApiTests : IClassFixture<ConstructOpxApiFactor
 
         // A second 13th-month payroll for the year finds nobody left to pay.
         var again = await hr.PostAsync("/api/payroll-runs/thirteenth-month", new { year = 2026 });
-        Assert.Equal("No worker has approved pay in 2026 that isn't already in a 13th-month payroll for that year.", await RefusalAsync(again, HttpStatusCode.Conflict));
+        Assert.Equal("No 13th-month pay is left to pay for 2026. Every worker with approved pay that year is already paid in full or in a 13th-month payroll being prepared.", await RefusalAsync(again, HttpStatusCode.Conflict));
         Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/api/payroll-runs/{thirteenth.Id}")).StatusCode);
 
         var approved = await client.PostAsync<PayrollRunDto>($"/api/payroll-runs/{thirteenth.Id}/approve", new { version = thirteenth.Version });
@@ -391,9 +392,9 @@ public sealed class PayrollPremiumApiTests : IClassFixture<ConstructOpxApiFactor
     }
 
     [SqlServerFact]
-    public async Task Once_the_13th_month_pay_includes_a_payrolls_workers_that_years_payrolls_are_not_voided_or_approved_until_it_is_voided()
+    public async Task A_payroll_approved_after_the_13th_month_pay_is_paid_the_difference_in_a_second_13th_month_payroll()
     {
-        var (client, _) = await SignedInAsync(_factory);
+        var (client, user) = await SignedInAsync(_factory);
         using var _c = client;
         var tower = await NewProjectAsync(client, "Tower A");
         var juan = await AssignAsync(client, await HireAsync(client, "W-001", rateMinor: 80_000), tower);
@@ -401,28 +402,125 @@ public sealed class PayrollPremiumApiTests : IClassFixture<ConstructOpxApiFactor
         var first = await ApproveAsync(client, (await CreateRunAsync(client, "2026-10-01", "2026-10-15")).Id);
         await RecordAsync(client, juan.Id, tower.Id, "2026-10-20", 8m);
         var second = await CreateRunAsync(client, "2026-10-16", "2026-10-31");
-        var thirteenth = await client.PostAsync<PayrollRunDto>("/api/payroll-runs/thirteenth-month", new { year = 2026 });
 
-        // A draft 13th-month pay already includes Juan.
-        var approveWhileDraft = await client.PostAsync($"/api/payroll-runs/{second.Id}/approve", new { version = second.Version });
-        Assert.Equal("The 13th-month pay for 2026 is being prepared for 1 of this payroll's workers. Void the 13th-month pay first, then approve this payroll.",
-            await RefusalAsync(approveWhileDraft, HttpStatusCode.Conflict));
+        // The 13th-month pay so far: a twelfth of 800.00 is 66.67.
+        var thirteenth = await ApproveAsync(client, (await client.PostAsync<PayrollRunDto>("/api/payroll-runs/thirteenth-month", new { year = 2026 })).Id);
+        Assert.Equal(6_667, Assert.Single(thirteenth.Lines).ThirteenthMonthPayMinor);
+
+        // The second half can still be approved; the run page says one worker is owed the difference.
+        var approvedSecond = await client.PostAsync<PayrollRunDto>($"/api/payroll-runs/{second.Id}/approve", new { version = second.Version });
+        Assert.Equal(("Approved", 1), (approvedSecond.Status, approvedSecond.ThirteenthMonthDifferenceWorkers));
+        // The first half was approved before the 13th-month pay, which already counted it: nothing is owed on it.
+        Assert.Equal(0, (await client.GetAsync<PayrollRunDto>($"/api/payroll-runs/{first.Id}")).ThirteenthMonthDifferenceWorkers);
         var voidFirst = await client.PostAsync($"/api/payroll-runs/{first.Id}/void", new { reason = "Wrong hours", version = first.Version });
         Assert.Equal("The 13th-month pay for 2026 already includes 1 of this payroll's workers. Void the 13th-month pay first, then void this payroll.",
             await RefusalAsync(voidFirst, HttpStatusCode.Conflict));
 
-        // Approved, it would not count the second half.
-        thirteenth = await ApproveAsync(client, thirteenth.Id);
-        var approveAfter = await client.PostAsync($"/api/payroll-runs/{second.Id}/approve", new { version = second.Version });
-        Assert.Equal("The 13th-month pay for 2026 was already approved for 1 of this payroll's workers, so it would not count this payroll. Void the 13th-month pay first, then approve this payroll.",
-            await RefusalAsync(approveAfter, HttpStatusCode.Conflict));
-        Assert.Equal(("Draft", "Approved"), ((await client.GetAsync<PayrollRunDto>($"/api/payroll-runs/{second.Id}")).Status,
-            (await client.GetAsync<PayrollRunDto>($"/api/payroll-runs/{first.Id}")).Status));
+        // A new 13th-month payroll pays what is left of a twelfth of 1,600.00 (133.33), less the 66.67 already paid: 66.66.
+        var difference = await client.PostAsync<PayrollRunDto>("/api/payroll-runs/thirteenth-month", new { year = 2026 });
+        var line = Assert.Single(difference.Lines);
+        Assert.Equal((6_666L, 160_000L, 6_667L, 6_666L), (line.ThirteenthMonthPayMinor, line.ThirteenthMonthBasisMinor, line.ThirteenthMonthEarlierMinor, line.GrossPayMinor));
+        Assert.Equal(6_666, Assert.Single(line.Allocations).GrossMinor);
 
-        // With the 13th-month pay voided, both go through as before.
-        await client.PostAsync<PayrollRunDto>($"/api/payroll-runs/{thirteenth.Id}/void", new { reason = "Prepared early", version = thirteenth.Version });
-        Assert.Equal("Approved", (await ApproveAsync(client, second.Id)).Status);
-        Assert.Equal("Voided", (await client.PostAsync<PayrollRunDto>($"/api/payroll-runs/{first.Id}/void", new { reason = "Wrong hours", version = first.Version })).Status);
+        // While it is still a draft, a third 13th-month payroll leaves the worker out; once approved nothing is owed.
+        var whileDraft = await client.PostAsync("/api/payroll-runs/thirteenth-month", new { year = 2026 });
+        Assert.StartsWith("No 13th-month pay is left to pay for 2026.", await RefusalAsync(whileDraft, HttpStatusCode.Conflict));
+        await ApproveAsync(client, difference.Id);
+        Assert.Equal(0, (await client.GetAsync<PayrollRunDto>($"/api/payroll-runs/{second.Id}")).ThirteenthMonthDifferenceWorkers);
+        var third = await client.PostAsync("/api/payroll-runs/thirteenth-month", new { year = 2026 });
+        Assert.Equal("No 13th-month pay is left to pay for 2026. Every worker with approved pay that year is already paid in full or in a 13th-month payroll being prepared.",
+            await RefusalAsync(third, HttpStatusCode.Conflict));
+
+        // The cost the two 13th-month payrolls posted adds up to one whole twelfth of the 1,600.00: 133.33.
+        Assert.Equal(13_333, (await PostedCostsAsync(_factory, user.TenantId, thirteenth.Id)).Sum(entry => entry.GrossMinor) +
+            (await PostedCostsAsync(_factory, user.TenantId, difference.Id)).Sum(entry => entry.GrossMinor));
+    }
+
+    [SqlServerFact]
+    public async Task A_worker_who_leaves_on_a_regular_holiday_is_paid_it()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var tower = await NewProjectAsync(client, "Tower A");
+        var juan = await AssignAsync(client, await HireAsync(client, "W-001", rateMinor: 80_000), tower);
+        await AddHolidayAsync(client, "2026-10-07");
+        await RecordAsync(client, juan.Id, tower.Id, "2026-10-06", 8m);
+        // The last day of work is the holiday itself: the posting ends the day after, so the holiday is still inside it.
+        var left = await client.PostAsync<WorkerDetailDto>($"/api/workers/{juan.Id}/status",
+            new { status = "Resigned", effectiveDate = "2026-10-07", reason = (string?)null, version = juan.Version });
+        Assert.Equal("Resigned", left.Status);
+
+        var line = (await CreateRunAsync(client, "2026-10-01", "2026-10-15")).Lines.Single();
+        Assert.Equal(80_000, line.HolidayPayMinor);
+        Assert.Equal([new DateOnly(2026, 10, 7)], line.HolidayDates);
+    }
+
+    [SqlServerFact]
+    public async Task A_status_change_or_a_return_can_not_be_dated_before_the_last_change_and_a_rate_can_not_start_inside_paid_holiday_pay()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var tower = await NewProjectAsync(client, "Tower A");
+        var juan = await AssignAsync(client, await HireAsync(client, "W-001", rateMinor: 80_000), tower);
+        var suspended = await client.PostAsync<WorkerDetailDto>($"/api/workers/{juan.Id}/status",
+            new { status = "Suspended", effectiveDate = "2026-10-10", reason = "Pending review", version = juan.Version });
+        var earlier = await client.PostAsync($"/api/workers/{juan.Id}/status",
+            new { status = "Active", effectiveDate = "2026-10-05", reason = (string?)null, version = suspended.Version });
+        Assert.Equal("Choose 10 Oct 2026 or later, the date of the last status change.",
+            (await ApiClient.ProblemAsync(earlier)).GetProperty("errors").GetProperty("effectiveDate")[0].GetString());
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsync($"/api/workers/{juan.Id}/status",
+            new { status = "Active", effectiveDate = "2026-10-10", reason = (string?)null, version = suspended.Version })).StatusCode);
+
+        // Pay for a holiday nobody worked is in a payroll run, so a rate change can not start on or before it.
+        var ana = await AssignAsync(client, await HireAsync(client, "W-002", "Ana", "Abad", "Helper", 60_000), tower);
+        await AddHolidayAsync(client, "2026-10-07");
+        await RecordAsync(client, ana.Id, tower.Id, "2026-10-06", 8m);
+        await ApproveAsync(client, (await CreateRunAsync(client, "2026-10-01", "2026-10-15")).Id);
+        ana = await client.GetAsync<WorkerDetailDto>($"/api/workers/{ana.Id}");
+        Func<string, Task<HttpResponseMessage>> change = day => client.PostAsync($"/api/workers/{ana.Id}/change-rate", new
+        {
+            category = "RateAdjustment", designation = "Helper", rateMinor = 70_000L, rateUnit = "Daily", effectiveFrom = day, version = ana.Version
+        });
+        Assert.Equal("Pay up to 7 Oct 2026 is already in a payroll run at the old rate. Choose a later date, or void that payroll run first.",
+            await RefusalAsync(await change("2026-10-07"), HttpStatusCode.UnprocessableEntity) is { } text ? System.Text.Json.JsonDocument.Parse(text).RootElement.GetProperty("effectiveFrom")[0].GetString() : null);
+        Assert.Equal(HttpStatusCode.OK, (await change("2026-10-08")).StatusCode);
+    }
+
+    [SqlServerFact]
+    public async Task Paid_hours_per_day_can_not_change_while_entries_wait_for_an_approved_payroll_and_a_holiday_or_approval_moves_the_settings_version()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var tower = await NewProjectAsync(client, "Tower A");
+        var juan = await AssignAsync(client, await HireAsync(client, "W-001", rateMinor: 80_000), tower);
+        await RecordAsync(client, juan.Id, tower.Id, "2026-10-05", 8m);
+        await RecordAsync(client, juan.Id, tower.Id, "2026-10-06", 8m);
+
+        Task<HttpResponseMessage> Save(OrganizationDto organization, int hours) => client.PutAsync("/api/organization", new
+        {
+            name = organization.Name, currencyCode = organization.CurrencyCode, vatRateBps = organization.VatRateBps, timeZoneId = organization.TimeZoneId,
+            hoursPerDay = hours, overtimeMultiplierBps = organization.OvertimeMultiplierBps, varianceBasis = organization.VarianceBasis,
+            payrollRunsPerMonth = organization.PayrollRunsPerMonth, version = organization.Version
+        });
+
+        var organization = await client.GetAsync<OrganizationDto>("/api/organization");
+        var refused = await Save(organization, 9);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        Assert.Equal("Paid hours per day can't change while 2 attendance entries from 5 Oct 2026 are not in an approved payroll: they were recorded as 8-hour days. " +
+            "Approve the payrolls for those days first, then change this setting.",
+            (await ApiClient.ProblemAsync(refused)).GetProperty("errors").GetProperty("hoursPerDay")[0].GetString());
+        organization = await client.ReadAsync<OrganizationDto>(await Save(organization, 8)); // unchanged hours are fine
+        var draft = await CreateRunAsync(client, "2026-10-01", "2026-10-15");
+
+        // Approving a payroll moves the settings version, so a settings form opened before it can not be saved over it.
+        await ApproveAsync(client, draft.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await Save(organization, 9)).StatusCode);
+        organization = await client.GetAsync<OrganizationDto>("/api/organization");
+        organization = await client.ReadAsync<OrganizationDto>(await Save(organization, 9));
+
+        // The same for a holiday added after the form was opened.
+        await AddHolidayAsync(client, "2026-12-25", name: "Christmas Day");
+        Assert.Equal(HttpStatusCode.Conflict, (await Save(organization, 8)).StatusCode);
     }
 
     [SqlServerFact]
@@ -463,9 +561,9 @@ public sealed class PayrollPremiumApiTests : IClassFixture<ConstructOpxApiFactor
             Assert.All(names, name => Assert.True(element.TryGetProperty(name, out _), $"Missing {name} in {element}"));
 
         var runJson = await RawAsync(client, $"/api/payroll-runs/{run.Id}");
-        Has(runJson, "kind", "year", "holidaysMissingForYear", "workersOnArchivedProjectsLeftOut", "lines");
+        Has(runJson, "kind", "year", "holidaysMissingForYear", "workersOnArchivedProjectsLeftOut", "thirteenthMonthDifferenceWorkers", "lines");
         Has(runJson.GetProperty("lines")[0], "nightHours", "premiumPayMinor", "nightPayMinor", "holidayPayMinor", "thirteenthMonthPayMinor",
-            "thirteenthMonthBasisMinor", "holidayDates");
+            "thirteenthMonthBasisMinor", "holidayDates", "thirteenthMonthEarlierMinor");
         Has((await RawAsync(client, "/api/payroll-runs")).GetProperty("items")[0], "kind", "year");
         Has(await RawAsync(client, "/api/payroll-rules"), "restDayBps", "specialDayBps", "specialRestDayBps", "regularHolidayBps",
             "regularHolidayRestDayBps", "premiumDayOvertimeExtraBps", "nightDifferentialBps", "overtimeMultiplierBps", "isDefault", "version");
@@ -519,9 +617,13 @@ public sealed class PayrollPremiumApiTests : IClassFixture<ConstructOpxApiFactor
         var five = await MeasureAsync(5);
         var forty = await MeasureAsync(40);
 
-        Assert.Equal(five, forty);
-        // Measured 1 Nov 2026: the read is 4 statements, approving (which works the pay out again to check it, and looks once for a 13th-month
-        // pay that already includes its workers) 24, approving the 13th-month pay 16.
-        Assert.Equal((4, 24, 16), forty);
+        // The read and the regular approval cost the same for any crew. Approving a 13th-month payroll writes each line once (its draft year is
+        // cleared), and EF sends 42 writes to the database at a time, so 40 workers need one more command than 5.
+        Assert.Equal((five.Read, five.Approve), (forty.Read, forty.Approve));
+        Assert.InRange(forty.ThirteenthApprove - five.ThirteenthApprove, 0, 1);
+        // Measured 12 Dec 2026: the read is 4 statements; approving 25 (it works the pay out again to check it, and reads and marks the
+        // organization so a holiday saved at the same moment cannot slip in); approving the 13th-month pay 17 for 5 workers and 18 for 40.
+        Assert.Equal((4, 25), (forty.Read, forty.Approve));
+        Assert.Equal((17, 18), (five.ThirteenthApprove, forty.ThirteenthApprove));
     }
 }

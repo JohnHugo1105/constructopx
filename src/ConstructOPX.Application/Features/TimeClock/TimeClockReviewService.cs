@@ -85,7 +85,7 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
             var approved = approvals.GetValueOrDefault(dto.WorkerId);
             var reason = dto.AlreadyRecorded ? "Already recorded."
                 : seen.TryGetValue(dto.WorkerId, out var stamp) && stamp != dto.ScanStamp
-                    ? "The scans changed after you opened this day. Reload it and look at this worker again."
+                    ? "The scans or this worker's other attendance changed after you opened this day. Reload it and look at this worker again."
                 : row.Day.HasMissingScan ? "A scan is missing. Add it, or remove the extra one, then confirm."
                 : row.Day.TotalHours <= 0m ? "The scans add up to no time worked."
                 : request.AllClean && row.Day.Exceptions != TimeClockException.None ? "Needs a look before confirming: " + ExceptionWords(row.Day.Exceptions) + "."
@@ -98,6 +98,13 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
             }
 
             var (regular, overtime, night) = row.Day.ToAttendance(approved);
+            if (regular + overtime <= 0m)
+            {
+                // Regular hours were already recorded on another project, so all of this day is overtime and none was approved.
+                skipped.Add(new ConfirmSkipDto(dto.WorkerId, dto.WorkerName,
+                    "Every hour of this day is overtime because regular hours were already recorded on another project. Approve the overtime to record it."));
+                continue;
+            }
             lines.Add(new TimeClockAttendanceLine(dto.WorkerId, regular, overtime, night,
                 new TimeClockEvidence(row.Day.FirstIn, row.Day.LastOut, row.Day.BreakMinutes)));
         }
@@ -121,7 +128,8 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
         foreach (var worker in workers)
         {
             var scans = punches[worker.WorkerId].OrderBy(punch => punch.PunchedAtUtc).ToArray();
-            var day = TimeClockDay.Work(scans.Select(punch => new PunchMoment(punch.PunchedAtUtc, punch.Direction)), settings, notPostedHere: !worker.Posted);
+            var day = TimeClockDay.Work(scans.Select(punch => new PunchMoment(punch.PunchedAtUtc, punch.Direction)), settings, notPostedHere: !worker.Posted,
+                worker.RegularRecordedElsewhere);
             var canConfirm = !worker.AlreadyRecorded && !day.HasMissingScan && day.TotalHours > 0m && !project.IsArchived;
             var dto = new TimeClockDayRowDto(worker.WorkerId, WorkerNames.Full(worker.FirstName, worker.MiddleName, worker.LastName),
                 day.FirstIn, day.FirstIn is { } firstIn ? TimeClockPunchService.LocalTime(firstIn, zone) : null,
@@ -131,7 +139,7 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
                 worker.AlreadyRecorded, canConfirm, canConfirm && day.IsCleanWithout(false),
                 scans.Select(punch => new TimeClockPunchDto(punch.Id, punch.PunchedAtUtc, TimeClockPunchService.LocalTime(punch.PunchedAtUtc, zone),
                     punch.Direction.ToString(), punch.Source.ToString(), punch.DeviceName, punch.NotPostedHere, punch.Reason, punch.Version)).ToArray(),
-                ScanStamp(scans));
+                ScanStamp(scans, worker.RegularRecordedElsewhere), worker.RegularRecordedElsewhere);
             rows.Add(new WorkedRow(dto, day));
         }
         return rows;
@@ -142,10 +150,13 @@ public sealed class TimeClockReviewService(ITimeClockReader reader, IOrganizatio
     /// scan added, removed or sent late between reading the day and confirming it makes the row wait for another look instead of being confirmed
     /// with hours the reviewer never saw.
     /// </summary>
-    private static string ScanStamp(IEnumerable<ReviewPunch> scans)
+    private static string ScanStamp(IEnumerable<ReviewPunch> scans, decimal regularRecordedElsewhere)
     {
         var text = string.Join(';', scans.OrderBy(punch => punch.PunchedAtUtc).ThenBy(punch => punch.Id)
             .Select(punch => $"{punch.Id:N}.{punch.PunchedAtUtc.UtcTicks}.{(int)punch.Direction}"));
+        // The regular hours on other projects change what this row proposes, so they are part of what the reviewer saw. Added only when there
+        // are some, so a stamp read before this was introduced stays valid.
+        if (regularRecordedElsewhere > 0m) text += $"|r{regularRecordedElsewhere.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}";
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)))[..16];
     }
 
