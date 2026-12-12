@@ -15,6 +15,9 @@ namespace ConstructOPX.Api.Tests.Infrastructure;
 /// </summary>
 public sealed class ConstructOpxApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
+    /// <summary>The setup code of the first-time setup (Bootstrap:Token), which the test host is configured with as a real installation is.</summary>
+    public const string SetupCode = "test-setup-code-9183";
+
     private TestDatabase? _database;
 
     /// <summary>Counts every SQL command the API runs, so a test can assert a read path's statement count doesn't grow with its rows.</summary>
@@ -42,6 +45,9 @@ public sealed class ConstructOpxApiFactory : WebApplicationFactory<Program>, IAs
             ["PasswordHashing:Iterations"] = "1000",
             ["RateLimiting:SignInPerMinute"] = "100000",
             ["Bootstrap:Enabled"] = "true",
+            ["Bootstrap:Token"] = SetupCode,
+            // Every test call has no address of its own, so they would share one allowance; tests of the limit set their own.
+            ["RateLimiting:DeviceAddressRequestsPerMinute"] = "100000",
             ["Security:RequireSecureCookies"] = "false",
             ["Database:MigrateOnStartup"] = "false"
         };

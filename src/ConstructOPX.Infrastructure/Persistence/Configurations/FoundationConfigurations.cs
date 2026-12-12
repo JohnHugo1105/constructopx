@@ -95,8 +95,22 @@ internal sealed class AuditEntryConfiguration : IEntityTypeConfiguration<AuditEn
         builder.Property(item => item.EntityType).HasMaxLength(80).IsRequired();
         builder.Property(item => item.Summary).HasMaxLength(500).IsRequired();
         builder.Property(item => item.CorrelationId).HasMaxLength(80);
+        builder.Property(item => item.SourceAddress).HasMaxLength(45);
 
         builder.HasIndex(item => new { item.TenantId, item.OccurredAtUtc });
         builder.HasIndex(item => new { item.TenantId, item.EntityType, item.EntityId });
+    }
+}
+
+internal sealed class KnownSignInAddressConfiguration : IEntityTypeConfiguration<KnownSignInAddress>
+{
+    public void Configure(EntityTypeBuilder<KnownSignInAddress> builder)
+    {
+        builder.ToTable("UserKnownAddresses");
+        builder.HasKey(item => item.Id);
+        builder.Property(item => item.Id).ValueGeneratedNever();
+        builder.Property(item => item.Salt).HasMaxLength(32).IsRequired();
+        builder.Property(item => item.AddressHash).HasMaxLength(64).IsRequired();
+        builder.HasIndex(item => item.UserId);
     }
 }

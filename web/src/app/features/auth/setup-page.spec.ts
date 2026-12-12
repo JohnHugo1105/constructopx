@@ -7,12 +7,13 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { apiErrorInterceptor } from '../../core/api/api-error-interceptor';
 import { sessionFixture } from '../../testing/session-fixture';
 import { buttonNamed, flushMicrotasks, settle, text, texts, type } from '../../testing/dom';
+import { SessionState } from '../../core/session/session-state';
 import { SetupPage } from './setup-page';
 
 @Component({ template: '', changeDetection: ChangeDetectionStrategy.OnPush })
 class Blank {}
 
-async function open() {
+async function open(codeRequired = false) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -24,6 +25,8 @@ async function open() {
       provideHttpClientTesting(),
     ],
   });
+  // The setup check that runs before this page sets this; a test sets it directly.
+  TestBed.inject(SessionState).setupCodeRequired.set(codeRequired);
   const harness = await RouterTestingHarness.create();
   await harness.navigateByUrl('/setup', SetupPage);
   return {
@@ -163,5 +166,55 @@ describe('SetupPage', () => {
 
     expect(text(root, '.alert__text')).toContain('This system is already set up.');
     expect(buttonNamed(root, 'Go to sign in').getAttribute('href')).toBe('/sign-in');
+  });
+
+  it('has no setup code field when the system does not ask for one', async () => {
+    const { root } = await open();
+
+    expect(root.querySelector('input[formControlName="setupCode"]')).toBeNull();
+  });
+
+  it('asks for the setup code when the system requires one, and sends it with the rest', async () => {
+    const { harness, root, backend } = await open(true);
+    fillValid(root);
+
+    expect(root.textContent).toContain('The code your administrator set when installing ConstructOPX.');
+    buttonNamed(root, 'Create company').click();
+    await settle(harness.fixture);
+    expect(texts(root, '.field__error')).toEqual(['Enter the setup code.']);
+    backend.expectNone('/api/identity/bootstrap');
+
+    type(root, 'input[formControlName="setupCode"]', ' abc-123 ');
+    buttonNamed(root, 'Create company').click();
+    await settle(harness.fixture);
+    expect(backend.expectOne('/api/identity/bootstrap').request.body).toEqual({
+      companyName: 'Acme Builders',
+      displayName: 'Ana Reyes',
+      username: 'ana',
+      password: 'correct-horse-9',
+      setupCode: 'abc-123',
+    });
+  });
+
+  it('shows a wrong setup code under the setup code field', async () => {
+    const { harness, root, backend } = await open(true);
+    fillValid(root);
+    type(root, 'input[formControlName="setupCode"]', 'nope');
+
+    buttonNamed(root, 'Create company').click();
+    await settle(harness.fixture);
+    backend.expectOne('/api/identity/bootstrap').flush(
+      {
+        title: 'Some details need your attention',
+        detail: 'Check the highlighted fields and try again.',
+        code: 'validation_failed',
+        errors: { setupCode: ["That setup code isn't right. Use the code your administrator set when installing ConstructOPX."] },
+      },
+      { status: 422, statusText: 'Unprocessable Entity' },
+    );
+    await flushMicrotasks(6);
+    await settle(harness.fixture);
+
+    expect(text(root, '.field__error')).toContain("That setup code isn't right.");
   });
 });

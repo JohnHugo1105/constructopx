@@ -130,7 +130,7 @@ describe('SignInPage', () => {
       {
         title: "Couldn't sign you in",
         detail:
-          'This account is locked for now after too many wrong passwords. Try again in 14 minutes.',
+          'Too many attempts. Try again in 15 minutes, or ask an administrator to reset your password.',
         code: 'sign_in_failed',
       },
       { status: 401, statusText: 'Unauthorized' },
@@ -138,7 +138,7 @@ describe('SignInPage', () => {
     await flushMicrotasks(6);
     await settle(harness.fixture);
 
-    expect(text(root, '.alert__text')).toContain('Try again in 14 minutes.');
+    expect(text(root, '.alert__text')).toContain('Try again in 15 minutes');
   });
 
   it('keeps server text out of a failure and offers the reference to quote', async () => {

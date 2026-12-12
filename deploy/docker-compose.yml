@@ -62,6 +62,8 @@ services:
       FileStorage__RootPath: /var/lib/constructopx/files
       CONSTRUCTOPX_RELEASE_SHA: ${CONSTRUCTOPX_RELEASE_SHA:-local}
       Bootstrap__Enabled: ${CONSTRUCTOPX_BOOTSTRAP_ENABLED:-false}
+      # The setup code the first-time setup page asks for. Without it, setup is not offered even when it is switched on.
+      Bootstrap__Token: ${CONSTRUCTOPX_BOOTSTRAP_TOKEN:-}
       Database__MigrateOnStartup: "false"
     volumes:
       - api-keys:/var/lib/constructopx/keys

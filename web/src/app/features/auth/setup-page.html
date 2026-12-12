@@ -8,6 +8,23 @@
   }
 
   <form class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
+    @if (codeRequired) {
+      <app-form-field
+        label="Setup code"
+        hint="The code your administrator set when installing ConstructOPX."
+        [control]="form.controls.setupCode"
+        requiredMessage="Enter the setup code."
+      >
+        <input
+          appControl
+          formControlName="setupCode"
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck="false"
+        />
+      </app-form-field>
+    }
+
     <app-form-field
       label="Company name"
       [control]="form.controls.companyName"

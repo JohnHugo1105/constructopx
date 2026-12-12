@@ -89,14 +89,31 @@ the people who see budget and costs. Reading a record's discussion follows the r
 (a Viewer reads and does not write), and a task is seen only by the person who gave it, the person it is for and Administrators
 (section 20).
 
-Sign-in: five wrong passwords lock the account for 15 minutes; an unknown username, a wrong password and a locked account all get the
-same message, so the sign-in page can't be used to find out which accounts exist.
-Passwords need 10 or more characters with a letter and a number, and are stored only as a salted slow hash. An administrator sets a
+Sign-in limits (nothing locks the account itself, so nobody who knows a username can keep the owner out):
+* **Per username and address.** Five wrong passwords for one username from one source address refuse further sign-in attempts for that
+  username from that address for 15 minutes ("Too many attempts. Try again in 15 minutes, or ask an administrator to reset your
+  password."). Other addresses are unaffected. A username that does not exist is counted, refused and answered exactly like a real one,
+  and a wrong password and an unknown username get the same message, so the sign-in page can't be used to find out which accounts exist.
+* **Per account, against guessing from many addresses.** When a real account has had 30 wrong passwords inside 15 minutes from all
+  addresses together, only addresses that signed in successfully to that account in the last 30 days may attempt sign-in until the window
+  passes; everyone else gets the same "Too many attempts" message. The addresses are remembered per person as a salted hash (never the
+  address itself), the 10 most recent, and are set on a successful sign-in.
+* An administrator's **password reset** (or turning an account back on) clears every count for that person; a reset also forgets the
+  remembered addresses. The counts are short-lived and kept in memory (one API instance).
+* Changing your own password counts wrong current passwords the same way (per person and address), so a stolen session can't be used to
+  guess the password.
+* The source address is recorded on sign-in and failed sign-in entries of the activity log (and nowhere else), so a guessing campaign can
+  be traced.
+Passwords need 10 or more characters with a letter and a number, may not contain the username or the company name, may not be one of a
+built-in list of common passwords ("That password is too common. Choose one that is harder to guess."), and are stored only as a salted slow hash. An administrator sets a
 temporary password and the person must choose their own before doing anything else. Turning an account off ends its session within
-seconds. **A session can be ended from the server:** changing a password (yours, or a reset by an administrator), turning an account off,
+seconds. A session also ends 8 hours after it was last used, and **12 hours after it was issued whatever its use**
+(`Session:AbsoluteLifetimeHours`); the session check also confirms the cookie's company against the person's company in the database.
+**A session can be ended from the server:** changing a password (yours, or a reset by an administrator), turning an account off,
 and **signing out** all end the person's sessions on every device, so a copied cookie stops working at once (within 15 seconds if the
 server is not the one that handled the change). There must always be at least one active administrator, and you can't remove your own
-administrator role or turn off your own account. Changes that could remove the last administrator run one at a time, so two administrators can't remove each other in the same instant
+administrator role or turn off your own account. **First-time setup** (company and first administrator) is switched on by configuration only
+for the first start; outside Development it also needs the setup code (`Bootstrap:Token`), and with none configured it is not offered at all. Changes that could remove the last administrator run one at a time, so two administrators can't remove each other in the same instant
 (that guarantee holds per server process; with several servers, check the user list after changing administrators).
 
 ## 3. Projects
@@ -540,7 +557,7 @@ Found by reading its source and database model. File references are to the last 
 | 4 | Dates stored as text (`MMM. d, yyy`) with a second text column for sorting | Culture-dependent, unsortable, wrong comparisons | Real dates; business dates in the company time zone |
 | 5 | Totals were summed by project **name**; names copied into every row next to the ids | Same-named projects merged; a rename orphaned lines | Records point at ids; names are looked up |
 | 6 | Dynamic SQL built from text in many places (and a stored procedure that executed it) | SQL injection; restore ran arbitrary SQL from a file | Parameterized queries only; no in-app restore (see operations docs) |
-| 7 | Passwords stored and compared as plain text; capped at 15 characters | Anyone with the database had every password | Salted PBKDF2 hashes; length-based policy; lockout; constant-time check |
+| 7 | Passwords stored and compared as plain text; capped at 15 characters | Anyone with the database had every password | Salted PBKDF2 hashes; length-based policy; per-address sign-in limits; constant-time check |
 | 8 | The app opened with no sign-in; "admin control" asked for no password; anyone at the login screen could create an administrator | No access control | Sign-in required; roles; only administrators manage users |
 | 9 | Empty or mismatched access codes enabled every module | Failing open | No role means no access |
 | 10 | "Archive" copied budget rows to archive tables and deleted the originals; journal rows were not archived; no restore | Data loss and orphans | Archive is a status with a reason; nothing moves; restore exists |
@@ -1425,7 +1442,7 @@ clock is paid exactly like the same hour typed by hand. Typing attendance on the
   (256 random bits) is shown once, when it is registered or given a new key, and stored only as a hash. A new key stops the old one at once;
   revoking stops the machine for good. Scans a machine already sent are kept.
 * A machine's scans belong to the company that registered it and count for its project. A machine can send scans and do nothing else.
-* Each machine may send 120 requests a minute. A batch holds at most 200 scans.
+* Each machine may send 120 requests a minute, and one source address 600 a minute across all its machines. A batch holds at most 200 scans.
 
 ### 17.3 Scans
 

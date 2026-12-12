@@ -29,7 +29,6 @@ const maria: UserAccount = {
   isActive: true,
   mustChangePassword: false,
   lastSignInUtc: null,
-  lockedUntilUtc: null,
   version: 6,
 };
 

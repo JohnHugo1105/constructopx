@@ -10,7 +10,6 @@ export interface UserAccount {
   /** True while the person still has a temporary password. */
   readonly mustChangePassword: boolean;
   readonly lastSignInUtc: string | null;
-  readonly lockedUntilUtc: string | null;
   readonly version: number;
 }
 

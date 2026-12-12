@@ -44,12 +44,19 @@ export class SetupPage {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
 
+  /** Outside development the first administrator can only be created with the code set when ConstructOPX was installed. */
+  protected readonly codeRequired = this.session.setupCodeRequired();
+
   private readonly username = new FormControl('', {
     nonNullable: true,
     validators: [Validators.required, Validators.pattern(/^[A-Za-z0-9._@-]{3,64}$/)],
   });
 
   protected readonly form = new FormGroup({
+    setupCode: new FormControl('', {
+      nonNullable: true,
+      validators: this.codeRequired ? [Validators.required, Validators.maxLength(200)] : [],
+    }),
     companyName: new FormControl('', {
       nonNullable: true,
       validators: [Validators.required, Validators.maxLength(120)],
@@ -99,6 +106,7 @@ export class SetupPage {
         displayName: value.displayName.trim(),
         username: value.username.trim(),
         password: value.password,
+        ...(this.codeRequired ? { setupCode: value.setupCode.trim() } : {}),
       });
       this.toast.success('Your company is set up. Welcome.');
       await this.router.navigateByUrl(HOME_URL);

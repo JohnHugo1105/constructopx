@@ -74,10 +74,15 @@ export class SessionState {
     }
   }
 
+  /** True when first-time setup asks for a setup code (outside development). Set by the last setup check. */
+  readonly setupCodeRequired = signal(false);
+
   /** Whether the system still needs its first-time setup. A failed check counts as "no". */
   async needsSetup(): Promise<boolean> {
     try {
-      return (await firstValueFrom(this.api.setupStatus())).needsSetup;
+      const status = await firstValueFrom(this.api.setupStatus());
+      this.setupCodeRequired.set(status.setupCodeRequired === true);
+      return status.needsSetup;
     } catch {
       return false;
     }

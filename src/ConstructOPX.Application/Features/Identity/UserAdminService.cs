@@ -1,11 +1,12 @@
 using ConstructOPX.Application.Common;
 using ConstructOPX.Domain.Common;
+using ConstructOPX.Application.Features.Organizations;
 using ConstructOPX.Domain.Features.Identity;
 
 namespace ConstructOPX.Application.Features.Identity;
 
 public sealed class UserAdminService(IUserRepository users, IPasswordHasher hasher, ICurrentUser currentUser, IClock clock, IUnitOfWork unitOfWork,
-    IAuditTrail audit)
+    IAuditTrail audit, IOrganizationRepository organizations, ISignInThrottle throttle, IKnownAddressRepository knownAddresses)
 {
     // Changes that could remove the last administrator run one at a time per server process, so two administrators removing each other
     // at the same instant can't both pass the "at least one administrator" check. (Across several servers the check can still race.)
@@ -24,7 +25,7 @@ public sealed class UserAdminService(IUserRepository users, IPasswordHasher hash
         var roles = AccessRole.None;
         try { roles = AccessRoleParser.Parse(request.Roles); }
         catch (ValidationFailedException ex) { errors.Add("roles", ex.Errors["roles"][0]); }
-        foreach (var problem in PasswordPolicy.Check(request.Password, username)) errors.Add("password", problem);
+        foreach (var problem in PasswordPolicy.Check(request.Password, username, await CompanyNameAsync(cancellationToken))) errors.Add("password", problem);
         if (username.Length > 0 && await users.UsernameExistsAsync(username, cancellationToken))
             errors.Add("username", "That username is taken. Choose another.");
         errors.ThrowIfAny();
@@ -93,6 +94,7 @@ public sealed class UserAdminService(IUserRepository users, IPasswordHasher hash
         user.Reactivate(clock.UtcNow);
         audit.Record("User.Reactivated", nameof(User), user.Id, $"Turned on {user.Username}.");
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        throttle.Forget(user.Username, user.Id);
         return IdentityMapper.ToDto(user);
     }
 
@@ -100,13 +102,20 @@ public sealed class UserAdminService(IUserRepository users, IPasswordHasher hash
     public async Task ResetPasswordAsync(Guid id, ResetPasswordRequest request, CancellationToken cancellationToken)
     {
         var user = await users.GetAsync(id, cancellationToken) ?? throw new NotFoundException("that user");
-        var problems = PasswordPolicy.Check(request.NewPassword, user.Username);
+        var problems = PasswordPolicy.Check(request.NewPassword, user.Username, await CompanyNameAsync(cancellationToken));
         if (problems.Count > 0) throw new ValidationFailedException(new Dictionary<string, string[]> { ["newPassword"] = problems.ToArray() });
 
         user.ChangePassword(hasher.Hash(request.NewPassword!), mustChangeAtNextSignIn: true, clock.UtcNow);
+        // A reset clears everything that could keep the person out: every wrong-password count, and the remembered addresses (a stolen
+        // password may have been used from one of them).
+        foreach (var known in await knownAddresses.ListForUserAsync(user.Id, cancellationToken)) knownAddresses.Remove(known);
         audit.Record("User.PasswordReset", nameof(User), user.Id, $"Set a temporary password for {user.Username}.");
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        throttle.Forget(user.Username, user.Id);
     }
+
+    private async Task<string?> CompanyNameAsync(CancellationToken cancellationToken) =>
+        (await organizations.FindAsync(currentUser.TenantId, cancellationToken))?.Name;
 
     private async Task EnsureAnotherAdministratorAsync(User user, CancellationToken cancellationToken)
     {

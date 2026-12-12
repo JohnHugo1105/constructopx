@@ -5,9 +5,6 @@ namespace ConstructOPX.Domain.Features.Identity;
 
 public sealed partial class User : AggregateRoot
 {
-    public const int MaximumFailedSignIns = 5;
-    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
-
     private User() { }
 
     public string Username { get; private set; } = "";
@@ -20,8 +17,6 @@ public sealed partial class User : AggregateRoot
     public AccessRole Roles { get; private set; }
     public bool IsActive { get; private set; } = true;
     public bool MustChangePassword { get; private set; }
-    public int FailedSignInCount { get; private set; }
-    public DateTimeOffset? LockedUntilUtc { get; private set; }
     public DateTimeOffset? LastSignInUtc { get; private set; }
 
     /// <summary>
@@ -54,27 +49,11 @@ public sealed partial class User : AggregateRoot
         return user;
     }
 
-    public bool IsLockedOut(DateTimeOffset now) => LockedUntilUtc is { } until && until > now;
-
-    /// <summary>True when this account may sign in right now (active and not locked).</summary>
-    public bool CanSignIn(DateTimeOffset now) => IsActive && !IsLockedOut(now);
-
+    // Wrong-password limits are not account state: they are counted per username and source address (see SignInLimits), so
+    // nobody can lock another person out of their own account.
     public void RecordSignInSuccess(DateTimeOffset now)
     {
-        FailedSignInCount = 0;
-        LockedUntilUtc = null;
         LastSignInUtc = now;
-        Touch(now);
-    }
-
-    public void RecordSignInFailure(DateTimeOffset now)
-    {
-        FailedSignInCount++;
-        if (FailedSignInCount >= MaximumFailedSignIns)
-        {
-            LockedUntilUtc = now + LockoutDuration;
-            FailedSignInCount = 0;
-        }
         Touch(now);
     }
 
@@ -83,8 +62,6 @@ public sealed partial class User : AggregateRoot
         if (string.IsNullOrWhiteSpace(newPasswordHash)) throw new ArgumentException("A password hash is required.", nameof(newPasswordHash));
         PasswordHash = newPasswordHash;
         MustChangePassword = mustChangeAtNextSignIn;
-        FailedSignInCount = 0;
-        LockedUntilUtc = null;
         SecurityStamp = Guid.NewGuid();
         Touch(now);
     }
@@ -120,8 +97,6 @@ public sealed partial class User : AggregateRoot
     public void Reactivate(DateTimeOffset now)
     {
         IsActive = true;
-        FailedSignInCount = 0;
-        LockedUntilUtc = null;
         Touch(now);
     }
 

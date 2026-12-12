@@ -59,7 +59,8 @@ export class AuditLogPage {
       id: entry.id,
       when: formatDateTime(entry.occurredAtUtc, zone),
       who: entry.userName,
-      what: entry.summary,
+      // Only sign-ins and failed sign-ins carry where they came from.
+      what: entry.sourceAddress ? `${entry.summary} From ${entry.sourceAddress}.` : entry.summary,
       area: entityTypeLabel(entry.entityType),
     }));
   });

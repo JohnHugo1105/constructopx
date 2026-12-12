@@ -1,4 +1,5 @@
 using ConstructOPX.Application.Common;
+using ConstructOPX.Application.Features.Identity;
 using ConstructOPX.Infrastructure.Persistence;
 using ConstructOPX.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -32,6 +33,8 @@ public static class DependencyInjection
         });
         services.AddSingleton<IClock, SystemClock>();
         services.AddSingleton<IPasswordHasher, Pbkdf2PasswordHasher>();
+        // Wrong-password counters: in memory, because the API is one instance (see docs/operations/secrets-and-access.md).
+        services.AddSingleton<ISignInThrottle, Features.Identity.InMemorySignInThrottle>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IAuditTrail, AuditTrail>();
         services.AddScoped<INumberSequence, NumberSequenceStore>();

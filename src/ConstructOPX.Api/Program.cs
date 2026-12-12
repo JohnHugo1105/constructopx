@@ -8,6 +8,11 @@ if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Constru
     Environment.GetEnvironmentVariable("CONSTRUCTOPX_DATABASE_CONNECTION") is { Length: > 0 } fromEnvironment)
     builder.Configuration["ConnectionStrings:ConstructOpx"] = fromEnvironment;
 
+// First-time setup outside Development needs a setup code. CONSTRUCTOPX_BOOTSTRAP_TOKEN supplies it (Bootstrap__Token works too).
+if (string.IsNullOrWhiteSpace(builder.Configuration["Bootstrap:Token"]) &&
+    Environment.GetEnvironmentVariable("CONSTRUCTOPX_BOOTSTRAP_TOKEN") is { Length: > 0 } setupCode)
+    builder.Configuration["Bootstrap:Token"] = setupCode;
+
 builder.Services.AddConstructOpxApi(builder.Configuration, builder.Environment);
 
 var app = builder.Build();

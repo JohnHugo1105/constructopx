@@ -18,6 +18,8 @@ export interface Session {
 
 export interface SetupStatus {
   readonly needsSetup: boolean;
+  /** True outside development: first-time setup needs the code the administrator set when installing. */
+  readonly setupCodeRequired: boolean;
 }
 
 export interface SignInRequest {
@@ -30,6 +32,8 @@ export interface BootstrapRequest {
   readonly displayName: string;
   readonly username: string;
   readonly password: string;
+  /** The setup code, sent only when the setup status says one is required. */
+  readonly setupCode?: string;
 }
 
 export interface ChangePasswordRequest {

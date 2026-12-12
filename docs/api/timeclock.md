@@ -41,7 +41,8 @@ The scans count for the project the device was registered for.
 
 * A missing, malformed, unknown, rotated-out or revoked key is `401` with the same body every time (no detail about why).
 * The route takes no cookie: a person's session can't reach it, and the key opens no other route (`401` everywhere else).
-* **Rate limit: 120 requests a minute per key** (fixed one-minute window). Over it the answer is `429`; wait and send again. Batch scans
+* **Rate limit: 120 requests a minute per key, and 600 a minute per source address across all keys** (fixed one-minute windows; the address
+  limit is checked first, before the key is looked up, and is `RateLimiting__DeviceAddressRequestsPerMinute`). Over it the answer is `429`; wait and send again. Batch scans
   rather than sending one request per scan when catching up.
 * The body is at most 256 KB.
 

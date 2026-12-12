@@ -35,10 +35,21 @@ rotate any credential that was ever real, and do not reuse that signing key.
   seconds: each session cookie carries a security stamp that changes at those moments, and a copied cookie with the old stamp is refused.
   Administrators can reset a password (the person must change it at next sign-in) but never see a password; nobody can, because only
   salted hashes are stored.
-* Sign-in and change-password are rate limited per address (10 a minute by default, `RateLimiting__SignInPerMinute`) and an account is
-  locked for 15 minutes after five wrong passwords. The rate limit is per server process and resets on restart. The address is the
+* Sign-in and change-password are rate limited per address (10 a minute by default, `RateLimiting__SignInPerMinute`). Wrong passwords are
+  also counted per username and source address: five lock that address (only) for that username for 15 minutes, and 30 wrong passwords
+  on one real account in 15 minutes from all addresses put it behind a guard that lets in only addresses that signed in to it in the last
+  30 days (kept as salted hashes in `UserKnownAddresses`, the 10 most recent per person). Nothing locks the account itself, so a stranger
+  cannot keep the owner out; an administrator's password reset clears everything for that person (`docs/business-rules.md`, section 2).
+  **The rate limiter and these counters live in the API process's memory.** That is correct for the single-instance monolith this is
+  deployed as; they reset on restart (a restart forgives a few minutes of guesses) and are not shared between instances, so if the API is
+  ever scaled out they must move to a shared store first. The address is the
   person's real address because the web server (nginx) takes it from the proxy in front of it, and only from private networks; see
   `deploy/web/nginx.conf` and add the proxy's address there if it is public. The API must be reachable only through nginx.
+* A session cookie slides for 8 hours of use and is refused 12 hours after it was issued (`Session__AbsoluteLifetimeHours`, default 12), and
+  its company must match the person's company in the database. A new password may not be a common one or contain the company name.
+* First-time setup outside Development needs a setup code: set `CONSTRUCTOPX_BOOTSTRAP_TOKEN` (`Bootstrap__Token`) to a long random value
+  together with `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true`. It is compared in constant time and typed into the first-time setup page. With setup
+  switched on and no code set, setup is not offered and the API logs one warning at start. Clear both after the first administrator exists.
 * The session keys (`DataProtection__KeysPath`) are secrets too: they decrypt every session cookie. Keep that folder private, persistent
   and backed up with the database; losing it only signs everyone out, but leaking it lets someone forge a session cookie.
 * The API connects as the `constructopx_app` login (read and write ConstructOPX tables, nothing else), created by `deploy/sql/create-app-login.sql`.

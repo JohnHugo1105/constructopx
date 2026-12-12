@@ -19,7 +19,7 @@ a concurrency token, every string column has a length, and every API endpoint ou
 
 | Feature | Domain model | What it owns |
 | --- | --- | --- |
-| Identity | `User`, `AccessRole`, `PasswordPolicy` | Sign-in, lockout, first-time setup, user administration |
+| Identity | `User`, `AccessRole`, `PasswordPolicy` | Sign-in limits, first-time setup, user administration |
 | Organizations | `Organization` | The company: VAT rate, currency, time zone, paid hours, overtime multiple, variance basis |
 | Projects | `Project`, `SubProject` | Lifecycle, archive and restore, contract price |
 | Costing | `BudgetLine`, `CostEntry`, `LineAmounts`, `CostClassification`, `WbsCatalog`, `BudgetPosition` | Budget and actual cost, VAT, classification, variance, dashboard, exports |

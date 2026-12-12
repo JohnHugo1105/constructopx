@@ -21,6 +21,7 @@ const entries: AuditEntry[] = [
     entityType: 'Project',
     entityId: 'p1',
     summary: 'Archived project Harbour Tower (finished).',
+    sourceAddress: null,
   },
   {
     id: 'a2',
@@ -30,13 +31,18 @@ const entries: AuditEntry[] = [
     entityType: 'SiteDiary',
     entityId: 'b1',
     summary: 'Added a budget line.',
+    sourceAddress: null,
   },
 ];
 
 type Call = (params: AuditListParams) => Observable<unknown>;
 
-async function open(url = '/admin/audit', timeZoneId = 'Asia/Manila') {
-  const list: Mock<Call> = vi.fn<Call>(() => of(pageOf(entries, 60)));
+async function open(
+  url = '/admin/audit',
+  timeZoneId = 'Asia/Manila',
+  shown: readonly AuditEntry[] = entries,
+) {
+  const list: Mock<Call> = vi.fn<Call>(() => of(pageOf(shown, 60)));
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'admin/audit', component: AuditLogPage }]),
@@ -81,6 +87,24 @@ describe('AuditLogPage', () => {
       'Site diary',
     ]);
     expect(root.textContent).not.toContain('Project.Archived');
+  });
+
+  it('shows where a failed sign-in came from, and only on that entry', async () => {
+    const failed: AuditEntry = {
+      id: 'a3',
+      occurredAtUtc: '2026-12-03T06:20:00Z',
+      userName: 'juan',
+      action: 'User.SignInFailed',
+      entityType: 'User',
+      entityId: 'u1',
+      summary: 'A wrong password was entered.',
+      sourceAddress: '203.0.113.9',
+    };
+    const { root } = await open('/admin/audit', 'Asia/Manila', [failed, ...entries]);
+
+    const rows = root.querySelectorAll('tbody tr');
+    expect(texts(rows[0]!, 'td')[1]).toBe('A wrong password was entered. From 203.0.113.9.');
+    expect(texts(rows[1]!, 'td')[1]).toBe('Archived project Harbour Tower (finished).');
   });
 
   it('asks for the newest page, with nothing filtered', async () => {

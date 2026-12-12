@@ -35,6 +35,7 @@ public static class ConstructOpxApiExtensions
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
+        services.AddScoped<IRequestOrigin, HttpRequestOrigin>();
         services.AddApplicationServices();
         services.AddInfrastructure(configuration);
 
@@ -89,12 +90,21 @@ public static class ConstructOpxApiExtensions
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             var permits = configuration.GetValue("RateLimiting:SignInPerMinute", 10);
             options.AddPolicy("sign-in", context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                HttpRequestOrigin.AddressOf(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
             var devicePermits = configuration.GetValue("RateLimiting:DeviceRequestsPerMinute", DeviceKeyAuthentication.DefaultRequestsPerMinute);
             options.AddPolicy(DeviceKeyAuthentication.RateLimitPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 DeviceKeyAuthentication.PartitionOf(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = devicePermits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            // In front of the per-device limit, on the machine route only: one address gets one allowance however many keys it sends, so a
+            // stream of made-up keys is refused here, before the key lookup (authentication runs after the rate limiter). Sized so a real
+            // site with several clocks behind one address is not throttled.
+            var addressPermits = configuration.GetValue("RateLimiting:DeviceAddressRequestsPerMinute", DeviceKeyAuthentication.DefaultRequestsPerMinutePerAddress);
+            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.RateLimiting.EnableRateLimitingAttribute>()?.PolicyName == DeviceKeyAuthentication.RateLimitPolicy
+                    ? RateLimitPartition.GetFixedWindowLimiter("device-address:" + HttpRequestOrigin.AddressOf(context),
+                        _ => new FixedWindowRateLimiterOptions { PermitLimit = addressPermits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+                    : RateLimitPartition.GetNoLimiter("none"));
             options.OnRejected = (context, _) => new ValueTask(ApiProblems.WriteAsync(context.HttpContext, StatusCodes.Status429TooManyRequests,
                 "Too many attempts", "Wait a minute, then try again.", "rate_limited"));
         });
@@ -140,6 +150,7 @@ public static class ConstructOpxApiExtensions
             };
             await ApiProblems.WriteAsync(http, status, title, detail, code);
         });
+        BootstrapGate.WarnIfNotConfigured(app);
         app.UseForwardedHeaders();
         if (!app.Environment.IsDevelopment()) app.UseHsts();
 

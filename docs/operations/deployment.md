@@ -32,8 +32,9 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 2. `docker compose -f deploy/docker-compose.yml up -d sql db-init`: starts SQL Server, then creates the `ConstructOpx` database and the
    `constructopx_app` login (read and write the tables, no schema changes; `deploy/sql/create-app-login.sql`).
 3. Apply the reviewed migration script as the administrator (`docs/operations/database-and-migrations.md`).
-4. Set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true`, `docker compose -f deploy/docker-compose.yml up -d --build`, open the site and create the company
-   and first administrator, then set it back to `false` and restart the API.
+4. Set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true` and a long random `CONSTRUCTOPX_BOOTSTRAP_TOKEN` (the setup code), `docker compose -f
+   deploy/docker-compose.yml up -d --build`, open the site, enter the setup code and create the company and first administrator, then set
+   the first back to `false`, clear the code and restart the API. With no code, setup is not offered at all.
 
 ## Release steps
 
@@ -58,7 +59,8 @@ is labelled untested in the release record.
 ## Configuration
 
 Everything comes from environment variables (see `.env.example`); nothing secret is in the image or the repository.
-`CONSTRUCTOPX_DATABASE_CONNECTION`, `CONSTRUCTOPX_RELEASE_SHA`, `Bootstrap__Enabled` (turn on only for first-time setup, then off),
+`CONSTRUCTOPX_DATABASE_CONNECTION`, `CONSTRUCTOPX_RELEASE_SHA`, `Bootstrap__Enabled` (turn on only for first-time setup, then off), `Bootstrap__Token` (the setup code, required outside Development),
+`Session__AbsoluteLifetimeHours` (default 12), `RateLimiting__DeviceAddressRequestsPerMinute` (default 600),
 `PasswordHashing__Iterations`, `RateLimiting__SignInPerMinute`, `Security__RequireSecureCookies` (leave true outside local HTTP),
 `DataProtection__KeysPath` (a persistent private folder for the session keys: compose mounts the `api-keys` volume there; without
 it, every restart signs everyone out and the API logs a warning. With more than one API instance, point them all at one shared folder).
@@ -71,8 +73,8 @@ The bundled web container (`deploy/web/nginx.conf`) accepts requests up to 2 MB 
 and a new version), which accept up to 26 MB so that the default 25 MB file fits. **If you raise `FileStorage__MaxFileMegabytes`, raise
 `client_max_body_size` on that upload location to the new limit plus 1 MB**, or nginx refuses a large file with its own error page before the
 API can explain. A load balancer in front of the web container may have its own request-size limit that needs the same change.
-First-time setup: set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true`, start, open the site, create the company and first administrator, then set it back
-to `false` and restart.
+First-time setup: set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true` and `CONSTRUCTOPX_BOOTSTRAP_TOKEN`, start, open the site, enter the setup code, create the
+company and first administrator, then set the first back to `false`, clear the code and restart.
 
 ## Scaling and cost
 
