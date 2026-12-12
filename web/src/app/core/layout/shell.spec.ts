@@ -91,16 +91,24 @@ describe('Shell on a wide screen', () => {
       'Needs action',
       'Tasks',
       'Projects',
-      'Workers',
-      'Payroll',
-      'Stock',
-      'Receiving',
       'Purchasing',
       'Subcontracts',
       'Billing',
+      'Bonds',
+      'Workers',
+      'Time clock',
+      'Payroll',
+      'Stock',
+      'Receiving',
       'Admin',
     ]);
     expect(text(root, '.rail__brand')).toBe('Acme Builders');
+  });
+
+  it('files the rail under Money, People and Site headings', async () => {
+    const { root } = await open();
+
+    expect(texts(mainNav(root)!, '.nav-heading')).toEqual(['Money', 'People', 'Site']);
   });
 
   it('marks the current section for assistive technology', async () => {
@@ -161,11 +169,12 @@ describe('Shell on a phone', () => {
     const { root } = await open({ desktop: false });
 
     expect(root.querySelector('.rail')).toBeNull();
+    // An administrator's main jobs lead; every other page is under More.
     expect(texts(mainNav(root)!, 'a, button')).toEqual([
       'Dashboard',
       'Needs action',
-      'Tasks',
       'Projects',
+      'Payroll',
       'More',
     ]);
     expect(mainNav(root)!.querySelectorAll('li')).toHaveLength(5);
@@ -175,19 +184,24 @@ describe('Shell on a phone', () => {
     const { harness, root, router } = await open({ desktop: false });
 
     buttonNamed(mainNav(root)!, 'More').click();
+    // The sheet's code is fetched on the first tap.
+    await new Promise((resolve) => setTimeout(resolve, 50));
     await settle(harness.fixture);
     const sheet = root.querySelector<HTMLDialogElement>('dialog')!;
     expect(sheet.hasAttribute('open')).toBe(true);
     expect(texts(sheet, '.more-list__link')).toEqual([
-      'Workers',
-      'Payroll',
-      'Stock',
-      'Receiving',
+      'Tasks',
       'Purchasing',
       'Subcontracts',
       'Billing',
+      'Bonds',
+      'Workers',
+      'Time clock',
+      'Stock',
+      'Receiving',
       'Admin',
     ]);
+    expect(texts(sheet, '.nav-heading')).toEqual(['Money', 'People', 'Site']);
 
     buttonNamed(sheet, 'Stock').click();
     await settle(harness.fixture);

@@ -27,21 +27,17 @@ public static class ProgressReportBuilder
     public const string PlannedFromProjectDates = "ProjectDates";
 
     /// <param name="schedule">The project's active schedule activities; null or empty keeps the straight-line planned value.</param>
+    /// <param name="includeLines">False for the project report, which carries each division's totals and line count but not the lines (they are
+    /// read a page at a time, see <see cref="ToLine"/>), so the report stays small however many lines the project has.</param>
     public static ProgressDto Build(Project project, VarianceBasis basis, DateOnly asOf, IReadOnlyList<ProgressLineRow> rows, MeasuredAmounts actual,
-        IReadOnlyList<ScheduleActivityRow>? schedule = null)
+        IReadOnlyList<ScheduleActivityRow>? schedule = null, bool includeLines = true)
     {
-        var lines = rows.Select(row =>
-        {
-            var budget = BudgetOn(row, basis);
-            var percent = row.PercentBps ?? 0;
-            return new ProgressLineDto(row.BudgetLineId, row.Description, row.WbsCode, budget, percent, row.LastUpdatedOn,
-                EarnedValueCalculator.LineEarnedValue(budget, percent));
-        }).ToArray();
+        var lines = rows.Select(row => ToLine(row, basis)).ToArray();
 
         var divisions = rows.Zip(lines)
             .GroupBy(pair => pair.First.Division)
             .OrderBy(group => group.Key is null).ThenBy(group => group.Key)
-            .Select(group => ToDivision(group.Key, group.Select(pair => pair.Second).ToArray()))
+            .Select(group => ToDivision(group.Key, group.Select(pair => pair.Second).ToArray(), includeLines))
             .ToArray();
 
         var planned = PlannedProgress.From(project.StartDate, project.TargetEndDate, asOf);
@@ -86,12 +82,21 @@ public static class ProgressReportBuilder
         PlannedPercentBps = figures.BudgetAtCompletionMinor > 0 ? Share(plannedMinor, figures.BudgetAtCompletionMinor) : null
     };
 
-    private static ProgressDivisionDto ToDivision(int? division, IReadOnlyList<ProgressLineDto> lines)
+    /// <summary>One line's figures: the single calculation behind the totals and behind every page of lines.</summary>
+    public static ProgressLineDto ToLine(ProgressLineRow row, VarianceBasis basis)
+    {
+        var budget = BudgetOn(row, basis);
+        var percent = row.PercentBps ?? 0;
+        return new ProgressLineDto(row.BudgetLineId, row.Description, row.WbsCode, budget, percent, row.LastUpdatedOn,
+            EarnedValueCalculator.LineEarnedValue(budget, percent));
+    }
+
+    private static ProgressDivisionDto ToDivision(int? division, IReadOnlyList<ProgressLineDto> lines, bool includeLines)
     {
         var budget = lines.Sum(line => line.BudgetMinor);
         var earned = lines.Sum(line => line.EarnedMinor);
         var name = division is null ? CostReportBuilder.UnclassifiedName : WbsCatalog.MainScopeOf(division.Value) ?? $"Division {division}";
-        return new ProgressDivisionDto(division, name, budget, earned, budget == 0 ? null : Share(earned, budget), lines);
+        return new ProgressDivisionDto(division, name, budget, earned, budget == 0 ? null : Share(earned, budget), includeLines ? lines : [], lines.Count);
     }
 
     private static long BudgetOn(ProgressLineRow row, VarianceBasis basis) => basis == VarianceBasis.ExcludingVat ? row.NetMinor : row.GrossMinor;

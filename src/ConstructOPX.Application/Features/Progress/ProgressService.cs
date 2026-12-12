@@ -33,7 +33,30 @@ public sealed class ProgressService(IProgressRepository progress, IProgressReade
         var rows = await reader.ListLinesAsync(projectId, date, cancellationToken);
         var actual = await reader.SumActualAsync(projectId, date, cancellationToken);
         var activities = await schedule.ListAsync(projectId, cancellationToken);
-        return ProgressReportBuilder.Build(project, organization.VarianceBasis, date, rows, actual, activities);
+        return ProgressReportBuilder.Build(project, organization.VarianceBasis, date, rows, actual, activities, includeLines: false);
+    }
+
+    /// <summary>
+    /// One page of the lines of one division, as the report's totals count them. <paramref name="division"/> is the division number, or "none" for
+    /// the lines with no classification. Only that page is read, so the cost does not grow with the number of lines in the project.
+    /// </summary>
+    public async Task<PagedResult<ProgressLineDto>> LinesAsync(Guid projectId, string? division, DateOnly? asOf, PageRequest page, CancellationToken cancellationToken)
+    {
+        int? divisionNumber = null;
+        if (!string.Equals(division?.Trim(), "none", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!int.TryParse(division, NumberStyles.None, CultureInfo.InvariantCulture, out var number))
+                throw new ValidationFailedException("division", "Choose a division, or \"none\" for the lines with no division.");
+            divisionNumber = number;
+        }
+
+        _ = await LoadProject(projectId, cancellationToken);
+        var organization = await organizations.GetCurrentAsync(cancellationToken);
+        var today = organization.TodayLocal(clock.UtcNow);
+        if (asOf is { } requested && requested > today) throw new ValidationFailedException("asOf", "Choose today or an earlier date.");
+
+        var (total, rows) = await reader.ListDivisionLinesAsync(projectId, divisionNumber, asOf ?? today, page, cancellationToken);
+        return PagedResult<ProgressLineDto>.Of(rows.Select(row => ProgressReportBuilder.ToLine(row, organization.VarianceBasis)).ToArray(), total, page);
     }
 
     /// <summary>A budget line's progress entries, newest first. Removed lines keep their history.</summary>

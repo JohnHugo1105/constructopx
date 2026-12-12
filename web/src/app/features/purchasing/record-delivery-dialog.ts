@@ -23,8 +23,8 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { NumberInput } from '../../shared/ui/inputs/number-input';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { PurchasingApi } from './purchasing-api';
 import { formatQuantity } from './purchasing-presentation';
 import { PurchaseOrder } from './purchasing.models';
@@ -49,7 +49,7 @@ import { PurchaseOrder } from './purchasing.models';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Record a delivery" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Record a delivery" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p class="text-muted">
           What the supplier brought for {{ order().number }}. This does not change what is

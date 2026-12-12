@@ -93,7 +93,7 @@ export function groupedCode(code: string): string {
       text-align: center;
     }
 
-    @media screen and (max-width: 400px) {
+    @media screen and (max-width: 25rem) {
       .badge-card {
         width: 100%;
         height: auto;

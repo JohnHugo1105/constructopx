@@ -90,9 +90,3 @@ export function workers(count: number): string {
   return count === 1 ? '1 worker' : `${count} workers`;
 }
 
-/** A random id for a scan or a request. */
-export function newId(): string {
-  const crypto = globalThis.crypto;
-  if (crypto?.randomUUID) return crypto.randomUUID();
-  return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-}

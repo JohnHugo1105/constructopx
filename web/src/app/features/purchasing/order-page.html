@@ -278,7 +278,7 @@
           [perform]="cancelOrder"
           (done)="finished('Purchase order cancelled.')"
           (dismissed)="closeDialog()"
-          (reloadRequested)="reloadAfterConflict()"
+          (reloaded)="reloadAfterConflict()"
         />
       }
       @case ('receive') {
@@ -299,7 +299,7 @@
           [perform]="voidDelivery"
           (done)="finished('Delivery voided.')"
           (dismissed)="closeDialog()"
-          (reloadRequested)="reloadAfterConflict()"
+          (reloaded)="reloadAfterConflict()"
         />
       }
       @case ('close') {
@@ -307,7 +307,7 @@
           [order]="o"
           (done)="finished('Purchase order closed.')"
           (dismissed)="closeDialog()"
-          (reloadRequested)="reloadAfterConflict()"
+          (reloaded)="reloadAfterConflict()"
         />
       }
     }

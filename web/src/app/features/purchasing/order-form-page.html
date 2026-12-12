@@ -35,6 +35,9 @@
       </app-alert>
     }
 
+    @if (draft.offer(); as offered) {
+      <app-draft-banner [savedAt]="offered.savedAt" (restore)="draft.restore()" (discard)="draft.discard()" />
+    }
     <form class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
       <div class="form__row">
         <app-form-field label="Supplier" [control]="form.controls.supplierId" requiredMessage="Choose the supplier this order is for.">

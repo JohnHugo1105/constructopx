@@ -1,3 +1,4 @@
+using ConstructOPX.Application.Common;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Organizations;
 using ConstructOPX.Domain.Features.Progress;
@@ -15,9 +16,14 @@ public static class CostReportBuilder
 
     // ---- Dashboard ----------------------------------------------------------------------------------------------------------
 
+    /// <summary>
+    /// The dashboard. The totals (and the counts of projects that need attention) add up every project; the rows are sorted worst first and
+    /// only the requested page of them is returned, so the response stays small however many projects the company has. With no
+    /// <paramref name="page"/> every row is returned.
+    /// </summary>
     public static DashboardDto BuildDashboard(VarianceBasis basis, IReadOnlyList<ProjectHeader> projects, IReadOnlyList<ProjectAmounts> budgets,
         IReadOnlyList<ProjectAmounts> actuals, IReadOnlyList<ProjectAmounts>? commitments = null,
-        IReadOnlyList<ProgressForecastInputs>? progress = null)
+        IReadOnlyList<ProgressForecastInputs>? progress = null, PageRequest? page = null)
     {
         var progressByProject = (progress ?? []).ToDictionary(item => item.ProjectId);
         var commitmentByProject = (commitments ?? []).GroupBy(item => item.ProjectId)
@@ -28,6 +34,7 @@ public static class CostReportBuilder
         var rows = new List<DashboardProjectRowDto>(projects.Count);
         long totalBudget = 0, totalActual = 0, totalCommitted = 0;
         var forecastOver = 0;
+        int overBudgetCount = 0, unbudgetedCount = 0, nearLimitCount = 0, onTrackCount = 0;
         long? totalPrice = null, totalMargin = null, totalBudgetMargin = null;
 
         foreach (var project in projects)
@@ -41,6 +48,13 @@ public static class CostReportBuilder
             var committed = commitmentByProject.GetValueOrDefault(project.Id).On(basis);
             var progressForecast = ProgressForecast(position.BudgetMinor, progressByProject.GetValueOrDefault(project.Id), basis);
             if (progressForecast is { OverBudgetMinor: > 0 }) forecastOver++;
+            switch (position.Health)
+            {
+                case BudgetHealth.OverBudget: overBudgetCount++; break;
+                case BudgetHealth.Unbudgeted: unbudgetedCount++; break;
+                case BudgetHealth.NearLimit: nearLimitCount++; break;
+                case BudgetHealth.OnTrack: onTrackCount++; break;
+            }
             rows.Add(new DashboardProjectRowDto(project.Id, project.Name, project.Status, project.ContractPriceMinor, position.BudgetMinor,
                 position.ActualMinor, position.RemainingMinor, position.UsedBps, position.Health.ToString(), margin, budgetMargin,
                 Forecast(position, committed), progressForecast));
@@ -55,9 +69,33 @@ public static class CostReportBuilder
 
         var overall = new BudgetPosition(totalBudget, totalActual);
         var totals = new DashboardTotalsDto(rows.Count, totalPrice, overall.BudgetMinor, overall.ActualMinor, overall.RemainingMinor,
-            overall.UsedBps, overall.Health.ToString(), totalMargin, totalBudgetMargin, Forecast(overall, totalCommitted), forecastOver);
-        return new DashboardDto(basis.ToString(), rows, totals);
+            overall.UsedBps, overall.Health.ToString(), totalMargin, totalBudgetMargin, Forecast(overall, totalCommitted), forecastOver,
+            new DashboardHealthCountsDto(overBudgetCount, unbudgetedCount, nearLimitCount, onTrackCount));
+
+        var ordered = rows.OrderBy(DashboardGroup).ThenByDescending(DashboardForecastOverrun).ThenBy(row => row.Name, StringComparer.InvariantCultureIgnoreCase)
+            .ToArray();
+        var request = page ?? new PageRequest(1, Math.Max(1, ordered.Length));
+        var pageRows = ordered.Skip(request.Skip).Take(request.SafePageSize).ToArray();
+        return new DashboardDto(basis.ToString(), pageRows, totals, request.SafePage, page is null ? Math.Max(1, ordered.Length) : request.SafePageSize);
     }
+
+    /// <summary>
+    /// What needs a look comes first: over budget, then the projects forecast to finish over budget, then unbudgeted, near the limit, on track
+    /// and no activity.
+    /// </summary>
+    private static double DashboardGroup(DashboardProjectRowDto row) => row.Health switch
+    {
+        nameof(BudgetHealth.OverBudget) => 0,
+        _ when row.ProgressForecast is { OverBudgetMinor: > 0 } => 0.5,
+        nameof(BudgetHealth.Unbudgeted) => 2,
+        nameof(BudgetHealth.NearLimit) => 3,
+        nameof(BudgetHealth.OnTrack) => 4,
+        _ => 5
+    };
+
+    /// <summary>Within the forecast-over group the biggest overrun comes first; every other group is by name only.</summary>
+    private static long DashboardForecastOverrun(DashboardProjectRowDto row) =>
+        DashboardGroup(row) == 0.5 ? row.ProgressForecast!.OverBudgetMinor : 0;
 
     // ---- Project cost summary -----------------------------------------------------------------------------------------------
 

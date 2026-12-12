@@ -19,6 +19,8 @@ export interface CreateUserRequest {
   readonly email: string | null;
   readonly password: string;
   readonly roles: readonly string[];
+  /** Makes a repeated send return the same account instead of a second one. */
+  readonly clientRequestId?: string;
 }
 
 export interface UpdateUserRequest {

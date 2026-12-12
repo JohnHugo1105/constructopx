@@ -24,8 +24,8 @@ import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
-import { ClientRequestId } from '../costing/client-request-id';
-import { describeFormFailure } from '../workforce/form-failure';
+import { ClientRequestId } from '../../shared/request-id';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { BillingApi } from './billing-api';
 import { PAYMENT_METHODS, billName } from './billing-rules';
 import { Bill, PaymentMethod } from './billing.models';
@@ -48,7 +48,7 @@ import { Bill, PaymentMethod } from './billing.models';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (error(); as problem) {
           <app-api-error-alert

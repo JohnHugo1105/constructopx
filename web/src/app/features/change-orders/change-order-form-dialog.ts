@@ -1,3 +1,5 @@
+import { FormDraft } from '../../core/drafts/form-draft';
+import { DraftBanner } from '../../shared/ui/draft-banner/draft-banner';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -23,7 +25,7 @@ import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
-import { ClientRequestId } from '../costing/client-request-id';
+import { ClientRequestId } from '../../shared/request-id';
 import { ProjectContext } from '../projects/project-context';
 import { REASON_CHOICES } from './change-order-presentation';
 import { ChangeOrdersApi } from './change-orders-api';
@@ -36,6 +38,7 @@ import { ChangeOrder, ChangeOrderDetails, ChangeOrderReason } from './change-ord
 @Component({
   selector: 'app-change-order-form-dialog',
   imports: [
+    DraftBanner,
     ReactiveFormsModule,
     Dialog,
     Button,
@@ -47,7 +50,7 @@ import { ChangeOrder, ChangeOrderDetails, ChangeOrderReason } from './change-ord
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog
+    <app-dialog [hasChanges]="form.dirty"
       [title]="order() ? 'Edit change order' : 'New change order'"
       [locked]="saving()"
       (closed)="dismissed.emit()"
@@ -59,6 +62,9 @@ import { ChangeOrder, ChangeOrderDetails, ChangeOrderReason } from './change-ord
             [extra]="extra()"
             (reload)="reloadRequested.emit()"
           />
+        }
+        @if (draft.offer(); as offered) {
+          <app-draft-banner [savedAt]="offered.savedAt" (restore)="draft.restore()" (discard)="draft.discard()" />
         }
         <form
           id="change-order-form"
@@ -193,6 +199,13 @@ export class ChangeOrderFormDialog implements OnInit {
     contractPriceDeltaMinor: new FormControl<number | null>(0),
   });
 
+  /** What was typed and not saved, kept in this browser: one draft for a new change order, one per change order being edited. */
+  protected readonly draft = new FormDraft(
+    this.form,
+    'change-order',
+    () => `${this.context.project().id}.${this.order()?.id ?? 'new'}`,
+  );
+
   ngOnInit(): void {
     const order = this.order();
     if (order)
@@ -202,6 +215,7 @@ export class ChangeOrderFormDialog implements OnInit {
         description: order.description ?? '',
         contractPriceDeltaMinor: order.contractPriceDeltaMinor,
       });
+    this.draft.look();
   }
 
   protected async submit(): Promise<void> {
@@ -230,6 +244,7 @@ export class ChangeOrderFormDialog implements OnInit {
           ? this.api.update(order.id, details, order.version)
           : this.api.create(this.context.project().id, details, this.requestId.current),
       );
+      this.draft.clear();
       this.saved.emit(result);
     } catch (failure) {
       const problem = asApiError(failure);

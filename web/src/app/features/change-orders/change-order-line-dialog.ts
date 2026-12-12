@@ -99,7 +99,7 @@ export function describeBudgetLine(line: BudgetLine, currencyCode: string): stri
     }
   `,
   template: `
-    <app-dialog
+    <app-dialog [hasChanges]="form.dirty"
       [title]="line() ? 'Edit line ' + line()!.lineNumber : 'Add a line'"
       [locked]="saving()"
       (closed)="dismissed.emit()"

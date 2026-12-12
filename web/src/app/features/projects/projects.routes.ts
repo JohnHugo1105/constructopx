@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { leaveGuard } from '../../core/navigation/leave-guard';
 import { Permission } from '../../core/session/permissions';
 import { permissionGuard } from '../../core/session/auth-guards';
 
@@ -15,12 +16,16 @@ export const PROJECT_ROUTES: Routes = [
   },
   {
     path: 'new',
+    title: 'New project',
     canActivate: [permissionGuard(Permission.projectsManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./project-form-page').then((m) => m.ProjectFormPage),
   },
   {
     path: ':id/edit',
+    title: 'Edit project',
     canActivate: [permissionGuard(Permission.projectsManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./project-form-page').then((m) => m.ProjectFormPage),
   },
   {
@@ -43,6 +48,7 @@ export const PROJECT_ROUTES: Routes = [
       {
         path: 'progress',
         canActivate: [permissionGuard(Permission.progressRead)],
+        canDeactivate: [leaveGuard],
         loadComponent: () =>
           import('../progress/project-progress-tab/project-progress-tab').then(
             (m) => m.ProjectProgressTab,
@@ -89,6 +95,7 @@ export const PROJECT_ROUTES: Routes = [
       {
         path: 'team',
         canActivate: [permissionGuard(Permission.workforceRead)],
+        canDeactivate: [leaveGuard],
         loadComponent: () =>
           import('../workforce/project-team-tab/project-team-tab').then((m) => m.ProjectTeamTab),
       },

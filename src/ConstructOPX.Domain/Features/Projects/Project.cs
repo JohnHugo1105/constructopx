@@ -57,12 +57,16 @@ public sealed class Project : AggregateRoot
 
     public const string BudgetLockedMessage = "The budget is locked. Record a change order to change it.";
 
+    /// <summary>The id the form sent when it created this project, so a retried create returns this project instead of making a second.</summary>
+    public string? ClientRequestId { get; private set; }
+
     public static Project Create(Guid id, Guid tenantId, string name, string? client, string? location, long? contractPriceMinor,
-        DateOnly startDate, DateOnly? targetEndDate, DateTimeOffset now)
+        DateOnly startDate, DateOnly? targetEndDate, DateTimeOffset now, string? clientRequestId = null)
     {
         var project = new Project();
         project.Initialize(id, tenantId, now);
         project.ApplyDetails(name, client, location, contractPriceMinor, startDate, targetEndDate);
+        project.ClientRequestId = Guard.OptionalText(clientRequestId, "clientRequestId", "the request id", 80);
         return project;
     }
 

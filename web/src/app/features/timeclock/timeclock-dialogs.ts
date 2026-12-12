@@ -20,7 +20,8 @@ import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { TimeClockApi } from './timeclock-api';
-import { clockTime, directionWords, newId } from './timeclock-presentation';
+import { newRequestId } from '../../shared/request-id';
+import { clockTime, directionWords } from './timeclock-presentation';
 import { ImportResult, PunchDirection, TimeClockPunch } from './timeclock.models';
 
 /**
@@ -32,7 +33,7 @@ import { ImportResult, PunchDirection, TimeClockPunch } from './timeclock.models
   imports: [ReactiveFormsModule, Dialog, Button, FormField, FieldGroup, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Add a missing scan" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog title="Add a missing scan" [hasChanges]="form.dirty" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           For {{ workerName() }}. The scan is kept with your reason; it counts once the day is
@@ -120,7 +121,7 @@ export class AddScanDialog implements OnInit {
   protected readonly dialog = viewChild.required(Dialog);
   private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('formElement');
   private readonly focusInvalid = injectFocusFirstInvalid();
-  private readonly requestId = newId();
+  private readonly requestId = newRequestId();
 
   protected readonly form = new FormGroup({
     direction: new FormControl<PunchDirection | null>(null, { validators: [Validators.required] }),
@@ -180,7 +181,7 @@ export class AddScanDialog implements OnInit {
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Remove this scan?" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog title="Remove this scan?" [hasChanges]="form.dirty" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           {{ describe() }} of {{ workerName() }} will no longer count. It stays on record with your
@@ -290,7 +291,7 @@ export class RemoveScanDialog {
   imports: [Dialog, Button, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Import a machine's file" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog title="Import a machine's file" [hasChanges]="file() !== null && !result()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (result(); as done) {
           <p role="status">{{ summary(done) }}</p>

@@ -117,10 +117,14 @@ public sealed record DashboardProjectRowDto(Guid Id, string Name, string Status,
 /// with a positive <c>OverBudgetMinor</c>); 0 when none is.</param>
 public sealed record DashboardTotalsDto(int ProjectCount, long? ContractPriceMinor, long BudgetMinor, long ActualMinor, long RemainingMinor,
     int? UsedBps, string Health, long? MarginAfterActualMinor, long? BudgetMarginMinor, CommitmentPositionDto? Commitments = null,
-    int ForecastOverBudgetCount = 0);
+    int ForecastOverBudgetCount = 0, DashboardHealthCountsDto? HealthCounts = null);
+
+/// <summary>How many of every listed project (not only the rows of the page) are in each budget state, so the headline never depends on the page.</summary>
+public sealed record DashboardHealthCountsDto(int OverBudget, int Unbudgeted, int NearLimit, int OnTrack);
 
 /// <param name="Basis">IncludingVat or ExcludingVat: which amounts budget and actual are compared on.</param>
-public sealed record DashboardDto(string Basis, IReadOnlyList<DashboardProjectRowDto> Projects, DashboardTotalsDto Totals);
+/// <param name="Projects">One page of the projects, worst first. <c>Totals.ProjectCount</c> is how many there are in all.</param>
+public sealed record DashboardDto(string Basis, IReadOnlyList<DashboardProjectRowDto> Projects, DashboardTotalsDto Totals, int Page = 1, int PageSize = 20);
 
 // ---- Project cost summary ---------------------------------------------------------------------------------------------------
 

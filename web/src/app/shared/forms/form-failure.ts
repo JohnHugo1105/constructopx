@@ -1,6 +1,6 @@
 import { AbstractControl } from '@angular/forms';
 import { ApiError } from '../../core/api/api-error';
-import { applyServerErrors } from '../../shared/forms/server-errors';
+import { applyServerErrors } from './server-errors';
 
 /** What a form shows above its fields after the API refused a save. */
 export interface FormFailure {

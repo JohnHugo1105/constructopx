@@ -221,7 +221,7 @@ describe('HolidaysPage', () => {
     buttonNamed(dialog, 'Add holiday').click();
     await settle(fixture);
 
-    expect(addHoliday).toHaveBeenCalledWith('2026-12-25', 'Christmas Day', 'Regular');
+    expect(addHoliday).toHaveBeenCalledWith('2026-12-25', 'Christmas Day', 'Regular', expect.stringMatching(/^[0-9a-f-]{36}$/));
     expect(holidays).toHaveBeenCalledTimes(2);
   });
 

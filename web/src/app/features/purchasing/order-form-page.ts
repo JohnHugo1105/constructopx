@@ -1,3 +1,6 @@
+import { FormDraft } from '../../core/drafts/form-draft';
+import { DraftBanner } from '../../shared/ui/draft-banner/draft-banner';
+import { dirtyOf, protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -28,7 +31,7 @@ import { FormField } from '../../shared/ui/form-field/form-field';
 import { Icon } from '../../shared/ui/icon/icon';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
-import { ClientRequestId } from '../costing/client-request-id';
+import { ClientRequestId } from '../../shared/request-id';
 import { OrderLineDialog } from './order-line-dialog';
 import { PurchasingApi } from './purchasing-api';
 import {
@@ -48,6 +51,7 @@ import {
 @Component({
   selector: 'app-order-form-page',
   imports: [
+    DraftBanner,
     ReactiveFormsModule,
     RouterLink,
     PageHeader,
@@ -98,6 +102,9 @@ export class OrderFormPage {
   protected readonly loaded = signal<PurchaseOrder | null>(null);
   protected readonly loadingOrder = signal(false);
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
   protected readonly showSummary = signal(false);
@@ -155,6 +162,14 @@ export class OrderFormPage {
   private readonly focusInvalid = injectFocusFirstInvalid();
   private readonly requestId = new ClientRequestId();
 
+  /** What was typed and not saved, kept in this browser (header fields and the lines added so far). */
+  protected readonly draft = new FormDraft(
+    this.form,
+    'purchase-order',
+    () => this.id() ?? 'new',
+    { read: () => this.lines(), apply: (lines: readonly PurchaseOrderLineFields[]) => this.lines.set(lines) },
+  );
+
   constructor() {
     const project = this.route.snapshot.queryParamMap.get('project');
     if (project) this.form.controls.projectId.setValue(project);
@@ -162,6 +177,7 @@ export class OrderFormPage {
     effect(() => {
       const id = this.id();
       if (id) untracked(() => void this.load(id));
+      else untracked(() => this.draft.look());
     });
   }
 
@@ -172,6 +188,7 @@ export class OrderFormPage {
       const order = await firstValueFrom(this.api.getOrder(id));
       this.loaded.set(order);
       this.fill(order);
+      this.draft.look();
     } catch (failure) {
       this.error.set(asApiError(failure));
     } finally {
@@ -220,6 +237,13 @@ export class OrderFormPage {
 
   protected removeLine(index: number): void {
     this.lines.update((lines) => lines.filter((_, position) => position !== index));
+    this.linesChanged();
+  }
+
+  /** A change to the lines is unsaved work too: it makes the page ask before it is left, and is kept as a draft. */
+  private linesChanged(): void {
+    this.form.markAsDirty();
+    this.draft.save();
   }
 
   protected lineSaved(line: PurchaseOrderLineFields): void {
@@ -229,6 +253,7 @@ export class OrderFormPage {
     );
     this.linesProblem.set(null);
     this.editing.set(null);
+    this.linesChanged();
   }
 
   protected closeLineDialog(): void {
@@ -275,6 +300,8 @@ export class OrderFormPage {
       );
       this.requestId.renew();
       this.toast.success(current ? 'Draft saved.' : `Purchase order ${saved.number} drafted.`);
+      this.form.markAsPristine();
+      this.draft.clear();
       await this.router.navigate(['/purchasing/orders', saved.id]);
     } catch (failure) {
       this.showFailure(asApiError(failure));

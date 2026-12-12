@@ -6,7 +6,10 @@ using ConstructOPX.Application.Features.Costing;
 using ConstructOPX.Application.Features.Progress;
 using ConstructOPX.Application.Features.Projects;
 using ConstructOPX.Domain.Features.Identity;
+using ConstructOPX.Infrastructure.Persistence;
 using ConstructOPX.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using static ConstructOPX.Api.Tests.Features.CostingTestKit;
 
 namespace ConstructOPX.Api.Tests.Features;
@@ -23,7 +26,13 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
 
     private readonly ConstructOpxApiFactory _factory;
 
-    public ProgressApiTests(ConstructOpxApiFactory factory) => _factory = factory;
+    private readonly Xunit.Abstractions.ITestOutputHelper _output;
+
+    public ProgressApiTests(ConstructOpxApiFactory factory, Xunit.Abstractions.ITestOutputHelper output)
+    {
+        _factory = factory;
+        _output = output;
+    }
 
     private Task<(ApiClient Client, SeededUser User)> AdminAsync() => SignedInAsync(_factory);
 
@@ -53,8 +62,27 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
     private static Task<HttpResponseMessage> RecordAsync(ApiClient client, Guid projectId, string asOf, string? requestId = null, params object[] lines) =>
         client.PostAsync($"/api/projects/{projectId}/progress", new { asOfDate = asOf, lines, clientRequestId = requestId });
 
-    private static Task<ProgressDto> ReadAsync(ApiClient client, Guid projectId, string? asOf = null) =>
-        client.GetAsync<ProgressDto>($"/api/projects/{projectId}/progress{(asOf is null ? "" : $"?asOf={asOf}")}");
+    /// <summary>The report with each division's lines filled in from the paged lines endpoint, so most tests can read lines as one list.</summary>
+    private static async Task<ProgressDto> ReadAsync(ApiClient client, Guid projectId, string? asOf = null)
+    {
+        var url = $"/api/projects/{projectId}/progress";
+        var report = await client.GetAsync<ProgressDto>($"{url}{(asOf is null ? "" : $"?asOf={asOf}")}");
+        var divisions = new List<ProgressDivisionDto>();
+        foreach (var division in report.Divisions)
+        {
+            Assert.Empty(division.Lines);
+            var lines = new List<ProgressLineDto>();
+            for (var page = 1; lines.Count < division.LineCount; page++)
+            {
+                var query = $"division={(division.Division?.ToString() ?? "none")}&page={page}&pageSize=100{(asOf is null ? "" : $"&asOf={asOf}")}";
+                var result = await client.GetAsync<PagedResult<ProgressLineDto>>($"{url}/lines?{query}");
+                Assert.Equal(division.LineCount, result.Total);
+                lines.AddRange(result.Items);
+            }
+            divisions.Add(division with { Lines = lines });
+        }
+        return report with { Divisions = divisions };
+    }
 
     private static async Task<RecordProgressResult> RecordOkAsync(ApiClient client, Guid projectId, string asOf, params object[] lines)
     {
@@ -639,5 +667,79 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(small, large);
         // The line, the count and the page.
         Assert.Equal(3, large);
+    }
+
+    /// <summary>How many budget lines the size test gives one project. 20,000 was used for the audit measurement (COM-3).</summary>
+    private const int BulkLineCount = 5_000;
+
+    [SqlServerFact]
+    public async Task A_project_with_thousands_of_budget_lines_sends_division_totals_first_and_its_lines_a_page_at_a_time()
+    {
+        var (client, user) = await AdminAsync();
+        using var _c = client;
+        var project = await NewProjectAsync(client);
+        var seed = await AddLine(client, project.Id, "Seed line", 10_000);
+        await SeedBulkLinesAsync(project.Id, seed.Id, BulkLineCount);
+
+        var url = $"/api/projects/{project.Id}/progress";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        HttpResponseMessage? response = null;
+        var statements = await StatementsAsync(_factory, async () => response = await client.GetAsync(url));
+        clock.Stop();
+        var bytes = (await response!.Content.ReadAsByteArrayAsync()).Length;
+        var report = await client.ReadAsync<ProgressDto>(response);
+        var lineCount = report.Divisions.Sum(division => division.LineCount);
+        _output.WriteLine($"MEASURE lines={BulkLineCount + 1} report: {bytes} bytes, {statements} statements, {clock.ElapsedMilliseconds} ms, divisions={report.Divisions.Count}");
+
+        // The report no longer carries the lines, only each division's total and how many lines it has.
+        Assert.Equal(BulkLineCount + 1, lineCount);
+        Assert.All(report.Divisions, division => Assert.Empty(division.Lines));
+        Assert.Equal(5, statements);
+        Assert.True(bytes < 6_000, $"The report was {bytes} bytes for {BulkLineCount + 1} lines.");
+
+        // One division's lines come a page at a time, in the same order and from the same calculation.
+        var division = report.Divisions.First(item => item.Division == 4);
+        var pageResponse = await client.GetAsync($"{url}/lines?division=4&pageSize=40");
+        var pageBytes = (await pageResponse.Content.ReadAsByteArrayAsync()).Length;
+        var page = await client.ReadAsync<PagedResult<ProgressLineDto>>(pageResponse);
+        _output.WriteLine($"MEASURE lines page of 40: {pageBytes} bytes");
+        Assert.Equal(division.LineCount, page.Total);
+        Assert.Equal(40, page.Items.Count);
+        Assert.True(pageBytes < 15_000, $"A page of 40 lines was {pageBytes} bytes.");
+        Assert.Equal(division.BudgetMinor, (await AllLinesOfAsync(client, url, 4)).Sum(line => line.BudgetMinor));
+        // A division is always named: a missing or unreadable one is refused rather than guessed.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.GetAsync($"{url}/lines")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.GetAsync($"{url}/lines?division=abc")).StatusCode);
+    }
+
+    private static async Task<List<ProgressLineDto>> AllLinesOfAsync(ApiClient client, string url, int division)
+    {
+        var lines = new List<ProgressLineDto>();
+        for (var page = 1; ; page++)
+        {
+            var result = await client.GetAsync<PagedResult<ProgressLineDto>>($"{url}/lines?division={division}&page={page}&pageSize=100");
+            lines.AddRange(result.Items);
+            if (lines.Count >= result.Total || result.Items.Count == 0) return lines;
+        }
+    }
+
+    /// <summary>
+    /// Adds <paramref name="count"/> budget lines to the project by copying one real line, in a single statement, spread over seven divisions.
+    /// Faster than the API for thousands of lines; the figures are not checked, only the sizes.
+    /// </summary>
+    private async Task SeedBulkLinesAsync(Guid projectId, Guid templateLineId, int count)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ConstructOpxDbContext>();
+        var columns = await db.Database.SqlQueryRaw<string>(
+            "SELECT c.name AS Value FROM sys.columns c WHERE c.object_id = OBJECT_ID('BudgetLines') AND c.name NOT IN ('Id', 'Description', 'Division', 'WbsCode', 'ClientRequestId')")
+            .ToListAsync();
+        var list = string.Join(", ", columns.Select(name => $"[{name}]"));
+        var sql = $@"
+            WITH numbers AS (SELECT TOP ({count}) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS n FROM sys.all_objects a CROSS JOIN sys.all_objects b)
+            INSERT INTO BudgetLines ([Id], [Description], [Division], [WbsCode], {list})
+            SELECT NEWID(), CONCAT('Bulk line ', numbers.n), 3 + (numbers.n % 7), CONCAT(3 + (numbers.n % 7), '100'), {string.Join(", ", columns.Select(name => $"t.[{name}]"))}
+            FROM numbers CROSS JOIN (SELECT * FROM BudgetLines WHERE Id = '{templateLineId}') t";
+        await db.Database.ExecuteSqlRawAsync(sql);
     }
 }

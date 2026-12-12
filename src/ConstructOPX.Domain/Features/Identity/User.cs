@@ -27,8 +27,11 @@ public sealed partial class User : AggregateRoot
 
     public static string NormalizeUsername(string? username) => (username ?? "").Trim().ToLowerInvariant();
 
+    /// <summary>The id the form sent when it created this user, so a retried create returns this user instead of making a second.</summary>
+    public string? ClientRequestId { get; private set; }
+
     public static User Create(Guid id, Guid tenantId, string username, string displayName, string? email, string passwordHash,
-        AccessRole roles, bool mustChangePassword, DateTimeOffset now)
+        AccessRole roles, bool mustChangePassword, DateTimeOffset now, string? clientRequestId = null)
     {
         var normalized = NormalizeUsername(username);
         if (!UsernamePattern().IsMatch(normalized))
@@ -43,7 +46,8 @@ public sealed partial class User : AggregateRoot
             Email = Guard.OptionalText(email, "email", "the email address", 254),
             PasswordHash = passwordHash,
             Roles = roles,
-            MustChangePassword = mustChangePassword
+            MustChangePassword = mustChangePassword,
+            ClientRequestId = Guard.OptionalText(clientRequestId, "clientRequestId", "the request id", 80)
         };
         user.Initialize(id, tenantId, now);
         return user;

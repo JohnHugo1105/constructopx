@@ -20,6 +20,12 @@ public sealed class UserAdminService(IUserRepository users, IPasswordHasher hash
 
     public async Task<UserDto> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken)
     {
+        // The same form sent twice (a quick second tap, or a retry after a dropped connection) answers with the user the first send made, before
+        // the "username is taken" check would turn the retry into an error.
+        var requestId = string.IsNullOrWhiteSpace(request.ClientRequestId) ? null : request.ClientRequestId.Trim();
+        if (requestId is not null && await users.FindIdByClientRequestAsync(requestId, cancellationToken) is { } already)
+            return await GetAsync(already, cancellationToken);
+
         var errors = new ValidationErrors();
         var username = User.NormalizeUsername(request.Username);
         var roles = AccessRole.None;
@@ -31,10 +37,19 @@ public sealed class UserAdminService(IUserRepository users, IPasswordHasher hash
         errors.ThrowIfAny();
 
         var user = User.Create(Guid.NewGuid(), currentUser.TenantId, username, request.DisplayName ?? "", request.Email, hasher.Hash(request.Password!),
-            roles, mustChangePassword: true, clock.UtcNow);
+            roles, mustChangePassword: true, clock.UtcNow, requestId);
         users.Add(user);
         audit.Record("User.Created", nameof(User), user.Id, $"Created {user.Username} with roles {Describe(roles)}.");
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DomainRuleException) when (requestId is not null)
+        {
+            if (await users.FindIdByClientRequestAsync(requestId, cancellationToken) is { } first)
+                return await GetAsync(first, cancellationToken);
+            throw;
+        }
         return IdentityMapper.ToDto(user);
     }
 

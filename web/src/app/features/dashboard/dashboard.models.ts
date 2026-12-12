@@ -45,10 +45,24 @@ export interface DashboardTotals {
   readonly commitments?: CommitmentPosition | null;
   /** How many of the listed projects are forecast to finish over budget; 0 or absent when none is. */
   readonly forecastOverBudgetCount?: number;
+  /** Over every project in the list: the headline and the "needs attention" count never depend on the page. */
+  readonly healthCounts: DashboardHealthCounts;
+}
+
+/** How many of every project in the list (not only this page) are in each budget state. */
+export interface DashboardHealthCounts {
+  readonly overBudget: number;
+  readonly unbudgeted: number;
+  readonly nearLimit: number;
+  readonly onTrack: number;
 }
 
 export interface Dashboard {
   readonly basis: VarianceBasis;
+  /** One page of the projects, worst first (the server sorts them). */
   readonly projects: readonly DashboardRow[];
+  /** Adds up every project in the list, not only this page. */
   readonly totals: DashboardTotals;
+  readonly page: number;
+  readonly pageSize: number;
 }

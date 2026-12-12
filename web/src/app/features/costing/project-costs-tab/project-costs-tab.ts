@@ -21,7 +21,7 @@ import { COST_ORIGINS } from '../list-fields';
 import { presentOrigin } from '../costing-labels';
 import { FilterToggle } from '../ui/filter-toggle';
 import { ExistingInvoice, LineDialog } from '../ui/line-dialog';
-import { ReasonDialog } from '../ui/reason-dialog';
+import { ReasonDialog } from '../../../shared/ui/reason-dialog/reason-dialog';
 import { CostEntriesList } from './cost-entries-list';
 import { CostsState } from './costs-state';
 

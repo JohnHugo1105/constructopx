@@ -242,9 +242,14 @@ export class PayrollRunPage {
 
   private async loadStatutory(run: PayrollRun): Promise<void> {
     try {
-      if (run.status === 'Draft' && this.statutoryStatus() === null)
-        this.statutoryStatus.set(await firstValueFrom(this.statutoryApi.status(run.periodEnd)));
-      this.statutory.set(await firstValueFrom(this.statutoryApi.runStatutory(run.id)));
+      // The two answers do not depend on each other, so they are asked for together: one wait after the run arrives, not two.
+      const needsStatus = run.status === 'Draft' && this.statutoryStatus() === null;
+      const [status, figures] = await Promise.all([
+        needsStatus ? firstValueFrom(this.statutoryApi.status(run.periodEnd)) : null,
+        firstValueFrom(this.statutoryApi.runStatutory(run.id)),
+      ]);
+      if (status) this.statutoryStatus.set(status);
+      this.statutory.set(figures);
     } catch {
       // The contributions summary is extra: the run and its deductions are already on screen, so a failure here stays quiet.
       this.statutory.set(null);

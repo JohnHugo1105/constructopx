@@ -10,7 +10,7 @@ import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
-import { newRequestId } from '../workforce/request-id';
+import { newRequestId } from '../../shared/request-id';
 import { PayrollApi } from './payroll-api';
 
 /** The years offered: this year (an early payout is allowed at any time) and last year (paid in the new year). Never a future year. */
@@ -89,7 +89,7 @@ export class ThirteenthMonthPage {
   /** The run page links here with the year it is owed for (`?year=2026`); any other year falls back to this year. */
   private readonly firstYear = this.years.find((year) => String(year) === this.route.snapshot.queryParamMap.get('year'));
   protected readonly form = new FormGroup({
-    year: new FormControl<number>(this.firstYear ?? this.years[0] ?? new Date().getFullYear(), {
+    year: new FormControl<number>(this.firstYear ?? this.years[0] ?? Number(todayIn(this.session.timeZoneId()).slice(0, 4)), {
       nonNullable: true,
       validators: [Validators.required],
     }),

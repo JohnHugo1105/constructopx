@@ -53,6 +53,9 @@ public interface IPayRulesRepository
 
     Task<bool> HolidayExistsOnAsync(DateOnly date, CancellationToken cancellationToken);
 
+    /// <summary>The holiday an earlier add with this request id made, or null.</summary>
+    Task<Guid?> FindHolidayIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
+
     /// <summary>The holidays from <paramref name="from"/> to <paramref name="to"/> (both included), one statement.</summary>
     Task<IReadOnlyDictionary<DateOnly, HolidayType>> HolidaysBetweenAsync(DateOnly from, DateOnly to, CancellationToken cancellationToken);
 
@@ -84,7 +87,7 @@ public sealed record CompanyHolidayDto(Guid Id, DateOnly Date, string Name, stri
 
 public sealed record HolidayCalendarDto(int Year, IReadOnlyList<CompanyHolidayDto> Holidays);
 
-public sealed record AddHolidayRequest(DateOnly Date, string? Name, string? Type);
+public sealed record AddHolidayRequest(DateOnly Date, string? Name, string? Type, string? ClientRequestId = null);
 
 public sealed record ChangeHolidayRequest(string? Name, string? Type, int Version);
 

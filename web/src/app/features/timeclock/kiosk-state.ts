@@ -1,7 +1,8 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { KioskApi } from './kiosk-api';
-import { clockTime, kioskDirection, newId } from './timeclock-presentation';
+import { newRequestId } from '../../shared/request-id';
+import { clockTime, kioskDirection } from './timeclock-presentation';
 import { KioskScan, PunchResult } from './timeclock.models';
 
 const KEY_STORAGE = 'constructopx.kiosk.key';
@@ -119,7 +120,7 @@ export class KioskState {
     const key = this.key();
     if (code === '' || key === null) return;
     const scan: KioskScan = {
-      clientPunchId: newId(),
+      clientPunchId: newRequestId(),
       workerCode: code,
       punchedAt: now.toISOString(),
     };

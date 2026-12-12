@@ -1,5 +1,8 @@
-/** A new random identifier (a GUID). Uses the browser's own generator and falls back to random bytes where it is missing. */
-export function newGuid(): string {
+/**
+ * A new random identifier (a version 4 GUID, 36 characters, which fits every limit the API has for request ids). Uses the browser's
+ * own generator and falls back to random bytes where it is missing (plain http on an older browser). It never uses `Math.random`.
+ */
+export function newRequestId(): string {
   const cryptoApi = globalThis.crypto;
   if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID();
 
@@ -13,13 +16,13 @@ export function newGuid(): string {
 
 /**
  * The idempotency key of one form session. The same value goes with every attempt to save, so a double-click or a retry after a
- * dropped connection can never record the line twice (the server returns the first result for a repeated key). Only a
+ * dropped connection can never record the same thing twice (the server returns the first result for a repeated key). Only a
  * successful save makes the next save a new request.
  */
 export class ClientRequestId {
   private value: string;
 
-  constructor(private readonly create: () => string = newGuid) {
+  constructor(private readonly create: () => string = newRequestId) {
     this.value = create();
   }
 

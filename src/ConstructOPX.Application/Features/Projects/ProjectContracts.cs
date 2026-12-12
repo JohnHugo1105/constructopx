@@ -10,6 +10,9 @@ public interface IProjectRepository
 
     Task<bool> NameExistsAsync(string normalizedName, Guid? excludeProjectId, CancellationToken cancellationToken);
 
+    /// <summary>The project an earlier create with this request id made, or null.</summary>
+    Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
+
     void Add(Project project);
 }
 
@@ -38,7 +41,7 @@ public sealed record ProjectDto(Guid Id, string Name, string? Client, string? Lo
     IReadOnlyList<SubProjectDto> SubProjects, int Version, bool BudgetBaselineLocked = false);
 
 public sealed record CreateProjectRequest(string? Name, string? Client, string? Location, long? ContractPriceMinor, DateOnly StartDate,
-    DateOnly? TargetEndDate);
+    DateOnly? TargetEndDate, string? ClientRequestId = null);
 
 public sealed record UpdateProjectRequest(string? Name, string? Client, string? Location, long? ContractPriceMinor, DateOnly StartDate,
     DateOnly? TargetEndDate, int Version);

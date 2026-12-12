@@ -192,6 +192,13 @@
           }
         </ul>
       }
+      <app-pager
+        [page]="data.page"
+        [pageSize]="data.pageSize"
+        [total]="data.totals.projectCount"
+        noun="projects"
+        (pageChange)="state.setPage($event)"
+      />
     </div>
   }
 </div>

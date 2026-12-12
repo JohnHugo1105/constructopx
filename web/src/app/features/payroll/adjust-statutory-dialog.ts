@@ -22,7 +22,7 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
-import { describeFormFailure } from '../workforce/form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { PayrollDeduction, PayrollLine, PayrollRun, StatutoryAgency } from './payroll.models';
 import { StatutoryApi } from './statutory-api';
 import { AGENCY_LABEL } from './statutory-rules';
@@ -36,7 +36,7 @@ import { AGENCY_LABEL } from './statutory-rules';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, MoneyInput, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="'Adjust ' + label()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" [title]="'Adjust ' + label()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           The table gave <span class="money">{{ calculated() }}</span> for

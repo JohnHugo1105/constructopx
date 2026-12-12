@@ -43,11 +43,13 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', canActivate: [homeGuard], children: [] },
       {
         path: 'change-password',
+        title: 'Change your password',
         loadComponent: () =>
           import('./features/auth/change-password-page').then((m) => m.ChangePasswordPage),
       },
       {
         path: 'dashboard',
+        title: 'Dashboard',
         canActivate: [permissionGuard(Permission.costsRead)],
         loadChildren: () =>
           import('./features/dashboard/dashboard.routes').then((m) => m.DASHBOARD_ROUTES),
@@ -60,66 +62,77 @@ export const routes: Routes = [
       },
       {
         path: 'projects',
+        title: 'Projects',
         canActivate: [permissionGuard(Permission.projectsRead)],
         loadChildren: () =>
           import('./features/projects/projects.routes').then((m) => m.PROJECT_ROUTES),
       },
       {
         path: 'workers',
+        title: 'Workers',
         canActivate: [permissionGuard(Permission.workforceRead)],
         loadChildren: () =>
           import('./features/workforce/workforce.routes').then((m) => m.WORKFORCE_ROUTES),
       },
       {
         path: 'time-clock',
+        title: 'Time clock review',
         canActivate: [permissionGuard(Permission.timeClockReview, Permission.timeClockManage)],
         loadChildren: () =>
           import('./features/timeclock/timeclock.routes').then((m) => m.TIME_CLOCK_ROUTES),
       },
       {
         path: 'payroll',
+        title: 'Payroll',
         canActivate: [permissionGuard(Permission.payrollRead)],
         loadChildren: () =>
           import('./features/payroll/payroll.routes').then((m) => m.PAYROLL_ROUTES),
       },
       {
         path: 'stock',
+        title: 'Stock',
         canActivate: [permissionGuard(Permission.inventoryRead)],
         loadChildren: () =>
           import('./features/inventory/inventory.routes').then((m) => m.INVENTORY_ROUTES),
       },
       {
         path: 'receiving',
+        title: 'Receiving',
         canActivate: [permissionGuard(Permission.receivingRecord)],
         loadChildren: () =>
           import('./features/receiving/receiving.routes').then((m) => m.RECEIVING_ROUTES),
       },
       {
         path: 'purchasing',
+        title: 'Purchasing',
         canActivate: [permissionGuard(Permission.purchasingRead)],
         loadChildren: () =>
           import('./features/purchasing/purchasing.routes').then((m) => m.PURCHASING_ROUTES),
       },
       {
         path: 'subcontracts',
+        title: 'Subcontracts',
         canActivate: [permissionGuard(Permission.subcontractsRead)],
         loadChildren: () =>
           import('./features/subcontracts/subcontracts.routes').then((m) => m.SUBCONTRACT_ROUTES),
       },
       {
         path: 'billing',
+        title: 'Billing',
         canActivate: [permissionGuard(Permission.billingRead)],
         loadChildren: () =>
           import('./features/billing/billing.routes').then((m) => m.BILLING_ROUTES),
       },
       {
         path: 'tasks',
+        title: 'Tasks',
         canActivate: [permissionGuard(Permission.tasksUse)],
         loadChildren: () =>
           import('./features/collaboration/tasks.routes').then((m) => m.TASK_ROUTES),
       },
       {
         path: 'notifications',
+        title: 'Notifications',
         canActivate: [permissionGuard(Permission.notificationsRead)],
         loadChildren: () =>
           import('./features/collaboration/notifications.routes').then(
@@ -128,16 +141,19 @@ export const routes: Routes = [
       },
       {
         path: 'bonds',
+        title: 'Bonds',
         canActivate: [permissionGuard(Permission.bondsRead)],
         loadChildren: () => import('./features/bonds/bonds.routes').then((m) => m.BONDS_ROUTES),
       },
       {
         path: 'admin',
+        title: 'Administration',
         canActivate: [adminGuard],
         loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
       },
       {
         path: 'not-allowed',
+        title: 'Not allowed',
         loadComponent: () => import('./core/pages/not-allowed-page').then((m) => m.NotAllowedPage),
       },
       {

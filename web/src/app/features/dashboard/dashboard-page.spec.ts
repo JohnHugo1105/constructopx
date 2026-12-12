@@ -77,7 +77,15 @@ function dashboard(projects: DashboardRow[], overrides: Partial<Dashboard> = {})
       health: 'OnTrack',
       marginAfterActualMinor: 5954000000,
       budgetMarginMinor: 4884000000,
+      healthCounts: {
+        overBudget: projects.filter((item) => item.health === 'OverBudget').length,
+        unbudgeted: projects.filter((item) => item.health === 'Unbudgeted').length,
+        nearLimit: projects.filter((item) => item.health === 'NearLimit').length,
+        onTrack: projects.filter((item) => item.health === 'OnTrack').length,
+      },
     },
+    page: 1,
+    pageSize: 20,
     ...overrides,
   };
 }
@@ -94,7 +102,7 @@ interface Options {
 }
 
 async function open(options: Options = {}) {
-  const load = options.load ?? stub(() => of(options.data ?? dashboard([fine, idle, over, near])));
+  const load = options.load ?? stub(() => of(options.data ?? dashboard([over, near, fine, idle])));
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -196,16 +204,42 @@ describe('DashboardPage', () => {
     expect(texts(withPrice.root, 'thead th')).toContain('Margin so far');
     TestBed.resetTestingModule();
 
+    const unpriced = dashboard([
+      row('a', 'A', 'OnTrack', {
+        contractPriceMinor: null,
+        marginAfterActualMinor: null,
+        budgetMarginMinor: null,
+      }),
+    ]);
     const noPrice = await open({
-      data: dashboard([
-        row('a', 'A', 'OnTrack', {
-          contractPriceMinor: null,
-          marginAfterActualMinor: null,
-          budgetMarginMinor: null,
-        }),
-      ]),
+      data: { ...unpriced, totals: { ...unpriced.totals, contractPriceMinor: null } },
     });
     expect(texts(noPrice.root, 'thead th')).not.toContain('Margin so far');
+  });
+
+  it('shows the headline from every project and a pager for the rest, asking the server for the next page', async () => {
+    // 45 projects in all: this page holds 20, and 30 of the 45 are over budget (the server counted them all).
+    const page = dashboard([over, near, fine, idle]);
+    const data: Dashboard = {
+      ...page,
+      totals: {
+        ...page.totals,
+        projectCount: 45,
+        healthCounts: { overBudget: 30, unbudgeted: 0, nearLimit: 0, onTrack: 15 },
+      },
+    };
+    const { harness, root, load, router } = await open({ data });
+
+    expect(text(root, '.lead__headline, .lead h2, section h2')).toContain('30 projects need attention');
+    expect(root.querySelector('app-pager')).not.toBeNull();
+    expect(text(root, '.pager__position')).toBe('Page 1 of 3');
+
+    buttonNamed(root, 'Next').click();
+    await settle(harness.fixture);
+    await settle(harness.fixture);
+
+    expect(load).toHaveBeenLastCalledWith(false, 2, 20);
+    expect(new URL(router.url, 'http://app.test').searchParams.get('page')).toBe('2');
   });
 
   it('opens a project on its Budget tab', async () => {
@@ -233,7 +267,7 @@ describe('DashboardPage', () => {
 
   it('asks for archived projects only when the toggle is on, and keeps that in the address', async () => {
     const { harness, root, load, router } = await open();
-    expect(load).toHaveBeenLastCalledWith(false);
+    expect(load).toHaveBeenLastCalledWith(false, 1, 20);
 
     const toggle = root.querySelector<HTMLInputElement>('.toggle input')!;
     expect(text(root, '.toggle')).toBe('Show archived projects');
@@ -241,14 +275,14 @@ describe('DashboardPage', () => {
     await settle(harness.fixture);
     await settle(harness.fixture);
 
-    expect(load).toHaveBeenLastCalledWith(true);
+    expect(load).toHaveBeenLastCalledWith(true, 1, 20);
     expect(new URL(router.url, 'http://app.test').searchParams.get('archived')).toBe('1');
   });
 
   it('shows archived projects straight away from a shared link', async () => {
     const { root, load } = await open({ url: '/dashboard?archived=1' });
 
-    expect(load).toHaveBeenLastCalledWith(true);
+    expect(load).toHaveBeenLastCalledWith(true, 1, 20);
     expect(root.querySelector<HTMLInputElement>('.toggle input')!.checked).toBe(true);
   });
 

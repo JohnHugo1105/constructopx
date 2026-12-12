@@ -1,3 +1,4 @@
+import { dirtyOf, protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -27,9 +28,9 @@ import { MoneyInput } from '../../shared/ui/inputs/money-input';
 import { PercentInput } from '../../shared/ui/inputs/percent-input';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
-import { ClientRequestId } from '../costing/client-request-id';
+import { ClientRequestId } from '../../shared/request-id';
 import { VatTreatment } from '../costing/costing.models';
-import { describeFormFailure } from '../workforce/form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { VAT_CHOICES } from './subcontract-presentation';
 import { SubcontractsApi } from './subcontracts-api';
 import { Subcontract, SubcontractTerms } from './subcontracts.models';
@@ -275,6 +276,9 @@ export class SubcontractFormPage {
       (!!this.id() && !this.existingLoaded()),
   );
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extra = signal<readonly string[]>([]);
 
@@ -327,6 +331,7 @@ export class SubcontractFormPage {
       this.toast.success(
         current ? 'Draft subcontract saved.' : `Subcontract ${saved.number} drafted.`,
       );
+      this.form.markAsPristine();
       await this.router.navigate(['/subcontracts', saved.id]);
     } catch (failure) {
       const outcome = describeFormFailure(this.form, asApiError(failure));

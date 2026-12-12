@@ -1,19 +1,12 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { ApiError, asApiError } from '../../../core/api/api-error';
+import { asApiError } from '../../../core/api/api-error';
 import { DEFAULT_PAGE_SIZE } from '../../../core/api/paged-result';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
+import { injectListQuery } from '../../../shared/list-query/list-query';
 import { formatDate } from '../../../shared/presentation/business-time';
 import { formatMoney } from '../../../shared/presentation/money';
 import { formatBps } from '../../../shared/presentation/percent';
@@ -26,6 +19,7 @@ import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../../shared/ui/viewport/viewport';
 import { ProjectBondsCard } from '../../bonds/project-bonds-card/project-bonds-card';
+import { latestValue } from '../../costing/resource-helpers';
 import { ProjectContext } from '../../projects/project-context';
 import { BillFormDialog, BillFormContext } from '../bill-form-dialog';
 import { BillingApi } from '../billing-api';
@@ -109,10 +103,25 @@ export class ProjectBillingTab {
   private readonly toast = inject(ToastService);
   protected readonly viewport = inject(Viewport);
 
-  protected readonly billing = signal<ProjectBilling | null>(null);
-  protected readonly error = signal<ApiError | null>(null);
-  protected readonly loading = signal(true);
-  protected readonly page = signal(1);
+  /** The page of bills lives in the address (`?page=2`), like every other list. */
+  protected readonly query = injectListQuery({});
+  protected readonly page = computed(() => this.query.values().page);
+
+  private readonly resource = rxResource({
+    params: () => {
+      const projectId = this.context.projectId();
+      return projectId ? { projectId, page: this.page() } : undefined;
+    },
+    stream: ({ params }) => this.api.projectBilling(params.projectId, params.page, DEFAULT_PAGE_SIZE),
+  });
+  protected readonly billing = latestValue<ProjectBilling>(this.resource);
+  protected readonly loading = computed(
+    () => this.resource.isLoading() && this.billing() === undefined,
+  );
+  protected readonly error = computed(() => {
+    const failure = this.resource.error();
+    return failure ? asApiError(failure) : null;
+  });
   protected readonly newBill = signal<BillKind | null>(null);
   protected readonly editingTerms = signal(false);
 
@@ -191,21 +200,12 @@ export class ProjectBillingTab {
     };
   });
 
-  constructor() {
-    effect(() => {
-      const id = this.context.projectId();
-      const page = this.page();
-      if (id) untracked(() => void this.load(id, page));
-    });
-  }
-
-  protected async reload(): Promise<void> {
-    const id = this.context.projectId();
-    if (id) await this.load(id, this.page());
+  protected reload(): void {
+    this.resource.reload();
   }
 
   protected goTo(page: number): void {
-    this.page.set(page);
+    this.query.setPage(page);
   }
 
   protected async billSaved(bill: Bill): Promise<void> {
@@ -217,20 +217,6 @@ export class ProjectBillingTab {
   protected termsSaved(): void {
     this.editingTerms.set(false);
     this.toast.success('Billing terms saved.');
-    void this.reload();
-  }
-
-  private async load(projectId: string, page: number): Promise<void> {
-    this.loading.set(this.billing() === null);
-    this.error.set(null);
-    try {
-      this.billing.set(
-        await firstValueFrom(this.api.projectBilling(projectId, page, DEFAULT_PAGE_SIZE)),
-      );
-    } catch (failure) {
-      this.error.set(asApiError(failure));
-    } finally {
-      this.loading.set(false);
-    }
+    this.reload();
   }
 }

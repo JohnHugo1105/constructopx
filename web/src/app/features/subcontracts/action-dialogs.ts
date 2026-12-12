@@ -21,7 +21,7 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
-import { describeFormFailure } from '../workforce/form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import { Subcontract } from './subcontracts.models';
 
 /**
@@ -81,90 +81,13 @@ export class ConfirmActionDialog {
   }
 }
 
-/** A step that needs a reason (cancel, discard or void a claim, void a payment). The reason stays on the record. */
-@Component({
-  selector: 'app-reason-dialog',
-  imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
-  changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
-      <div class="stack">
-        <p>{{ message() }}</p>
-        @if (error(); as problem) {
-          <app-api-error-alert
-            [error]="problem"
-            [extra]="extra()"
-            [allowRetry]="problem.status === 409"
-            reloadLabel="Reload subcontract"
-            (reload)="reloaded.emit()"
-          />
-        }
-        <form id="reason-form" class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
-          <app-form-field [label]="reasonLabel()" [control]="form.controls.reason" requiredMessage="Give a reason.">
-            <textarea appControl formControlName="reason" rows="3" maxlength="300"></textarea>
-          </app-form-field>
-        </form>
-      </div>
-      <div dialogActions class="dialog-actions">
-        <button appButton type="button" [attr.disabled]="saving() ? '' : null" (click)="dialog().dismiss()">
-          {{ keepLabel() }}
-        </button>
-        <button appButton variant="danger" type="submit" form="reason-form" [busy]="saving()">{{ confirmLabel() }}</button>
-      </div>
-    </app-dialog>
-  `,
-})
-export class ReasonDialog {
-  readonly title = input.required<string>();
-  readonly message = input.required<string>();
-  readonly reasonLabel = input('Why?');
-  readonly confirmLabel = input.required<string>();
-  readonly keepLabel = input('Keep it');
-  readonly run = input.required<(reason: string) => Observable<Subcontract>>();
-
-  readonly done = output<Subcontract>();
-  readonly dismissed = output<void>();
-  readonly reloaded = output<void>();
-
-  protected readonly dialog = viewChild.required(Dialog);
-  private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('formElement');
-  private readonly focusInvalid = injectFocusFirstInvalid();
-
-  protected readonly form = new FormGroup({
-    reason: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(300)] }),
-  });
-  protected readonly saving = signal(false);
-  protected readonly error = signal<ApiError | null>(null);
-  protected readonly extra = signal<readonly string[]>([]);
-
-  protected async submit(): Promise<void> {
-    if (this.saving()) return;
-    this.form.markAllAsTouched();
-    if (this.form.invalid) {
-      this.focusInvalid(this.formElement()?.nativeElement);
-      return;
-    }
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      this.done.emit(await firstValueFrom(this.run()(this.form.getRawValue().reason.trim())));
-    } catch (failure) {
-      const outcome = describeFormFailure(this.form, asApiError(failure));
-      this.error.set(outcome.alert);
-      this.extra.set(outcome.extra);
-    } finally {
-      this.saving.set(false);
-    }
-  }
-}
-
 /** Records a variation: a change to the contract sum, more work (positive) or less (negative). */
 @Component({
   selector: 'app-variation-dialog',
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, MoneyInput, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Record a variation" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog title="Record a variation" [hasChanges]="form.dirty" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (error(); as problem) {
           <app-api-error-alert

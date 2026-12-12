@@ -11,6 +11,7 @@ Money is `long` minor units in properties ending `Minor` (`125050` is 1,250.50).
 | --- | --- |
 | `GET /api/projects/{projectId}/progress?asOf=` | `progress.read` |
 | `POST /api/projects/{projectId}/progress` | `progress.write` |
+| `GET /api/projects/{projectId}/progress/lines?division=&asOf=&page=&pageSize=` | `progress.read` |
 | `GET /api/budget-lines/{id}/progress?page=&pageSize=` | `progress.read` |
 
 Roles: Administrator, Project Manager and Cost Engineer read and record; Accountant and Viewer only read; HR Officer and Warehouse
@@ -32,8 +33,7 @@ entries the project has (project, company, lines with their current percent, act
   },
   "divisions": [
     { "division": 3, "name": "Concrete", "budgetMinor": 150000000, "earnedMinor": 60000000, "percentBps": 4000,
-      "lines": [ { "budgetLineId": "...", "description": "Footings", "wbsCode": "3100", "budgetMinor": 100000000,
-                   "percentBps": 5000, "lastUpdatedOn": "2026-10-20", "earnedMinor": 50000000 } ] }
+      "lineCount": 12, "lines": [] }
   ]
 }
 ```
@@ -91,6 +91,16 @@ The formulas are in [business rules](../business-rules.md) (progress and earned 
 * An archived project takes no progress: `409 rule_violation`, "Restore it first". Reading it still works. A project that is on hold or
   completed accepts progress.
 * The audit trail records one line per batch (the project, the number of lines and the date), never the percentages or notes.
+
+## A division's lines
+
+The report carries each division's totals and `lineCount`, and an empty `lines` array: a large project (tens of thousands of lines) would
+otherwise send megabytes on every load. `GET /api/projects/{projectId}/progress/lines?division=3&page=1&pageSize=40` returns `{ items, total,
+page, pageSize }` for one division, in work-breakdown order; `items` are the lines as the report used to list them
+(`{ budgetLineId, description, wbsCode, budgetMinor, percentBps, lastUpdatedOn, earnedMinor }`) with the same current percent and the same
+`asOf`. `division` is the division number, or `none` for the lines with no classification; anything else is `422` on `division`. Page size
+is at most 100. Measured with 20,001 lines: the report went from 3,530,329 bytes to 1,395 bytes (the same 5 SQL statements), and one page of
+40 lines is 7,119 bytes.
 
 ## A line's history
 

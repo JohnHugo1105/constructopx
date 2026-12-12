@@ -38,13 +38,28 @@ public sealed class ProjectService(IProjectRepository projects, IProjectReader r
 
     public async Task<ProjectDto> CreateAsync(CreateProjectRequest request, CancellationToken cancellationToken)
     {
+        // The same form sent twice (a quick second tap, or a retry after a dropped connection) answers with the project the first send made.
+        var requestId = string.IsNullOrWhiteSpace(request.ClientRequestId) ? null : request.ClientRequestId.Trim();
+        if (requestId is not null && await projects.FindIdByClientRequestAsync(requestId, cancellationToken) is { } already)
+            return ToDto(await Load(already, cancellationToken));
+
         var project = Project.Create(Guid.NewGuid(), currentUser.TenantId, request.Name ?? "", request.Client, request.Location,
-            request.ContractPriceMinor, request.StartDate, request.TargetEndDate, clock.UtcNow);
+            request.ContractPriceMinor, request.StartDate, request.TargetEndDate, clock.UtcNow, requestId);
         await EnsureNameIsFreeAsync(project, null, cancellationToken);
 
         projects.Add(project);
         audit.Record("Project.Created", nameof(Project), project.Id, $"Created project {project.Name}.");
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DomainRuleException) when (requestId is not null)
+        {
+            // Two sends at the same instant: the database let the first through. Answer with what it made.
+            if (await projects.FindIdByClientRequestAsync(requestId, cancellationToken) is { } first)
+                return ToDto(await Load(first, cancellationToken));
+            throw;
+        }
         return ToDto(project);
     }
 

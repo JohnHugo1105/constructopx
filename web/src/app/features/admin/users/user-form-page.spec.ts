@@ -122,6 +122,7 @@ describe('UserFormPage (new user)', () => {
       email: null,
       password: 'Temporary-2026-a',
       roles: ['ProjectManager', 'Accountant'],
+      clientRequestId: expect.stringMatching(/^[0-9a-f-]{36}$/),
     });
     await flushMicrotasks(6);
     expect(router.url).toBe('/admin/users');

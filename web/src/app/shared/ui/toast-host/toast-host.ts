@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Button } from '../button/button';
 import { Icon, IconName } from '../icon/icon';
@@ -11,23 +11,30 @@ const ICONS: Record<string, IconName> = { success: 'check-circle', info: 'info',
   imports: [Button, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="toast-region" role="status" aria-live="polite" aria-atomic="false">
-      @for (toast of toasts.toasts(); track toast.id) {
-        <div class="toast" [class]="'toast toast--' + toast.tone">
-          <app-icon [name]="iconFor(toast.tone)" />
-          <p class="toast__message">{{ toast.message }}</p>
-          <button
-            appButton
-            variant="ghost"
-            [icon]="true"
-            type="button"
-            aria-label="Dismiss message"
-            (click)="toasts.dismiss(toast.id)"
-          >
-            <app-icon name="close" [size]="18" />
-          </button>
-        </div>
-      }
+    <div class="toast-region">
+      <!-- Confirmations are announced politely; an error is announced at once, because the person needs to act on it. -->
+      <div class="toast-group" role="status" aria-live="polite" aria-atomic="false">
+        @for (toast of confirmations(); track toast.id) {
+          <div [class]="'toast toast--' + toast.tone">
+            <app-icon [name]="iconFor(toast.tone)" />
+            <p class="toast__message">{{ toast.message }}</p>
+            <button appButton variant="ghost" [icon]="true" type="button" aria-label="Dismiss message" (click)="toasts.dismiss(toast.id)">
+              <app-icon name="close" [size]="18" />
+            </button>
+          </div>
+        }
+      </div>
+      <div class="toast-group" role="alert" aria-live="assertive" aria-atomic="false">
+        @for (toast of errors(); track toast.id) {
+          <div [class]="'toast toast--' + toast.tone">
+            <app-icon [name]="iconFor(toast.tone)" />
+            <p class="toast__message">{{ toast.message }}</p>
+            <button appButton variant="ghost" [icon]="true" type="button" aria-label="Dismiss message" (click)="toasts.dismiss(toast.id)">
+              <app-icon name="close" [size]="18" />
+            </button>
+          </div>
+        }
+      </div>
     </div>
   `,
   styles: `
@@ -38,9 +45,16 @@ const ICONS: Record<string, IconName> = { success: 'check-circle', info: 'info',
       left: var(--space-4);
       z-index: 60;
       display: grid;
-      gap: var(--space-2);
+      gap: 0;
       justify-items: center;
       pointer-events: none;
+    }
+
+    .toast-group {
+      display: grid;
+      gap: var(--space-2);
+      justify-items: inherit;
+      width: 100%;
     }
 
     .toast {
@@ -93,6 +107,8 @@ const ICONS: Record<string, IconName> = { success: 'check-circle', info: 'info',
 })
 export class ToastHost {
   protected readonly toasts = inject(ToastService);
+  protected readonly confirmations = computed(() => this.toasts.toasts().filter((toast) => toast.tone !== 'error'));
+  protected readonly errors = computed(() => this.toasts.toasts().filter((toast) => toast.tone === 'error'));
 
   protected iconFor(tone: string): IconName {
     return ICONS[tone] ?? 'info';

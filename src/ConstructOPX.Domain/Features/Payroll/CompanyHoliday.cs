@@ -17,7 +17,11 @@ public sealed class CompanyHoliday : AggregateRoot
     public string Name { get; private set; } = "";
     public HolidayType Type { get; private set; }
 
-    public static CompanyHoliday Create(Guid id, Guid tenantId, DateOnly date, string? name, HolidayType type, DateTimeOffset now)
+    /// <summary>The id the form sent when it added this holiday, so a retried add returns this holiday instead of an "already has a holiday" error.</summary>
+    public string? ClientRequestId { get; private set; }
+
+    public static CompanyHoliday Create(Guid id, Guid tenantId, DateOnly date, string? name, HolidayType type, DateTimeOffset now,
+        string? clientRequestId = null)
     {
         var errors = new ValidationErrors();
         if (date == default) errors.Add("date", "Choose the date of the holiday.");
@@ -25,7 +29,13 @@ public sealed class CompanyHoliday : AggregateRoot
         if (!Enum.IsDefined(type)) errors.Add("type", "Choose regular holiday or special day.");
         errors.ThrowIfAny();
 
-        var holiday = new CompanyHoliday { Date = date, Name = cleanName, Type = type };
+        var holiday = new CompanyHoliday
+        {
+            Date = date,
+            Name = cleanName,
+            Type = type,
+            ClientRequestId = Guard.OptionalText(clientRequestId, "clientRequestId", "the request id", 80)
+        };
         holiday.Initialize(id, tenantId, now);
         return holiday;
     }

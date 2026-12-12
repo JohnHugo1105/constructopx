@@ -21,7 +21,8 @@ import { Button } from '../../shared/ui/button/button';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { ConfirmActionDialog, ReasonDialog, VariationDialog } from './action-dialogs';
+import { ConfirmActionDialog, VariationDialog } from './action-dialogs';
+import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
 import { ClaimDialog } from './claim-dialog';
 import { PaymentDialog } from './payment-dialog';
 import {

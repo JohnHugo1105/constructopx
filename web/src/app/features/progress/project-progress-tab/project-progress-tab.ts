@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { protectUnsavedWork } from '../../../core/navigation/unsaved-work';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
 import { formatDate } from '../../../shared/presentation/business-time';
@@ -28,13 +29,11 @@ import {
   spentForWorth,
   wholePercent,
 } from '../progress-presentation';
-import { ProgressState } from '../progress-state';
+import { LINES_PER_PAGE, ProgressState, divisionKey } from '../progress-state';
 import { ProgressView, injectProgressView } from '../progress-view';
 import { ProgressDivision, ProgressLine } from '../progress.models';
 import { ProgressHistoryDialog } from '../ui/progress-history-dialog';
 
-/** Lines shown at first in an open division; "Show more lines" adds this many again. Keeps a very large project light. */
-const LINES_PER_STEP = 40;
 /** Up to this many lines in all, every division starts open; above it, they start folded. */
 const OPEN_ALL_UP_TO = 25;
 
@@ -68,6 +67,8 @@ const OPEN_ALL_UP_TO = 25;
 })
 export class ProjectProgressTab {
   protected readonly state = inject(ProgressState);
+  /** Percentages typed and not saved: leaving the tab asks first. */
+  readonly canLeave = protectUnsavedWork(computed(() => this.state.changedCount() > 0));
   private readonly context = inject(ProjectContext);
   private readonly session = inject(SessionState);
   private readonly router = inject(Router);
@@ -123,27 +124,38 @@ export class ProjectProgressTab {
   // ---- Divisions: folded or open, and how many lines of each are drawn ------------------------------------------------------
 
   private readonly toggled = signal<ReadonlyMap<string, boolean>>(new Map());
-  private readonly limits = signal<ReadonlyMap<string, number>>(new Map());
 
   protected readonly divisions = computed(() => {
     const report = this.state.report();
     if (!report) return [];
-    const total = report.divisions.reduce((sum, division) => sum + division.lines.length, 0);
+    const total = report.divisions.reduce((sum, division) => sum + division.lineCount, 0);
     const openByDefault = total <= OPEN_ALL_UP_TO;
     const toggled = this.toggled();
-    const limits = this.limits();
     return report.divisions.map((division) => {
-      const key = this.keyOf(division);
-      const limit = limits.get(key) ?? LINES_PER_STEP;
+      const key = divisionKey(division);
+      const fetched = this.state.linesOf(division);
+      const shown = fetched?.lines ?? [];
       return {
         key,
         division,
         open: toggled.get(key) ?? openByDefault,
-        shown: division.lines.slice(0, limit),
-        hidden: Math.max(0, division.lines.length - limit),
+        shown,
+        hidden: Math.max(0, division.lineCount - shown.length),
+        loading: fetched?.loading ?? false,
+        failure: fetched?.error ?? null,
       };
     });
   });
+
+  constructor() {
+    // An open division shows its lines: fetch the first page as soon as it is open (and not yet fetched).
+    effect(() => {
+      for (const item of this.divisions()) {
+        if (item.open && item.shown.length === 0 && !item.loading && !item.failure && item.division.lineCount > 0)
+          untracked(() => void this.state.load(item.division));
+      }
+    });
+  }
 
   protected readonly historyOf = signal<{ readonly id: string; readonly description: string } | null>(null);
 
@@ -151,9 +163,15 @@ export class ProjectProgressTab {
     this.toggled.set(new Map(this.toggled()).set(key, !open));
   }
 
-  protected showMore(key: string, current: number): void {
-    this.limits.set(new Map(this.limits()).set(key, current + LINES_PER_STEP));
+  protected showMore(division: ProgressDivision): void {
+    void this.state.load(division, true);
   }
+
+  protected retry(division: ProgressDivision): void {
+    void this.state.load(division, true);
+  }
+
+  protected readonly pageSize = LINES_PER_PAGE;
 
   // ---- What the template shows per line ------------------------------------------------------------------------------------
 
@@ -234,9 +252,5 @@ export class ProjectProgressTab {
 
   protected save(): void {
     void this.state.save();
-  }
-
-  private keyOf(division: ProgressDivision): string {
-    return division.division === null ? 'unclassified' : `division-${division.division}`;
   }
 }

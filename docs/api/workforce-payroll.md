@@ -19,6 +19,7 @@ log line or error message carries a pay figure.
 | `GET /api/workers?search=&status=&projectId=` | workforce.read | `search` matches name or employee number. `projectId` is the current posting. Returns `WorkerListItemDto`. |
 | `GET /api/workers/lookup?search=&includeLeft=` | workforce.read | Picker rows (`WorkerLookupDto`), at most 500. Workers who left (Resigned, Retired, Terminated) only with `includeLeft=true`. |
 | `GET /api/workers/{id}` | workforce.read | `WorkerDetailDto`: profile, current posting, full posting history, pay history (if allowed), cases. `dateOfBirth`, `maritalStatus`, `spouseName`, `religion`, `presentAddress`, `provincialAddress` and `cases` are `null` / empty unless the caller holds workforce.manage or payroll.read. |
+| `POST /api/payroll-holidays` | payrollrules.manage | `clientRequestId` (optional) makes a repeated submission return the holiday the first one made. |
 | `POST /api/workers` | workforce.manage | Hire. 201. `clientRequestId` makes a repeated submission return the same worker. |
 | `PUT /api/workers/{id}` | workforce.manage | Profile (name, birth date, contacts, addresses) and `restDay`: a day of the week, `"None"`, or left out to keep it. The hire request takes `restDay` too (default none). `WorkerDetailDto.restDay` is the day or `null`. |
 | `POST /api/workers/{id}/change-rate` | workforce.manage | `category` Promotion, Demotion or RateAdjustment; adds a pay-history line, never edits one. |

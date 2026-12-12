@@ -1,7 +1,8 @@
-import { Injectable, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
+import { DraftKeeper } from '../../core/drafts/draft-keeper';
 import { SessionState } from '../../core/session/session-state';
 import { injectListQuery, listField } from '../../shared/list-query/list-query';
 import { todayIn } from '../../shared/presentation/business-time';
@@ -17,9 +18,22 @@ import {
   planBatch,
   rowsToSave,
 } from './attendance-sheet';
-import { newRequestId } from './request-id';
+import { newRequestId } from '../../shared/request-id';
 import { WorkforceApi } from './workforce-api';
 import { AttendanceEntry, AttendanceSheet } from './workforce.models';
+
+/** What is kept in the browser while a day's hours are typed and not saved: hours and remarks by worker, never names or pay. */
+export interface AttendanceDraft {
+  readonly subProjectId: string;
+  readonly rows: readonly {
+    readonly workerId: string;
+    readonly worked: boolean;
+    readonly regular: number | null;
+    readonly overtime: number | null;
+    readonly night: number | null;
+    readonly remarks: string;
+  }[];
+}
 
 /** A saved entry that is being changed in place. */
 export interface EntryEdit {
@@ -105,6 +119,59 @@ export class AttendanceSheetState {
     computation: () => false,
   });
 
+  /** The unsaved hours of an earlier visit to this day, offered back with "Restore what you typed". */
+  readonly draft = new DraftKeeper<AttendanceDraft>(
+    'attendance',
+    () => {
+      const projectId = this.context.projectId();
+      return projectId ? `${projectId}.${this.date()}` : null;
+    },
+    (data) => data.rows.length === 0,
+  );
+
+  constructor() {
+    // Each time a day's sheet arrives, look for hours typed on it earlier and not saved.
+    effect(() => {
+      if (this.sheet()) untracked(() => this.draft.look());
+    });
+    // Keep what is typed, so a dropped connection or an expired sign-in does not lose the day.
+    effect(() => {
+      if (!this.edited() || this.loading()) return;
+      const rows = this.rows();
+      const subProjectId = this.subProjectId();
+      untracked(() =>
+        this.draft.keep({
+          subProjectId,
+          rows: rows.map((row) => ({
+            workerId: row.workerId,
+            worked: row.worked,
+            regular: row.regular,
+            overtime: row.overtime,
+            night: row.night,
+            remarks: row.remarks,
+          })),
+        }),
+      );
+    });
+  }
+
+  /** Puts the offered draft's hours back on the lines it still fits (workers already recorded or gone are skipped). */
+  restoreDraft(): void {
+    const draft = this.draft.restore();
+    if (!draft) return;
+    const saved = new Map(draft.rows.map((row) => [row.workerId, row]));
+    this.rows.update((rows) =>
+      rows.map((row) => {
+        const kept = saved.get(row.workerId);
+        if (!kept) return row;
+        if (!kept.worked) this.away.add(row.workerId);
+        return { ...row, ...kept, remarksOpen: row.remarksOpen || kept.night !== null || kept.remarks !== '' };
+      }),
+    );
+    this.subProjectId.set(draft.subProjectId);
+    this.edited.set(true);
+  }
+
   readonly toRecord = computed(() => rowsToSave(this.rows()));
   readonly notWorking = computed(() => this.rows().length - this.toRecord().length);
 
@@ -177,6 +244,7 @@ export class AttendanceSheetState {
     this.saving.set(true);
     try {
       await firstValueFrom(this.api.recordDay(plan.request));
+      this.draft.clear();
       this.requestId.set(newRequestId());
       this.sheetResource.reload();
       return true;

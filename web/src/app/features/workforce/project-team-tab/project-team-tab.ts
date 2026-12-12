@@ -8,6 +8,8 @@ import {
   signal,
   Injector,
 } from '@angular/core';
+import { protectUnsavedWork } from '../../../core/navigation/unsaved-work';
+import { DraftBanner } from '../../../shared/ui/draft-banner/draft-banner';
 import { RouterLink } from '@angular/router';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
@@ -52,6 +54,7 @@ import { AttendanceEntry } from '../workforce.models';
     StatusChip,
     VoidAttendanceDialog,
     TeamTimeClockNotice,
+    DraftBanner,
   ],
   providers: [AttendanceSheetState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,6 +63,9 @@ import { AttendanceEntry } from '../workforce.models';
 })
 export class ProjectTeamTab {
   protected readonly state = inject(AttendanceSheetState);
+  /** Hours typed and not saved, or a saved entry being changed: leaving the tab asks first. */
+  private readonly unsaved = computed(() => this.state.edited() || this.state.editing() !== null);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly context = inject(ProjectContext);
   protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);

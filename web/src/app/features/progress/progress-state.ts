@@ -1,11 +1,11 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, forkJoin } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { SessionState } from '../../core/session/session-state';
 import { todayIn } from '../../shared/presentation/business-time';
-import { ClientRequestId } from '../costing/client-request-id';
+import { ClientRequestId } from '../../shared/request-id';
 import { latestValue } from '../costing/resource-helpers';
 import { ProjectContext } from '../projects/project-context';
 import {
@@ -20,7 +20,21 @@ import {
 } from './progress-draft';
 import { ProgressApi } from './progress-api';
 import { injectProgressView } from './progress-view';
-import { Progress, ProgressLine } from './progress.models';
+import { Progress, ProgressDivision, ProgressLine } from './progress.models';
+
+/** Lines fetched at a time for one division. */
+export const LINES_PER_PAGE = 40;
+
+/** The lines of one division that have been fetched so far. */
+export interface DivisionLines {
+  readonly lines: readonly ProgressLine[];
+  readonly loading: boolean;
+  readonly error: ApiError | null;
+}
+
+export function divisionKey(division: ProgressDivision): string {
+  return division.division === null ? 'unclassified' : `division-${division.division}`;
+}
 
 /**
  * The Progress tab's data and its unsaved edits. The report (percent by line, earned value) comes from the server and is shown
@@ -49,10 +63,68 @@ export class ProgressState {
     return failure ? asApiError(failure) : null;
   });
 
-  /** Every line in the order shown, for building a request and counting changes. */
-  readonly lines = computed<readonly ProgressLine[]>(() =>
-    (this.report()?.divisions ?? []).flatMap((division) => division.lines),
-  );
+  /**
+   * The report carries each division's totals and line count; its lines are fetched one page at a time, when a division is opened,
+   * so a project with thousands of budget lines never sends them all at once.
+   */
+  private readonly fetched = signal<ReadonlyMap<string, DivisionLines>>(new Map());
+
+  /** Every line fetched so far, in the order shown, for building a request and counting changes. */
+  readonly lines = computed<readonly ProgressLine[]>(() => {
+    const fetched = this.fetched();
+    return (this.report()?.divisions ?? []).flatMap(
+      (division) => fetched.get(divisionKey(division))?.lines ?? [],
+    );
+  });
+
+  linesOf(division: ProgressDivision): DivisionLines | undefined {
+    return this.fetched().get(divisionKey(division));
+  }
+
+  /** Fetches the first page of a division's lines (once), or the next page when `more` is set. */
+  async load(division: ProgressDivision, more = false): Promise<void> {
+    const projectId = this.context.projectId();
+    const key = divisionKey(division);
+    const current = this.fetched().get(key);
+    if (!projectId || current?.loading || (current && !more && !current.error)) return;
+    const have = current?.lines ?? [];
+    this.setFetched(key, { lines: have, loading: true, error: null });
+    try {
+      const page = await firstValueFrom(
+        this.api.lines(projectId, division.division, Math.floor(have.length / LINES_PER_PAGE) + 1, LINES_PER_PAGE),
+      );
+      this.setFetched(key, { lines: [...have, ...page.items], loading: false, error: null });
+    } catch (failure) {
+      this.setFetched(key, { lines: have, loading: false, error: asApiError(failure) });
+    }
+  }
+
+  /** After the report is read again (a save, a reload), the divisions that were open are read again to match, in one go. */
+  private refreshFetched(): void {
+    const projectId = this.context.projectId();
+    const fetched = untracked(() => this.fetched());
+    if (!projectId || fetched.size === 0) return;
+    for (const division of this.report()?.divisions ?? []) {
+      const key = divisionKey(division);
+      const had = fetched.get(key)?.lines.length ?? 0;
+      if (had === 0) continue;
+      const pages = Math.ceil(had / LINES_PER_PAGE);
+      forkJoin(
+        Array.from({ length: pages }, (_, index) =>
+          this.api.lines(projectId, division.division, index + 1, LINES_PER_PAGE),
+        ),
+      ).subscribe({
+        next: (results) =>
+          this.setFetched(key, { lines: results.flatMap((page) => page.items), loading: false, error: null }),
+        error: (failure: unknown) =>
+          this.setFetched(key, { lines: fetched.get(key)?.lines ?? [], loading: false, error: asApiError(failure) }),
+      });
+    }
+  }
+
+  private setFetched(key: string, value: DivisionLines): void {
+    this.fetched.update((map) => new Map(map).set(key, value));
+  }
 
   // ---- Unsaved edits --------------------------------------------------------------------------------------------------------
 
@@ -77,6 +149,18 @@ export class ProgressState {
   readonly formProblems = signal<readonly string[]>([]);
 
   private readonly requestId = new ClientRequestId();
+
+  constructor() {
+    let first = true;
+    effect(() => {
+      this.report();
+      if (first) {
+        first = false;
+        return;
+      }
+      untracked(() => this.refreshFetched());
+    });
+  }
 
   draftOf(lineId: string): LineDraft | undefined {
     return this.drafts().get(lineId);

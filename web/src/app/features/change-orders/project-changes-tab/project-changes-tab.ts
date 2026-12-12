@@ -1,20 +1,12 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  signal,
-  untracked,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { firstValueFrom, map } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../../core/api/api-error';
-import { PagedResult } from '../../../core/api/paged-result';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
+import { injectListQuery, listField } from '../../../shared/list-query/list-query';
 import { formatDateTime } from '../../../shared/presentation/business-time';
 import { formatMoney } from '../../../shared/presentation/money';
 import { Alert } from '../../../shared/ui/alert/alert';
@@ -26,11 +18,13 @@ import { Icon } from '../../../shared/ui/icon/icon';
 import { Pager } from '../../../shared/ui/pager/pager';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
-import { ReasonDialog } from '../../costing/ui/reason-dialog';
+import { ReasonDialog } from '../../../shared/ui/reason-dialog/reason-dialog';
+import { latestValue } from '../../costing/resource-helpers';
 import { ProjectContext } from '../../projects/project-context';
 import { ChangeOrderFormDialog } from '../change-order-form-dialog';
 import { ChangeOrderPage } from '../change-order-page';
 import { baselineView, effectParts, statusLook } from '../change-order-presentation';
+import { PagedResult } from '../../../core/api/paged-result';
 import { ChangeOrdersApi } from '../change-orders-api';
 import { BudgetBaseline, ChangeOrder, ChangeOrderListItem } from '../change-orders.models';
 
@@ -70,23 +64,25 @@ export class ProjectChangesTab {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
-  private readonly query = toSignal(
-    this.route.queryParamMap.pipe(
-      map((params) => ({
-        order: params.get('order'),
-        page: Math.max(1, Number(params.get('page')) || 1),
-      })),
-    ),
-    { initialValue: { order: null, page: 1 } },
-  );
-  protected readonly openOrderId = computed(() => this.query().order);
-  protected readonly page = computed(() => this.query().page);
+  /** The page of change orders and the one open order live in the address (`?page=2`, `?order=...`). */
+  protected readonly query = injectListQuery({ order: listField.text() });
+  protected readonly openOrderId = computed(() => this.query.values().order || null);
+  protected readonly page = computed(() => this.query.values().page);
   protected readonly pageSize = PAGE_SIZE;
 
   protected readonly baseline = signal<BudgetBaseline | null>(null);
   protected readonly baselineError = signal<ApiError | null>(null);
-  protected readonly orders = signal<PagedResult<ChangeOrderListItem> | null>(null);
-  protected readonly ordersError = signal<ApiError | null>(null);
+
+  /** The list is read while no order is open; closing an order reads it again, so it is never stale. */
+  private readonly ordersResource = rxResource({
+    params: () => (this.openOrderId() === null ? this.page() : undefined),
+    stream: ({ params }) => this.api.list(this.context.project().id, params, PAGE_SIZE),
+  });
+  protected readonly orders = latestValue<PagedResult<ChangeOrderListItem>>(this.ordersResource);
+  protected readonly ordersError = computed(() => {
+    const failure = this.ordersResource.error();
+    return failure ? asApiError(failure) : null;
+  });
   protected readonly actionError = signal<ApiError | null>(null);
   protected readonly creating = signal(false);
   protected readonly confirmingLock = signal(false);
@@ -146,10 +142,6 @@ export class ProjectChangesTab {
 
   constructor() {
     void this.loadBaseline();
-    effect(() => {
-      const page = this.page();
-      if (this.openOrderId() === null) untracked(() => void this.loadOrders(page));
-    });
   }
 
   protected async loadBaseline(): Promise<void> {
@@ -161,23 +153,12 @@ export class ProjectChangesTab {
     }
   }
 
-  protected async loadOrders(page = this.page()): Promise<void> {
-    this.ordersError.set(null);
-    try {
-      this.orders.set(
-        await firstValueFrom(this.api.list(this.context.project().id, page, PAGE_SIZE)),
-      );
-    } catch (failure) {
-      this.ordersError.set(asApiError(failure));
-    }
+  protected loadOrders(): void {
+    this.ordersResource.reload();
   }
 
   protected setPage(page: number): void {
-    void this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: { page },
-      queryParamsHandling: 'merge',
-    });
+    this.query.setPage(page);
   }
 
   protected open(id: string): void {
@@ -211,7 +192,7 @@ export class ProjectChangesTab {
       );
       this.toast.success('Budget locked. Changes now go through change orders.');
       void this.context.reload();
-      void this.loadOrders();
+      this.loadOrders();
     } catch (failure) {
       this.actionError.set(asApiError(failure));
     } finally {

@@ -3,10 +3,12 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   inject,
   input,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { Button } from '../button/button';
@@ -33,6 +35,10 @@ let nextDialogId = 0;
  *     }
  *
  * The body scrolls; the title and the actions stay in view. Set `locked` while a request is running so it cannot be dismissed.
+ *
+ * Set `hasChanges` (usually the form's `dirty`) while the person has typed something that is not saved: Escape, a tap outside, the
+ * close button and a Cancel that calls `dismiss()` then ask "Discard what you typed?" instead of closing, with "Keep editing"
+ * focused. The form stays as it was under the question.
  */
 @Component({
   selector: 'app-dialog',
@@ -49,7 +55,7 @@ let nextDialogId = 0;
       (click)="handleClick($event)"
       (keydown)="handleKeydown($event)"
     >
-      <div class="dialog__panel">
+      <div class="dialog__panel" [class.dialog__panel--asking]="asking()">
         <header class="dialog__header">
           <h2 class="dialog__title" [id]="titleId">{{ title() }}</h2>
           <button
@@ -65,6 +71,16 @@ let nextDialogId = 0;
         </header>
         <div class="dialog__body"><ng-content /></div>
         <footer class="dialog__footer"><ng-content select="[dialogActions]" /></footer>
+        @if (asking()) {
+          <div class="dialog__discard" role="alertdialog" [attr.aria-labelledby]="titleId + '-discard'">
+            <h3 class="dialog__discard-title" [id]="titleId + '-discard'">Discard what you typed?</h3>
+            <p>Nothing has been saved yet, so what you typed will be lost.</p>
+            <div class="dialog__discard-actions">
+              <button appButton type="button" data-keep-editing (click)="keepEditing()">Keep editing</button>
+              <button appButton variant="danger" type="button" data-discard (click)="discard()">Discard</button>
+            </div>
+          </div>
+        }
       </div>
     </dialog>
   `,
@@ -123,6 +139,30 @@ let nextDialogId = 0;
       display: none;
     }
 
+    /* While the discard question shows, the form stays mounted (so nothing typed is lost) but out of sight. */
+    .dialog__panel--asking > .dialog__header,
+    .dialog__panel--asking > .dialog__body,
+    .dialog__panel--asking > .dialog__footer {
+      display: none;
+    }
+
+    .dialog__discard {
+      display: grid;
+      gap: var(--space-3);
+      padding: var(--space-6);
+    }
+
+    .dialog__discard-title {
+      font-size: var(--text-lg);
+    }
+
+    .dialog__discard-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--space-3);
+    }
+
     .dialog--sheet {
       width: 100%;
       margin: auto 0 0;
@@ -140,32 +180,62 @@ export class Dialog {
   readonly variant = input<'dialog' | 'sheet'>('dialog');
   /** While true the dialog cannot be dismissed (a request is running). */
   readonly locked = input(false);
+  /** True while the person has typed something that is not saved: dismissing then asks before it closes. */
+  readonly hasChanges = input(false);
   /** Emitted once, however the dialog was dismissed. */
   readonly closed = output<void>();
 
   protected readonly titleId = `dialog-title-${++nextDialogId}`;
+  /** The "Discard what you typed?" question is showing. */
+  protected readonly asking = signal(false);
 
   private readonly dialogElement = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private opener: HTMLElement | null = null;
   private element: HTMLDialogElement | null = null;
   private announcedClose = false;
   private destroyed = false;
+  private readonly injector = inject(Injector);
 
   constructor() {
     afterNextRender(() => this.open());
     inject(DestroyRef).onDestroy(() => this.teardown());
   }
 
-  /** Closes the dialog the way Escape does. Does nothing while locked. */
+  /**
+   * Closes the dialog the way Escape does: asks first when `hasChanges` is set. Does nothing while locked or while the question is
+   * already showing.
+   */
   dismiss(): void {
-    if (this.locked()) return;
+    if (this.locked() || this.asking()) return;
+    if (this.hasChanges()) {
+      this.asking.set(true);
+      afterNextRender(() => this.dialogElement().nativeElement.querySelector<HTMLElement>('[data-keep-editing]')?.focus(), {
+        injector: this.injector,
+      });
+      return;
+    }
+    this.close();
+  }
+
+  protected keepEditing(): void {
+    this.asking.set(false);
+    afterNextRender(() => this.focusFirst(this.dialogElement().nativeElement), { injector: this.injector });
+  }
+
+  protected discard(): void {
+    this.asking.set(false);
+    this.close();
+  }
+
+  private close(): void {
     this.dialogElement().nativeElement.close();
   }
 
   protected handleCancel(event: Event): void {
-    // Escape: close it ourselves so every browser behaves the same.
+    // Escape: close it ourselves so every browser behaves the same. While the question shows, Escape means "keep editing".
     event.preventDefault();
-    this.dismiss();
+    if (this.asking()) this.keepEditing();
+    else this.dismiss();
   }
 
   protected handleClose(): void {
@@ -182,7 +252,9 @@ export class Dialog {
   protected handleKeydown(event: KeyboardEvent): void {
     if (event.key !== 'Tab') return;
     const dialog = this.dialogElement().nativeElement;
-    const focusable = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE));
+    // While the discard question shows, Tab stays between its two buttons.
+    const scope = this.asking() ? (dialog.querySelector<HTMLElement>('.dialog__discard') ?? dialog) : dialog;
+    const focusable = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE));
     if (focusable.length === 0) {
       event.preventDefault();
       return;

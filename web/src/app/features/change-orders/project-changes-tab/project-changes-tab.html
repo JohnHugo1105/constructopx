@@ -200,7 +200,7 @@
       confirmLabel="Unlock the budget"
       [perform]="performUnlock"
       (done)="unlocked()"
-      (reloadRequested)="unlockOutdated()"
+      (reloaded)="unlockOutdated()"
       (dismissed)="unlocking.set(false)"
     />
   }

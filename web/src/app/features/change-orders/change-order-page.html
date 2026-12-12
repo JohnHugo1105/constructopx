@@ -187,7 +187,7 @@
       <app-change-order-form-dialog
         [order]="page.order"
         (saved)="detailsSaved($event)"
-        (reloadRequested)="editingDetails.set(false); load()"
+        (reloaded)="editingDetails.set(false); load()"
         (dismissed)="editingDetails.set(false)"
       />
     }
@@ -197,7 +197,7 @@
         [order]="page.order"
         [line]="dialog.line"
         (saved)="lineSaved($event)"
-        (reloadRequested)="lineDialog.set(null); load()"
+        (reloaded)="lineDialog.set(null); load()"
         (dismissed)="lineDialog.set(null)"
       />
     }
@@ -222,7 +222,7 @@
         [confirmLabel]="words.confirm"
         [perform]="performReason"
         (done)="reasonDone()"
-        (reloadRequested)="reasonOutdated()"
+        (reloaded)="reasonOutdated()"
         (dismissed)="reasonAction.set(null)"
       />
     }

@@ -89,6 +89,13 @@
       </app-empty-state>
     } @else {
       @if (state.rows().length > 0) {
+        @if (canRecord() && state.draft.offer(); as offered) {
+          <app-draft-banner
+            [savedAt]="offered.savedAt"
+            (restore)="state.restoreDraft()"
+            (discard)="state.draft.discard()"
+          />
+        }
         <section class="sheet" aria-labelledby="todo-heading">
           <h2 id="todo-heading" class="sheet__title">{{ crewLabel() }}</h2>
           @if (canRecord()) {

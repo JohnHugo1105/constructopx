@@ -21,7 +21,7 @@ import { todayIn } from '../../shared/presentation/business-time';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { InventoryApi } from './inventory-api';
 import { InventoryItem } from './inventory.models';
-import { RequestId } from './request-id';
+import { ClientRequestId } from '../../shared/request-id';
 
 /**
  * What every action on an item shares (move, receive, count, write off, reverse, retire): the item it acts on, one request id for
@@ -53,7 +53,7 @@ export abstract class StockActionDialog implements OnInit {
   protected readonly saving = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
-  protected readonly requestId = new RequestId();
+  protected readonly requestId = new ClientRequestId();
 
   /** Today where the company works, for date limits. */
   protected readonly todayDate = todayIn(this.session.timeZoneId());
@@ -107,7 +107,7 @@ export abstract class StockActionDialog implements OnInit {
     this.error.set(null);
     this.extraMessages.set([]);
     try {
-      const updated = await firstValueFrom(this.send(this.item(), this.requestId.current()));
+      const updated = await firstValueFrom(this.send(this.item(), this.requestId.current));
       this.requestId.renew();
       // Done: the page takes the answer and removes the dialog. It stays busy until then, so a second press cannot send it again.
       this.done.emit(updated);

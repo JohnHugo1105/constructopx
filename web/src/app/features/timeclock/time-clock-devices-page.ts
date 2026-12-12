@@ -26,7 +26,7 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { TimeClockApi } from './timeclock-api';
-import { newId } from './timeclock-presentation';
+import { newRequestId } from '../../shared/request-id';
 import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
 
 /**
@@ -161,7 +161,7 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
     </div>
 
     @if (registering()) {
-      <app-dialog title="Add a time clock" [locked]="saving()" (closed)="registering.set(false)">
+      <app-dialog title="Add a time clock" [hasChanges]="form.dirty" [locked]="saving()" (closed)="registering.set(false)">
         <div class="stack">
           @if (registerError(); as problem) {
             <app-api-error-alert
@@ -253,6 +253,7 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
     @if (editingNetworks(); as device) {
       <app-dialog
         title="Where may it send from?"
+        [hasChanges]="networksForm.dirty"
         [locked]="busy() !== null"
         (closed)="editingNetworks.set(null)"
       >
@@ -395,7 +396,7 @@ export class TimeClockDevicesPage {
   protected readonly registerError = signal<ApiError | null>(null);
   protected readonly actionError = signal<ApiError | null>(null);
   protected readonly extra = signal<readonly string[]>([]);
-  private requestId = newId();
+  private requestId = newRequestId();
 
   protected readonly form = new FormGroup({
     name: new FormControl('', {
@@ -456,7 +457,7 @@ export class TimeClockDevicesPage {
       this.show(created);
       this.registering.set(false);
       this.form.reset({ name: '', projectId: '', kind: 'Kiosk' });
-      this.requestId = newId();
+      this.requestId = newRequestId();
       this.list.reload();
     } catch (failure) {
       const problem = asApiError(failure);

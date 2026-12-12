@@ -3,7 +3,9 @@ import {
   Component,
   ElementRef,
   Injector,
+  Renderer2,
   afterNextRender,
+  effect,
   inject,
   input,
   signal,
@@ -24,7 +26,8 @@ const EDGE = 8;
  * closes the menu first, so a dialog the action opens remembers the menu button as the place to return to.
  *
  * The list is positioned against the screen (not its parent), so a table or card that scrolls never clips it, and it is kept
- * inside the screen: it opens upward when there is no room below. It follows its button when the page scrolls or resizes.
+ * inside the screen: it opens upward when there is no room below. It follows its button when the page scrolls or resizes. It
+ * listens to the document and the window only while it is open, so a page with many closed menus adds no listeners.
  *
  *     <app-menu label="More" align="end">
  *       <button type="button" class="menu__item" (click)="archive()">Archive project</button>
@@ -35,9 +38,6 @@ const EDGE = 8;
   imports: [Button, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(document:click)': 'handleDocumentClick($event)',
-    '(window:resize)': 'follow()',
-    '(window:scroll)': 'follow()',
     '(keydown.escape)': 'handleEscape()',
     '(focusout)': 'handleFocusOut($event)',
   },
@@ -99,6 +99,19 @@ export class Menu {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
+  private readonly renderer = inject(Renderer2);
+
+  constructor() {
+    effect((onCleanup) => {
+      if (!this.open()) return;
+      const stops = [
+        this.renderer.listen('document', 'click', (event: Event) => this.handleDocumentClick(event)),
+        this.renderer.listen('window', 'resize', () => this.follow()),
+        this.renderer.listen('window', 'scroll', () => this.follow()),
+      ];
+      onCleanup(() => stops.forEach((stop) => stop()));
+    });
+  }
 
   protected toggle(): void {
     if (this.open()) this.close(false);

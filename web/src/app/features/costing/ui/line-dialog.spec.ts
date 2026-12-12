@@ -11,6 +11,7 @@ import { signInForTest } from '../../../testing/session-fixture';
 import { ProjectContext } from '../../projects/project-context';
 import { ProjectsApi } from '../../projects/projects-api';
 import { CostingApi } from '../costing-api';
+import { LINE_TOTAL_DELAY_MS } from '../line-total-preview';
 import { BudgetLine, CostEntry } from '../costing.models';
 import {
   PROJECT_ID,
@@ -32,8 +33,19 @@ interface Options {
   readonly api?: Record<string, Mock<Call>>;
 }
 
+/** Lets the short typing pause and the answer from the stubbed server go by. */
+async function pause(fixture: Parameters<typeof settle>[0]): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await settle(fixture);
+}
+
 async function open(options: Options = {}) {
-  const api = { reference: stub(() => of(referenceFixture())), ...options.api };
+  // The server answers the line total; here it answers with its own rounding of the two figures.
+  const api = {
+    reference: stub(() => of(referenceFixture())),
+    lineTotal: stub((quantity, unitCostMinor) => of({ totalMinor: Math.round((quantity as number) * (unitCostMinor as number)) })),
+    ...options.api,
+  };
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -42,6 +54,7 @@ async function open(options: Options = {}) {
       ProjectContext,
       { provide: ProjectsApi, useValue: {} },
       { provide: CostingApi, useValue: api },
+      { provide: LINE_TOTAL_DELAY_MS, useValue: 0 },
     ],
   });
   await signInForTest(TestBed.inject(SessionState), TestBed.inject(HttpTestingController));
@@ -141,22 +154,44 @@ describe('LineDialog adding a budget line', () => {
     expect(saved).toHaveBeenCalledOnce();
   });
 
-  it('shows the line total as an exact preview that is labelled as one', async () => {
-    const { fixture, root } = await open();
+  it('shows the line total from the server as a preview that is labelled as one, asked for once typing pauses', async () => {
+    const lineTotal = stub(() => of({ totalMinor: 71_604_886 }));
+    const { fixture, root } = await open({ api: { lineTotal } });
     expect(root.querySelector('.line-total')).toBeNull();
 
     type(root, 'app-number-input input', '123.4567');
     type(root, 'app-money-input input', '5,800.00');
-    await settle(fixture);
+    await pause(fixture);
 
+    // Two keystrokes in a row make one request, not two; the figure shown is the server's, not worked out here.
+    expect(lineTotal).toHaveBeenCalledTimes(1);
+    expect(lineTotal).toHaveBeenCalledWith(123.4567, 580000);
     expect(text(root, '.line-total__row span')).toBe('Line total (preview)');
     expect(text(root, '.line-total__row strong')).toBe('₱716,048.86');
     expect(text(root, '.line-total__note')).toContain('worked out when you save');
+  });
+
+  it('shows no line total while the server has none for the figures', async () => {
+    const lineTotal = stub(() => of({ totalMinor: null }));
+    const { fixture, root } = await open({ api: { lineTotal } });
 
     type(root, 'app-number-input input', '0.1');
     type(root, 'app-money-input input', '3.00');
-    await settle(fixture);
-    expect(text(root, '.line-total__row strong')).toBe('₱0.30');
+    await pause(fixture);
+
+    expect(root.querySelector('.line-total')).toBeNull();
+  });
+
+  it('keeps the form usable when the line total cannot be fetched', async () => {
+    const lineTotal = stub(() => throwError(() => new Error('offline')));
+    const { fixture, root } = await open({ api: { lineTotal } });
+
+    type(root, 'app-number-input input', '2');
+    type(root, 'app-money-input input', '10.00');
+    await pause(fixture);
+
+    expect(root.querySelector('.line-total')).toBeNull();
+    expect(root.querySelector('form')).not.toBeNull();
   });
 
   it('starts with the item type and VAT choices empty and says what is missing, all at once', async () => {

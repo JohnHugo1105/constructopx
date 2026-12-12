@@ -65,7 +65,12 @@ public sealed class PayRulesService(IPayRulesRepository repository, IPayRulesRea
 
     public async Task<CompanyHolidayDto> AddHolidayAsync(AddHolidayRequest request, CancellationToken cancellationToken)
     {
-        var holiday = CompanyHoliday.Create(Guid.NewGuid(), currentUser.TenantId, request.Date, request.Name, ParseType(request.Type), clock.UtcNow);
+        // The same form sent twice answers with the holiday the first send added, not an "already has a holiday" error.
+        var requestId = string.IsNullOrWhiteSpace(request.ClientRequestId) ? null : request.ClientRequestId.Trim();
+        if (requestId is not null && await repository.FindHolidayIdByClientRequestAsync(requestId, cancellationToken) is { } already)
+            return await ReadAsync(await LoadAsync(already, cancellationToken), cancellationToken);
+
+        var holiday = CompanyHoliday.Create(Guid.NewGuid(), currentUser.TenantId, request.Date, request.Name, ParseType(request.Type), clock.UtcNow, requestId);
         if (await repository.HolidayExistsOnAsync(holiday.Date, cancellationToken))
             throw new ValidationFailedException("date", $"{Format(holiday.Date)} already has a holiday. Open it to change it.");
         // A holiday added on a day an approved payroll paid as an ordinary day would make that payroll disagree with the calendar.
@@ -78,7 +83,16 @@ public sealed class PayRulesService(IPayRulesRepository repository, IPayRulesRea
         repository.AddHoliday(holiday);
         audit.Record("PayRules.HolidayAdded", nameof(CompanyHoliday), holiday.Id,
             $"Added {DayTypes.Label(holiday.Type).ToLowerInvariant()} {holiday.Name} on {Format(holiday.Date)}.");
-        await unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DomainRuleException) when (requestId is not null)
+        {
+            if (await repository.FindHolidayIdByClientRequestAsync(requestId, cancellationToken) is { } first)
+                return await ReadAsync(await LoadAsync(first, cancellationToken), cancellationToken);
+            throw;
+        }
         return await ReadAsync(holiday, cancellationToken);
     }
 

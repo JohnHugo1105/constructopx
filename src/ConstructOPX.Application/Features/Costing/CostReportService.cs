@@ -16,7 +16,7 @@ namespace ConstructOPX.Application.Features.Costing;
 public sealed class CostReportService(ICostReportReader reader, IProjectRepository projects, IOrganizationRepository organizations, IClock clock,
     IEnumerable<ICommitmentSource> commitmentSources, IProgressForecastSource progressForecast)
 {
-    public async Task<DashboardDto> DashboardAsync(bool includeArchived, CancellationToken cancellationToken)
+    public async Task<DashboardDto> DashboardAsync(bool includeArchived, PageRequest page, CancellationToken cancellationToken)
     {
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var headers = await reader.ListProjectsAsync(includeArchived, cancellationToken);
@@ -25,7 +25,7 @@ public sealed class CostReportService(ICostReportReader reader, IProjectReposito
         var commitments = new List<ProjectAmounts>();
         foreach (var source in commitmentSources) commitments.AddRange(await source.OpenCommitmentsAsync(null, includeArchived, cancellationToken));
         var progress = await progressForecast.ForecastInputsAsync(null, includeArchived, organization.TodayLocal(clock.UtcNow), cancellationToken);
-        return CostReportBuilder.BuildDashboard(organization.VarianceBasis, headers, budgets, actuals, commitments, progress);
+        return CostReportBuilder.BuildDashboard(organization.VarianceBasis, headers, budgets, actuals, commitments, progress, page);
     }
 
     public async Task<CostSummaryDto> ProjectSummaryAsync(Guid projectId, CancellationToken cancellationToken) =>

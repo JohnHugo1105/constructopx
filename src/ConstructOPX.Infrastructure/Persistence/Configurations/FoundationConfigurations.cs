@@ -33,11 +33,13 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(item => item.Email).HasMaxLength(254);
         builder.Property(item => item.PasswordHash).HasMaxLength(256).IsRequired();
         builder.Property(item => item.Roles).HasConversion<int>();
+        builder.Property(item => item.ClientRequestId).HasMaxLength(80);
         builder.Ignore(item => item.IsActiveAdministrator);
 
         // Sign-in has no organization field, so a username is unique across the whole system.
         builder.HasIndex(item => item.Username).IsUnique();
         builder.HasIndex(item => item.TenantId);
+        builder.HasIndex(item => new { item.TenantId, item.ClientRequestId }).IsUnique().HasFilter("[ClientRequestId] IS NOT NULL");
     }
 }
 
@@ -56,6 +58,7 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
         builder.Property(item => item.ArchiveReason).HasConversion<string>().HasMaxLength(20);
         builder.Property(item => item.ArchiveNote).HasMaxLength(500);
         builder.Property(item => item.BudgetBaselineUnlockReason).HasMaxLength(300);
+        builder.Property(item => item.ClientRequestId).HasMaxLength(80);
         builder.Ignore(item => item.IsArchived);
         builder.Ignore(item => item.IsBudgetLocked);
 
@@ -64,6 +67,7 @@ internal sealed class ProjectConfiguration : IEntityTypeConfiguration<Project>
 
         builder.HasIndex(item => new { item.TenantId, item.NormalizedName }).IsUnique();
         builder.HasIndex(item => new { item.TenantId, item.Status });
+        builder.HasIndex(item => new { item.TenantId, item.ClientRequestId }).IsUnique().HasFilter("[ClientRequestId] IS NOT NULL");
     }
 }
 

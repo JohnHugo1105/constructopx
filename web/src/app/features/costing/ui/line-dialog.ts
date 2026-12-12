@@ -4,6 +4,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  Signal,
   OnInit,
   afterNextRender,
   computed,
@@ -17,7 +18,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ReactiveFormsModule } from '@angular/forms';
-import { Observable, firstValueFrom, merge, startWith } from 'rxjs';
+import { Observable, firstValueFrom, map, merge, startWith } from 'rxjs';
 import { ApiError, asApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { SessionState } from '../../../core/session/session-state';
@@ -40,11 +41,11 @@ import { PurchasingApi } from '../../purchasing/purchasing-api';
 import { openLineLabel } from '../../purchasing/purchasing-presentation';
 import { OpenPurchaseOrderLine } from '../../purchasing/purchasing.models';
 import { ProjectContext } from '../../projects/project-context';
-import { ClientRequestId } from '../client-request-id';
+import { ClientRequestId } from '../../../shared/request-id';
 import { CostingApi } from '../costing-api';
 import { CostingReferenceState } from '../costing-reference';
 import { BudgetLine, CostEntry, CostEntryFields, LineFields } from '../costing.models';
-import { lineTotalMinor } from '../line-amount';
+import { lineTotalPreview } from '../line-total-preview';
 import {
   CUSTOM_CODE,
   LineForm,
@@ -135,7 +136,8 @@ export class LineDialog implements OnInit {
   protected readonly showSummary = signal(false);
   /** Set when the server says this supplier invoice is already recorded: the date of the earlier entry, if it named one. */
   protected readonly duplicate = signal<{ readonly date: string | null } | null>(null);
-  protected readonly previewMinor = signal<number | null>(null);
+  /** The line total as the server works it out, asked for once typing pauses. Set when the form is created. */
+  protected previewMinor: Signal<number | null> = signal(null);
   protected readonly division = signal('');
   protected readonly wbsChoice = signal('');
 
@@ -219,11 +221,17 @@ export class LineDialog implements OnInit {
     this.form = createLineForm(this.kind(), this.today);
 
     const controls = this.form.controls;
+    this.previewMinor = lineTotalPreview(
+      this.form.valueChanges.pipe(
+        startWith(null),
+        map(() => this.form.getRawValue()),
+      ),
+      this.injector,
+    );
     this.form.valueChanges
       .pipe(startWith(null), takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
         const value = this.form.getRawValue();
-        this.previewMinor.set(lineTotalMinor(value.quantity, value.unitCostMinor));
         this.division.set(value.division);
         this.wbsChoice.set(value.wbsChoice);
       });

@@ -7,6 +7,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { ApiError } from '../../core/api/api-error';
+import { leaveGuard } from '../../core/navigation/leave-guard';
+import { LeavePrompt } from '../../core/navigation/unsaved-work';
 import { SessionState } from '../../core/session/session-state';
 import { buttonNamed, flushMicrotasks, leave, settle, text, texts, type } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
@@ -51,8 +53,8 @@ async function open(url: string, api: Partial<Record<'create' | 'update' | 'get'
     providers: [
       provideRouter(
         [
-          { path: 'projects/new', component: ProjectFormPage },
-          { path: 'projects/:id/edit', component: ProjectFormPage },
+          { path: 'projects/new', component: ProjectFormPage, canDeactivate: [leaveGuard] },
+          { path: 'projects/:id/edit', component: ProjectFormPage, canDeactivate: [leaveGuard] },
           { path: 'projects/:id', component: Blank },
           { path: 'projects', component: Blank },
         ],
@@ -101,8 +103,50 @@ describe('ProjectFormPage (new project)', () => {
       contractPriceMinor: 125050,
       startDate: '2026-12-03',
       targetEndDate: '2027-03-01',
-    });
+    }, expect.stringMatching(/^[0-9a-f-]{36}$/));
     await flushMicrotasks(6);
+    expect(router.url).toBe('/projects/new-1');
+  });
+
+  it('sends the same request id when a failed save is tried again, so a retry can never make a second project', async () => {
+    const create = vi
+      .fn()
+      .mockReturnValueOnce(throwError(() => new Error('connection lost')))
+      .mockReturnValue(of({ ...existing, id: 'new-1' }));
+    const { harness, root } = await open('/projects/new', { create: create as never });
+
+    type(root, '[formControlName="name"]', 'Harbour Tower');
+    type(root, '[formControlName="startDate"]', '2026-12-03');
+    saveButton(root).click();
+    await settle(harness.fixture);
+    saveButton(root).click();
+    await settle(harness.fixture);
+
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1]![1]).toBe(create.mock.calls[0]![1]);
+    expect(create.mock.calls[0]![1]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('asks before leaving with typed work, stays when told to, and leaves without asking once saved', async () => {
+    const create = stub(() => of({ ...existing, id: 'new-1' }));
+    const { harness, root, router } = await open('/projects/new', { create });
+    const prompt = TestBed.inject(LeavePrompt);
+
+    type(root, '[formControlName="name"]', 'Harbour Tower');
+    type(root, '[formControlName="startDate"]', '2026-12-03');
+    await settle(harness.fixture);
+    const leaving = router.navigateByUrl('/projects');
+    // The router waits for the answer, so wait on microtasks rather than on a settled page.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(prompt.open()).toBe(true);
+    prompt.answer(false);
+    expect(await leaving).toBe(false);
+    expect(router.url).toBe('/projects/new');
+
+    saveButton(root).click();
+    await settle(harness.fixture);
+    await flushMicrotasks(6);
+    expect(prompt.open()).toBe(false);
     expect(router.url).toBe('/projects/new-1');
   });
 

@@ -15,32 +15,38 @@ export const PAYROLL_ROUTES: Routes = [
   },
   {
     path: 'new',
+    title: 'New payroll',
     canActivate: [permissionGuard(Permission.payrollRun)],
     loadComponent: () => import('./payroll-new-page').then((m) => m.PayrollNewPage),
   },
   // The 13th-month pay is prepared with payroll.run; it is then a payroll like any other (`:id`).
   {
     path: 'thirteenth-month',
+    title: '13th-month pay',
     canActivate: [permissionGuard(Permission.payrollRun)],
     loadComponent: () => import('./thirteenth-month-page').then((m) => m.ThirteenthMonthPage),
   },
   // The pay rules and the holiday calendar: read with payroll.read, changed with payrollrules.manage (the pages hide the controls).
   {
     path: 'rules',
+    title: 'Pay rules',
     loadComponent: () => import('./pay-rules-page').then((m) => m.PayRulesPage),
   },
   {
     path: 'holidays',
+    title: 'Holidays',
     loadComponent: () => import('./holidays-page').then((m) => m.HolidaysPage),
   },
   // The contribution and tax tables: read with payroll.read, added and changed with statutory.manage (the API checks the same).
   {
     path: 'statutory',
+    title: 'Contribution tables',
     pathMatch: 'full',
     loadComponent: () => import('./statutory-page').then((m) => m.StatutoryPage),
   },
   {
     path: 'statutory/new',
+    title: 'New contribution table',
     canActivate: [permissionGuard(Permission.statutoryManage)],
     loadComponent: () => import('./statutory-schedule-page').then((m) => m.StatutorySchedulePage),
   },
@@ -51,6 +57,7 @@ export const PAYROLL_ROUTES: Routes = [
   // The payslips of an approved payroll: read with payroll.read, like the payroll itself (the API checks the same).
   {
     path: ':id/payslips',
+    title: 'Payslips',
     canActivate: [permissionGuard(Permission.payrollRead)],
     loadComponent: () => import('./payslips-page').then((m) => m.PayslipsPage),
   },

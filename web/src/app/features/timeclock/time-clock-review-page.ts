@@ -5,7 +5,6 @@ import {
   effect,
   inject,
   input,
-  numberAttribute,
   signal,
   untracked,
 } from '@angular/core';
@@ -16,6 +15,7 @@ import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
+import { injectListQuery, listField } from '../../shared/list-query/list-query';
 import { formatDate, todayIn } from '../../shared/presentation/business-time';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
@@ -25,6 +25,7 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
+import { latestValue } from '../costing/resource-helpers';
 import { TimeClockApi } from './timeclock-api';
 import { AddScanDialog, ImportScansDialog, RemoveScanDialog } from './timeclock-dialogs';
 import {
@@ -402,7 +403,7 @@ import {
       gap: var(--space-2);
     }
 
-    @media (min-width: 640px) {
+    @media (min-width: 40rem) {
       .review-bar {
         grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
         align-items: end;
@@ -413,8 +414,11 @@ import {
 export class TimeClockReviewPage {
   /** From the address: `/time-clock/<project>` or `?projectId=`. */
   readonly projectId = input<string | undefined>(undefined);
-  readonly date = input<string | undefined>(undefined);
-  readonly page = input(1, { transform: (value: unknown) => numberAttribute(value, 1) });
+
+  /** The day and the page live in the address (`?date=2026-11-03&page=2`), like every other list. */
+  protected readonly query = injectListQuery({ date: listField.date() });
+  protected readonly date = computed(() => this.query.values().date || null);
+  protected readonly page = computed(() => this.query.values().page);
 
   private readonly api = inject(TimeClockApi);
   private readonly router = inject(Router);
@@ -438,9 +442,20 @@ export class TimeClockReviewPage {
     this.projectList.hasValue() ? this.projectList.value() : [],
   );
 
-  protected readonly day = signal<TimeClockDayList | null>(null);
-  protected readonly loading = signal(false);
-  protected readonly loadError = signal<ApiError | null>(null);
+  private readonly dayResource = rxResource({
+    params: () => {
+      const projectId = this.projectId();
+      return projectId ? { projectId, date: this.date(), page: this.page() } : undefined;
+    },
+    stream: ({ params }) => this.api.days(params.projectId, params.date, params.page),
+  });
+  /** The day as last read; it stays (dimmed) while the next page or day loads. */
+  protected readonly day = latestValue<TimeClockDayList>(this.dayResource);
+  protected readonly loading = computed(() => this.dayResource.isLoading());
+  protected readonly loadError = computed(() => {
+    const failure = this.dayResource.error();
+    return failure ? asApiError(failure) : null;
+  });
   protected readonly actionError = signal<ApiError | null>(null);
   protected readonly skipped = signal<ConfirmResult['skipped']>([]);
   protected readonly approved = signal<Readonly<Record<string, boolean>>>({});
@@ -475,23 +490,20 @@ export class TimeClockReviewPage {
   });
 
   constructor() {
+    // A different project, day or page starts with nothing approved and nothing skipped.
     effect(() => {
-      const projectId = this.projectId();
-      const date = this.date() ?? null;
-      const page = this.page();
+      this.projectId();
+      this.date();
+      this.page();
       untracked(() => {
         this.approved.set({});
         this.skipped.set([]);
-        if (projectId) void this.load(projectId, date, page);
-        else this.day.set(null);
       });
     });
   }
 
   protected reload(): void {
-    const projectId = this.projectId();
-    if (projectId)
-      void this.load(projectId, this.date() ?? this.day()?.workDate ?? null, this.page());
+    this.dayResource.reload();
   }
 
   protected chooseProject(event: Event): void {
@@ -505,14 +517,11 @@ export class TimeClockReviewPage {
   }
 
   protected goTo(date: string): void {
-    void this.router.navigate([], {
-      queryParams: { date, page: null },
-      queryParamsHandling: 'merge',
-    });
+    this.query.set({ date });
   }
 
   protected goToPage(page: number): void {
-    void this.router.navigate([], { queryParams: { page }, queryParamsHandling: 'merge' });
+    this.query.setPage(page);
   }
 
   protected approve(workerId: string, event: Event): void {
@@ -592,19 +601,6 @@ export class TimeClockReviewPage {
       this.actionError.set(asApiError(failure));
     } finally {
       this.confirming.set(null);
-    }
-  }
-
-  private async load(projectId: string, date: string | null, page: number): Promise<void> {
-    this.loading.set(true);
-    this.loadError.set(null);
-    try {
-      this.day.set(await firstValueFrom(this.api.days(projectId, date, page)));
-    } catch (failure) {
-      this.day.set(null);
-      this.loadError.set(asApiError(failure));
-    } finally {
-      this.loading.set(false);
     }
   }
 }

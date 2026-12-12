@@ -18,6 +18,10 @@ public sealed class ProgressEndpoints : IEndpointModule
             Results.Ok(await progress.GetAsync(projectId, asOf, ct)))
             .RequirePermission(Permissions.ProgressRead);
 
+        inProject.MapGet("/lines", async (Guid projectId, [FromQuery] string? division, [FromQuery] DateOnly? asOf, [AsParameters] PageQuery page,
+                ProgressService progress, CancellationToken ct) => Results.Ok(await progress.LinesAsync(projectId, division, asOf, page.ToRequest(), ct)))
+            .RequirePermission(Permissions.ProgressRead);
+
         inProject.MapPost("", async (Guid projectId, RecordProgressRequest request, ProgressService progress, CancellationToken ct) =>
         {
             var recorded = await progress.RecordAsync(projectId, request, ct);

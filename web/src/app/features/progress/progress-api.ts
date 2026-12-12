@@ -1,8 +1,10 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
+import { PagedResult } from '../../core/api/paged-result';
 import {
   Progress,
+  ProgressLine,
   ProgressHistoryPage,
   RecordProgressRequest,
   RecordProgressResult,
@@ -16,6 +18,22 @@ export class ProgressApi {
   /** Progress and earned value as of today. */
   get(projectId: string): Observable<Progress> {
     return this.http.get<Progress>(`/api/projects/${projectId}/progress`);
+  }
+
+  /** One page of a division's lines (`null` for the lines with no division), as the report counts them. */
+  lines(
+    projectId: string,
+    division: number | null,
+    page: number,
+    pageSize: number,
+  ): Observable<PagedResult<ProgressLine>> {
+    const params = new HttpParams()
+      .set('division', division === null ? 'none' : String(division))
+      .set('page', page)
+      .set('pageSize', pageSize);
+    return this.http.get<PagedResult<ProgressLine>>(`/api/projects/${projectId}/progress/lines`, {
+      params,
+    });
   }
 
   /** The change history of one budget line, newest first. */

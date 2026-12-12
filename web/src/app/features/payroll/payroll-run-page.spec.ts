@@ -4,7 +4,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, Subject, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { PageTitleState } from '../../core/layout/page-title-state';
 import { Permission } from '../../core/session/permissions';
@@ -100,6 +100,19 @@ async function open(
 }
 
 const actionButtons = (root: HTMLElement) => texts(root, '.head__actions .btn');
+
+describe('PayrollRunPage start-up requests', () => {
+  it('asks for the set-up status and the contributions together once the run is read, not one after the other', async () => {
+    // The status answer never arrives: if the figures waited for it they would never be asked for.
+    const status = stub(() => new Subject<never>());
+    const runStatutory = stub(() => of(noRemittance(run().id)));
+    const { get } = await open(run(), READER, {}, { status, runStatutory });
+
+    expect(get).toHaveBeenCalledTimes(1);
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(runStatutory).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('PayrollRunPage figures', () => {
   it('shows the period, the state and the API’s totals, formatted in the company currency', async () => {

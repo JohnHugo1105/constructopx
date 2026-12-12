@@ -13,6 +13,9 @@ public interface IUserRepository
     /// <summary>Usernames are unique across the whole system, because sign-in has no organization field.</summary>
     Task<bool> UsernameExistsAsync(string normalizedUsername, CancellationToken cancellationToken);
 
+    /// <summary>The user an earlier create with this request id made in this organization, or null.</summary>
+    Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
+
     Task<bool> AnyUserAsync(CancellationToken cancellationToken);
     Task<int> CountActiveAdministratorsAsync(CancellationToken cancellationToken);
     void Add(User user);
@@ -23,7 +26,8 @@ public sealed record SignInRequest(string? Username, string? Password);
 /// <param name="SetupCode">The setup code the operator set at install (<c>Bootstrap:Token</c>). The API checks it before the use case runs.</param>
 public sealed record BootstrapRequest(string? CompanyName, string? Username, string? DisplayName, string? Password, string? SetupCode = null);
 
-public sealed record CreateUserRequest(string? Username, string? DisplayName, string? Email, string? Password, IReadOnlyList<string>? Roles);
+public sealed record CreateUserRequest(string? Username, string? DisplayName, string? Email, string? Password, IReadOnlyList<string>? Roles,
+    string? ClientRequestId = null);
 
 public sealed record UpdateUserRequest(string? DisplayName, string? Email, IReadOnlyList<string>? Roles, int Version);
 

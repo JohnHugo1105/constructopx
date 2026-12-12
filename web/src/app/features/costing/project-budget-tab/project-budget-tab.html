@@ -284,7 +284,7 @@
     confirmLabel="Remove budget line"
     [perform]="performRemove"
     (done)="removed()"
-    (reloadRequested)="removalOutdated()"
+    (reloaded)="removalOutdated()"
     (dismissed)="removing.set(null)"
   />
 }

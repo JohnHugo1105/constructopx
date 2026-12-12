@@ -2,6 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { Button } from '../button/button';
 import { Icon } from '../icon/icon';
 
+/** "projects" to "project" for a count of one; a noun that does not end in "s" is left alone. */
+function singular(noun: string): string {
+  return noun.endsWith('ies') ? `${noun.slice(0, -3)}y` : noun.endsWith('s') ? noun.slice(0, -1) : noun;
+}
+
 /**
  * Previous and next for a list the server pages. It shows nothing while everything fits on one page. It only reports the
  * wanted page; the page owns the query (see ListQuery) and loads the rows.
@@ -11,6 +16,8 @@ import { Icon } from '../icon/icon';
   imports: [Button, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <!-- Announced politely after a search, filter or page change; the focus stays on the control that was used. -->
+    <p class="visually-hidden" role="status" aria-live="polite" aria-atomic="true">{{ announcement() }}</p>
     @if (pageCount() > 1) {
       <nav class="pager" aria-label="Pages">
         <p class="pager__summary">
@@ -92,6 +99,12 @@ export class Pager {
   protected readonly pageCount = computed(() =>
     Math.max(1, Math.ceil(this.total() / this.pageSize())),
   );
+  /** What a screen reader hears when the list changes: "12 projects", or "12 projects, page 2 of 5". */
+  protected readonly announcement = computed(() => {
+    const total = this.total();
+    const count = `${total} ${total === 1 ? singular(this.noun()) : this.noun()}`;
+    return this.pageCount() > 1 ? `${count}, page ${this.page()} of ${this.pageCount()}` : count;
+  });
   protected readonly first = computed(() =>
     this.total() === 0 ? 0 : (this.page() - 1) * this.pageSize() + 1,
   );

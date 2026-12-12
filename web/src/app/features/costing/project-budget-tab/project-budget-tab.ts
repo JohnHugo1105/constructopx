@@ -22,7 +22,7 @@ import { describeBasis } from '../figures';
 import { CostPosition } from '../ui/cost-position';
 import { FilterToggle } from '../ui/filter-toggle';
 import { LineDialog } from '../ui/line-dialog';
-import { ReasonDialog } from '../ui/reason-dialog';
+import { ReasonDialog } from '../../../shared/ui/reason-dialog/reason-dialog';
 import { BudgetLinesList } from './budget-lines-list';
 import { BudgetState } from './budget-state';
 import { CostBreakdown } from './cost-breakdown';

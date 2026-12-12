@@ -33,7 +33,7 @@ import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
-import { describeFormFailure } from './form-failure';
+import { describeFormFailure } from '../../shared/forms/form-failure';
 import {
   categoryChoice,
   designationProblem,
@@ -68,7 +68,7 @@ const SERVER_FIELD_NAMES = { rateMinor: 'rate' } as const;
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Change pay rate" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Change pay rate" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           {{ worker().fullName }} is now paid {{ nowLine() }}. The new rate is added to their pay

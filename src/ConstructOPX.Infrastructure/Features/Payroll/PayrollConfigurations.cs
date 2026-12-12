@@ -157,9 +157,11 @@ internal sealed class CompanyHolidayConfiguration : IEntityTypeConfiguration<Com
         builder.HasKey(item => item.Id);
         builder.Property(item => item.Name).HasMaxLength(CompanyHoliday.MaximumNameLength).IsRequired();
         builder.Property(item => item.Type).HasConversion<string>().HasMaxLength(20);
+        builder.Property(item => item.ClientRequestId).HasMaxLength(80);
 
         // One holiday per date.
         builder.HasIndex(item => new { item.TenantId, item.Date }).IsUnique();
+        builder.HasIndex(item => new { item.TenantId, item.ClientRequestId }).IsUnique().HasFilter("[ClientRequestId] IS NOT NULL");
     }
 }
 

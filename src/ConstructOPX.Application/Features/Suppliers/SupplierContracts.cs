@@ -10,6 +10,9 @@ public interface ISupplierRepository
 
     Task<bool> NameExistsAsync(string normalizedName, Guid? excludeSupplierId, CancellationToken cancellationToken);
 
+    /// <summary>The firm an earlier create with this request id made, or null.</summary>
+    Task<Guid?> FindIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken);
+
     void Add(Supplier supplier);
 }
 
@@ -35,7 +38,7 @@ public sealed record SupplierDto(Guid Id, string Name, bool IsSupplier, bool IsS
 /// <param name="IsSupplier">Buys materials and equipment from this firm.</param>
 /// <param name="IsSubcontractor">Hires this firm to do work.</param>
 public sealed record SaveSupplierRequest(string? Name, bool IsSupplier, bool IsSubcontractor, string? Tin, string? ContactPerson, string? Phone,
-    string? Email, string? Address, string? Notes, int Version);
+    string? Email, string? Address, string? Notes, int Version, string? ClientRequestId = null);
 
 public static class SupplierMapper
 {

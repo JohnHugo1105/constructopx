@@ -30,7 +30,7 @@ import { Button } from '../../shared/ui/button/button';
 import { Control } from '../../shared/ui/form-field/control';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
-import { newRequestId } from '../workforce/request-id';
+import { newRequestId } from '../../shared/request-id';
 import { PayrollApi } from './payroll-api';
 import { checkPeriod, defaultPeriod } from './payroll-rules';
 import { StatutoryApi } from './statutory-api';

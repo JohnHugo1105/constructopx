@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { leaveGuard } from '../../core/navigation/leave-guard';
 import { permissionGuard } from '../../core/session/auth-guards';
 import { Permission } from '../../core/session/permissions';
 
@@ -15,12 +16,16 @@ export const PURCHASING_ROUTES: Routes = [
   },
   {
     path: 'orders/new',
+    title: 'New purchase order',
     canActivate: [permissionGuard(Permission.purchasingManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./order-form-page').then((m) => m.OrderFormPage),
   },
   {
     path: 'orders/:id/edit',
+    title: 'Edit draft order',
     canActivate: [permissionGuard(Permission.purchasingManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./order-form-page').then((m) => m.OrderFormPage),
   },
   {
@@ -29,18 +34,22 @@ export const PURCHASING_ROUTES: Routes = [
   },
   {
     path: 'suppliers',
+    title: 'Suppliers',
     pathMatch: 'full',
     canActivate: [permissionGuard(Permission.suppliersRead)],
     loadComponent: () => import('./suppliers-page').then((m) => m.SuppliersPage),
   },
   {
     path: 'suppliers/new',
+    title: 'Add a firm',
     canActivate: [permissionGuard(Permission.suppliersManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./supplier-form-page').then((m) => m.SupplierFormPage),
   },
   {
     path: 'suppliers/:id',
     canActivate: [permissionGuard(Permission.suppliersRead)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./supplier-form-page').then((m) => m.SupplierFormPage),
   },
 ];

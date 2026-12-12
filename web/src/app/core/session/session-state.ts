@@ -1,3 +1,4 @@
+import { clearDraftsOf } from '../drafts/draft-owner';
 import { Injectable, Signal, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DEFAULT_TIME_ZONE } from '../../shared/presentation/business-time';
@@ -17,6 +18,11 @@ export class SessionState {
   /** The full session, or null while nobody is signed in. */
   readonly session = this.current.asReadonly();
   readonly isSignedIn = computed(() => this.current() !== null);
+  /** Who is signed in and for which company, for keying data kept in this browser (drafts). Null when signed out. */
+  readonly owner = computed(() => {
+    const session = this.current();
+    return session ? { tenantId: session.tenantId, userId: session.userId } : null;
+  });
   readonly displayName = computed(() => this.current()?.displayName ?? '');
   readonly username = computed(() => this.current()?.username ?? '');
   readonly organizationName = computed(() => this.current()?.organizationName ?? '');
@@ -56,13 +62,14 @@ export class SessionState {
 
   /** Called once before the app starts: gets the anti-forgery cookie and finds out whether a session already exists. */
   async initialize(): Promise<void> {
-    await this.ensureCsrf();
-    try {
-      this.current.set(await firstValueFrom(this.api.session()));
-    } catch {
-      // A 401 simply means nobody is signed in. Any other failure also leaves the app signed out, and the sign-in page explains.
-      this.current.set(null);
-    }
+    // The anti-forgery cookie and the session do not depend on each other, so both are asked for at once: one round trip of
+    // waiting at start-up instead of two.
+    const [, session] = await Promise.all([
+      this.ensureCsrf(),
+      firstValueFrom(this.api.session()).catch(() => null),
+    ]);
+    // A 401 simply means nobody is signed in. Any other failure also leaves the app signed out, and the sign-in page explains.
+    this.current.set(session);
   }
 
   /** Fetches a fresh anti-forgery cookie. Safe to call at any time; a failure is not worth stopping for. */
@@ -109,6 +116,10 @@ export class SessionState {
   /** Signs out on the server, then forgets the session here. If the server cannot be reached the person stays signed in. */
   async signOut(): Promise<void> {
     await firstValueFrom(this.api.signOut());
+    // Signing out on purpose removes the drafts kept in this browser, so the next person on a shared phone finds none. A session
+    // that merely expired keeps them: the person comes back to them after signing in again.
+    const owner = this.owner();
+    if (owner) clearDraftsOf(owner);
     this.clear();
   }
 

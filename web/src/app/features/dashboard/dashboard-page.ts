@@ -8,6 +8,7 @@ import { Button } from '../../shared/ui/button/button';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { Icon } from '../../shared/ui/icon/icon';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { Pager } from '../../shared/ui/pager/pager';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../shared/ui/viewport/viewport';
@@ -17,12 +18,12 @@ import { CommitmentLine } from '../costing/ui/commitment-line';
 import { isForecastOver } from '../costing/costing.models';
 import { CostPosition } from '../costing/ui/cost-position';
 import { injectMinWidth } from '../costing/ui/container-width';
-import { ScrollRegion } from '../costing/ui/scroll-region';
+import { ScrollRegion } from '../../shared/ui/scroll-region/scroll-region';
 import { UsedBar } from '../costing/ui/used-bar';
 import { PROJECT_STATUS } from '../projects/project-status';
 import { DashboardState } from './dashboard-state';
 import { ForecastChip } from './forecast-chip';
-import { leadFact, sortDashboardRows } from './dashboard-rows';
+import { leadFact } from './dashboard-rows';
 
 /**
  * The dashboard: one fact first ("2 projects need attention"), the company's budget against spent cost in a quiet band, then a
@@ -43,6 +44,7 @@ import { leadFact, sortDashboardRows } from './dashboard-rows';
     CommitmentLine,
     ForecastChip,
     ScrollRegion,
+    Pager,
     UsedBar,
   ],
   providers: [DashboardState],
@@ -61,7 +63,7 @@ export class DashboardPage {
 
   protected readonly lead = computed(() => {
     const data = this.state.dashboard();
-    return data ? leadFact(data.projects, data.totals.forecastOverBudgetCount ?? 0) : null;
+    return data ? leadFact(data.totals.healthCounts, data.totals.forecastOverBudgetCount ?? 0) : null;
   });
 
   protected readonly basisLine = computed(() => {
@@ -76,16 +78,16 @@ export class DashboardPage {
   });
 
   /** Margins have a column only when at least one project has a contract price to work them out from. */
-  protected readonly showMargin = computed(() =>
-    (this.state.dashboard()?.projects ?? []).some((row) => row.marginAfterActualMinor !== null),
+  protected readonly showMargin = computed(
+    () => (this.state.dashboard()?.totals.contractPriceMinor ?? null) !== null,
   );
 
-  /** The rows worst first, with their words and amounts worked out so the template only prints them. */
+  /** One page of rows, worst first as the server sorts them, with their words and amounts worked out so the template only prints them. */
   protected readonly rows = computed(() => {
     const data = this.state.dashboard();
     if (!data) return [];
     const currency = this.session.currencyCode();
-    return sortDashboardRows(data.projects).map((row) => {
+    return data.projects.map((row) => {
       const health = presentHealth(row.health);
       const idle = row.health === 'NoActivity';
       const margin = row.marginAfterActualMinor;

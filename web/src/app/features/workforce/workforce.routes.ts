@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { leaveGuard } from '../../core/navigation/leave-guard';
 import { permissionGuard } from '../../core/session/auth-guards';
 import { Permission } from '../../core/session/permissions';
 
@@ -15,11 +16,14 @@ export const WORKFORCE_ROUTES: Routes = [
   },
   {
     path: 'new',
+    title: 'Add a worker',
     canActivate: [permissionGuard(Permission.workforceManage)],
+    canDeactivate: [leaveGuard],
     loadComponent: () => import('./worker-form-page').then((m) => m.WorkerFormPage),
   },
   {
     path: ':id/edit',
+    title: 'Edit worker',
     canActivate: [permissionGuard(Permission.workforceManage)],
     loadComponent: () => import('./worker-profile-page').then((m) => m.WorkerProfilePage),
   },

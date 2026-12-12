@@ -23,8 +23,10 @@ import {
   COLUMNS_ID,
   FOOTINGS_ID,
   manyLinesFixture,
+  linesPage,
   progressFixture,
   untouchedFixture,
+  withoutLines,
 } from '../testing/progress-fixtures';
 import { ProjectProgressTab } from './project-progress-tab';
 
@@ -44,7 +46,10 @@ const WRITER = [...READER, Permission.progressWrite];
 
 async function open(options: Options = {}) {
   const api = {
-    get: stub(() => of(options.report ?? progressFixture())),
+    get: stub(() => of(withoutLines(options.report ?? progressFixture()))),
+    lines: stub((_project, division, page, pageSize) =>
+      of(linesPage(options.report ?? progressFixture(), division as number | null, page as number, pageSize as number)),
+    ),
     history: stub(() => of({ items: [], total: 0, page: 1, pageSize: 10 })),
     record: stub(() => of({ asOfDate: '2026-11-02', linesUpdated: 1, recordedAtUtc: '2026-11-02T03:00:00Z' })),
     ...options.api,
@@ -179,8 +184,10 @@ describe('ProjectProgressTab: the lines', () => {
   });
 
   it('starts folded and draws only part of a very long division until asked for more', async () => {
-    const { harness, root } = await open({ report: manyLinesFixture(100) });
+    const { harness, root, api } = await open({ report: manyLinesFixture(100) });
     expect(root.querySelectorAll('.line').length).toBe(0);
+    // The report carries no lines: none are fetched until a division is opened.
+    expect(api.lines).not.toHaveBeenCalled();
 
     root.querySelector<HTMLButtonElement>('.division__head')!.click();
     await settle(harness.fixture);
@@ -189,6 +196,11 @@ describe('ProjectProgressTab: the lines', () => {
     buttonNamed(root, 'Show more lines (60 left)').click();
     await settle(harness.fixture);
     expect(root.querySelectorAll('.line').length).toBe(80);
+    // A page of 40 at a time, never the whole division.
+    expect(api.lines.mock.calls.map((call) => [call[2], call[3]])).toEqual([
+      [1, 40],
+      [2, 40],
+    ]);
   });
 
   it('shows a line that was never updated as not updated yet', async () => {

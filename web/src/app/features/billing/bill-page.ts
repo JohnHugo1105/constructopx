@@ -28,7 +28,7 @@ import { BillingApi } from './billing-api';
 import { BILL_KIND, billActions, billName, billStatus, paymentMethodLabel } from './billing-rules';
 import { Bill, BillPayment } from './billing.models';
 import { PaymentDialog } from './payment-dialog';
-import { ReasonDialog } from './reason-dialog';
+import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
 import { Discussion } from '../collaboration/discussion';
 
 type ReasonAction = 'void' | 'discard' | { readonly payment: BillPayment };

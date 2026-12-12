@@ -20,7 +20,7 @@ import { Button } from '../../shared/ui/button/button';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { ReasonDialog } from '../costing/ui/reason-dialog';
+import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
 import { ReceiveDeliveryDialog } from './receive-delivery-dialog';
 import { ReceivingApi } from './receiving-api';
 import {

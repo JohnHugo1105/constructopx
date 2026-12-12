@@ -20,6 +20,7 @@ import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
+import { ClientRequestId } from '../../shared/request-id';
 import { PayRulesApi } from './pay-rules-api';
 import { CompanyHoliday, HolidayType } from './payroll.models';
 import { HOLIDAY_TYPE_LABEL } from './premium-rules';
@@ -33,7 +34,7 @@ import { HOLIDAY_TYPE_LABEL } from './premium-rules';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, FieldGroup, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog
+    <app-dialog [hasChanges]="form.dirty"
       [title]="holiday() ? 'Change holiday' : 'Add holiday'"
       [locked]="saving()"
       (closed)="dismissed.emit()"
@@ -106,6 +107,7 @@ export class HolidayDialog implements OnInit {
   readonly reloaded = output<void>();
 
   private readonly api = inject(PayRulesApi);
+  private readonly requestId = new ClientRequestId();
   private readonly dialog = viewChild.required(Dialog);
   private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('formElement');
   private readonly focusInvalid = injectFocusFirstInvalid();
@@ -162,7 +164,7 @@ export class HolidayDialog implements OnInit {
         await firstValueFrom(
           current
             ? this.api.changeHoliday(current.id, name.trim(), type as HolidayType, current.version)
-            : this.api.addHoliday(date, name.trim(), type as HolidayType),
+            : this.api.addHoliday(date, name.trim(), type as HolidayType, this.requestId.current),
         ),
       );
     } catch (failure) {

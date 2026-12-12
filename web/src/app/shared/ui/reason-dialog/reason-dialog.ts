@@ -9,48 +9,59 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Observable, firstValueFrom } from 'rxjs';
-import { ApiError, asApiError } from '../../core/api/api-error';
-import { injectFocusFirstInvalid } from '../../shared/forms/server-errors';
-import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
-import { Button } from '../../shared/ui/button/button';
-import { Dialog } from '../../shared/ui/dialog/dialog';
-import { Control } from '../../shared/ui/form-field/control';
-import { FormField } from '../../shared/ui/form-field/form-field';
-import { describeFormFailure } from '../workforce/form-failure';
-import { Bill } from './billing.models';
+import { ApiError, asApiError } from '../../../core/api/api-error';
+import { describeFormFailure } from '../../forms/form-failure';
+import { injectFocusFirstInvalid } from '../../forms/server-errors';
+import { ApiErrorAlert } from '../api-error-alert/api-error-alert';
+import { Button } from '../button/button';
+import { Dialog } from '../dialog/dialog';
+import { Control } from '../form-field/control';
+import { FormField } from '../form-field/form-field';
 
 let nextFormId = 0;
 
 /**
- * Asks why before something is voided or discarded, then runs the action. A bill or a payment is never deleted: the reason stays
- * on record. The parent says what happens in `message` and passes the request to make with the reason.
+ * Asks why before a record is voided, removed, cancelled or discarded, then does it. Nothing is deleted: the reason stays on the
+ * record. The page says what will happen in `message` (or in content placed inside the tag), names the result on the confirm
+ * button, and hands in `perform`, the request to make with the trimmed reason.
+ *
+ * The dialog stays open with the typed reason when the server refuses, puts field messages under the field, shows anything else
+ * above the form, and offers a reload when someone else changed the record first (`reloaded`).
  */
 @Component({
   selector: 'app-reason-dialog',
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog
+      [hasChanges]="form.dirty"
+      [title]="title()"
+      [locked]="saving()"
+      (closed)="dismissed.emit()"
+    >
       <div class="stack">
-        <p>{{ message() }}</p>
+        @if (message()) {
+          <p>{{ message() }}</p>
+        }
+        <ng-content />
 
         @if (error(); as problem) {
           <app-api-error-alert
             [error]="problem"
             [extra]="extra()"
             [allowRetry]="problem.status === 409"
-            reloadLabel="Reload bill"
+            [reloadLabel]="reloadLabel()"
             (reload)="reloaded.emit()"
           />
         }
 
         <form [id]="formId" class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
           <app-form-field
-            [label]="label()"
+            [label]="reasonLabel()"
             [control]="form.controls.reason"
-            requiredMessage="Say why, so the record explains itself later."
+            [requiredMessage]="requiredMessage()"
           >
-            <textarea appControl formControlName="reason" rows="3" maxlength="300"></textarea>
+            <textarea appControl formControlName="reason" rows="3" maxlength="300" data-autofocus></textarea>
           </app-form-field>
         </form>
       </div>
@@ -66,17 +77,25 @@ let nextFormId = 0;
     </app-dialog>
   `,
 })
-export class ReasonDialog {
+export class ReasonDialog<T = unknown> {
   readonly title = input.required<string>();
-  readonly message = input.required<string>();
-  readonly label = input('Why?');
+  /** What will happen, in plain words. Leave empty and place content inside the tag when it needs more than a sentence. */
+  readonly message = input('');
+  readonly reasonLabel = input('Why?');
+  readonly requiredMessage = input('Say why, so the record explains itself later.');
+  /** Names the result: "Void cost", "Remove budget line". */
   readonly confirmLabel = input.required<string>();
-  readonly keepLabel = input('Keep it');
+  /** The button that leaves things as they are: "Keep claim". */
+  readonly keepLabel = input('Cancel');
+  readonly reloadLabel = input('Reload');
   /** The request to make with the reason the person typed. */
-  readonly action = input.required<(reason: string) => Observable<Bill>>();
+  readonly perform = input.required<(reason: string) => Observable<T>>();
 
-  readonly done = output<Bill>();
+  /** The change went through, with what the server returned. */
+  readonly done = output<T>();
+  /** The dialog was dismissed without changing anything. */
   readonly dismissed = output<void>();
+  /** The record changed under the person: the page should refetch it. */
   readonly reloaded = output<void>();
 
   private readonly dialog = viewChild.required(Dialog);
@@ -100,16 +119,20 @@ export class ReasonDialog {
 
   protected async submit(): Promise<void> {
     if (this.saving()) return;
+    // A reason of only spaces counts as empty; what is sent is trimmed.
+    const reason = this.form.controls.reason.value.trim();
     this.form.markAllAsTouched();
+    if (reason === '') this.form.controls.reason.setErrors({ required: true });
     if (this.form.invalid) {
       this.focusInvalid(this.formElement()?.nativeElement);
       return;
     }
+
     this.saving.set(true);
     this.error.set(null);
     this.extra.set([]);
     try {
-      this.done.emit(await firstValueFrom(this.action()(this.form.getRawValue().reason.trim())));
+      this.done.emit(await firstValueFrom(this.perform()(reason)));
     } catch (failure) {
       const outcome = describeFormFailure(this.form, asApiError(failure));
       this.error.set(outcome.alert);

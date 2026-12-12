@@ -1,3 +1,4 @@
+import { dirtyOf, protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -25,7 +26,7 @@ import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
-import { newRequestId } from './request-id';
+import { newRequestId } from '../../shared/request-id';
 import { WorkforceApi } from './workforce-api';
 import { NO_REST_DAY, REST_DAY_CHOICES, REST_DAY_HINT, RestDayChoice } from './worker-rest-day';
 import { DEFAULT_STATUTORY, STATUTORY_CHOICES, statutoryWords } from './worker-statutory';
@@ -275,6 +276,9 @@ export class WorkerFormPage {
   });
 
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
   protected readonly showSummary = signal(false);
@@ -319,6 +323,7 @@ export class WorkerFormPage {
         }),
       );
       this.toast.success('Worker hired.');
+      this.form.markAsPristine();
       await this.router.navigate(['/workers', hired.id]);
     } catch (failure) {
       const problem = asApiError(failure);

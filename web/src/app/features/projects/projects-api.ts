@@ -28,8 +28,9 @@ export class ProjectsApi {
     return this.http.get<Project>(`/api/projects/${id}`);
   }
 
-  create(details: ProjectDetails): Observable<Project> {
-    return this.http.post<Project>('/api/projects', details);
+  /** `clientRequestId` makes a repeated send (a double tap, a retry after a dropped connection) return the same project. */
+  create(details: ProjectDetails, clientRequestId: string): Observable<Project> {
+    return this.http.post<Project>('/api/projects', { ...details, clientRequestId });
   }
 
   update(id: string, details: ProjectDetails, version: number): Observable<Project> {

@@ -115,6 +115,8 @@ describe('SupplierFormPage', () => {
 
     expect(purchasing.createSupplier).toHaveBeenCalledTimes(1);
     expect(purchasing.createSupplier.mock.calls[0]![0]).toMatchObject({ name: 'Cebu Formworks', isSupplier: true, isSubcontractor: true, email: null, tin: null });
+    // The request id lets the server answer a repeated send with the firm it already made.
+    expect(purchasing.createSupplier.mock.calls[0]![1]).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('saves a change with the version it opened and archives with a confirmation', async () => {

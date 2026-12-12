@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, OnInit, Signal, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { map, startWith } from 'rxjs';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { SessionState } from '../../core/session/session-state';
 import { formatMoney } from '../../shared/presentation/money';
@@ -15,7 +16,7 @@ import { NumberInput } from '../../shared/ui/inputs/number-input';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { CostingReferenceState } from '../costing/costing-reference';
 import { ItemType, VatTreatment } from '../costing/costing.models';
-import { lineTotalMinor } from '../costing/line-amount';
+import { lineTotalPreview } from '../costing/line-total-preview';
 import { PurchaseOrderLineFields } from './purchasing.models';
 
 /** The standard code a line is classified under, or '' for none. A line of an order uses the standard list only. */
@@ -60,7 +61,8 @@ export class OrderLineDialog implements OnInit {
 
   protected readonly reference = this.referenceState.reference;
   protected readonly showSummary = signal(false);
-  protected readonly previewMinor = signal<number | null>(null);
+  /** The line total as the server works it out, asked for once typing pauses. */
+  protected readonly previewMinor: Signal<number | null>;
   protected readonly division = signal('');
 
   protected readonly form = new FormGroup({
@@ -88,9 +90,15 @@ export class OrderLineDialog implements OnInit {
 
   constructor() {
     void this.referenceState.load();
+    this.previewMinor = lineTotalPreview(
+      this.form.valueChanges.pipe(
+        startWith(null),
+        map(() => this.form.getRawValue()),
+      ),
+      inject(Injector),
+    );
     this.form.valueChanges.pipe(takeUntilDestroyed()).subscribe(() => {
       const value = this.form.getRawValue();
-      this.previewMinor.set(lineTotalMinor(value.quantity, value.unitCostMinor));
       this.division.set(value.division);
     });
   }

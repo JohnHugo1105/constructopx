@@ -174,6 +174,10 @@ internal sealed class PayRulesRepository(ConstructOpxDbContext db) : IPayRulesRe
     public Task<CompanyHoliday?> GetHolidayAsync(Guid id, CancellationToken cancellationToken) =>
         db.Set<CompanyHoliday>().SingleOrDefaultAsync(holiday => holiday.Id == id, cancellationToken);
 
+    public async Task<Guid?> FindHolidayIdByClientRequestAsync(string clientRequestId, CancellationToken cancellationToken) =>
+        await db.Set<CompanyHoliday>().AsNoTracking().Where(holiday => holiday.ClientRequestId == clientRequestId).Select(holiday => (Guid?)holiday.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
     public Task<bool> HolidayExistsOnAsync(DateOnly date, CancellationToken cancellationToken) =>
         db.Set<CompanyHoliday>().AnyAsync(holiday => holiday.Date == date, cancellationToken);
 

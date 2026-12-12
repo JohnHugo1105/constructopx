@@ -43,7 +43,7 @@ export interface AssignTarget {
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, Alert, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" [title]="title()" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>{{ intro() }}</p>
 

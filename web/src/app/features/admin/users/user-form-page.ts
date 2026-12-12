@@ -1,3 +1,4 @@
+import { dirtyOf, protectUnsavedWork } from '../../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -12,6 +13,7 @@ import {
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { ClientRequestId } from '../../../shared/request-id';
 import { firstValueFrom, startWith } from 'rxjs';
 import { ApiError, asApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../core/notifications/toast-service';
@@ -58,6 +60,7 @@ export class UserFormPage implements OnInit {
 
   private readonly api = inject(UsersApi);
   private readonly router = inject(Router);
+  private readonly requestId = new ClientRequestId();
   private readonly toast = inject(ToastService);
 
   protected readonly roles = ROLES;
@@ -95,6 +98,9 @@ export class UserFormPage implements OnInit {
   protected readonly loaded = signal<UserAccount | null>(null);
   protected readonly loadingUser = signal(false);
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
   protected readonly showSummary = signal(false);
@@ -165,12 +171,15 @@ export class UserFormPage implements OnInit {
             email,
             password: value.password,
             roles: value.roles,
+            clientRequestId: this.requestId.current,
           }),
         );
         this.toast.success(
           `${value.displayName.trim()} can now sign in with the temporary password.`,
         );
       }
+      this.form.markAsPristine();
+      this.requestId.renew();
       await this.router.navigateByUrl('/admin/users');
     } catch (failure) {
       const problem = asApiError(failure);

@@ -259,33 +259,37 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
         var dashboard = await client.GetAsync<DashboardDto>("/api/reports/dashboard");
 
         Assert.Equal("IncludingVat", dashboard.Basis);
-        Assert.Equal(["A Tower", "B Villas", "C Clinic"], dashboard.Projects.Select(row => row.Name));
+        // Worst first: over budget, then on track, then no activity.
+        Assert.Equal(["B Villas", "A Tower", "C Clinic"], dashboard.Projects.Select(row => row.Name));
         var rows = dashboard.Projects.Select(row => (row.Id, row.Status, row.ContractPriceMinor, row.BudgetMinor, row.ActualMinor, row.RemainingMinor, row.UsedBps,
             row.Health, row.MarginAfterActualMinor, row.BudgetMarginMinor)).ToArray();
         Assert.Equal(new (Guid, string, long?, long, long, long, int?, string, long?, long?)[]
         {
-            // 40,000 of 100,000 = 40%; margin 600,000 - 40,000 = 560,000, on budget 600,000 - 100,000 = 500,000.
-            (a.Id, "Active", 600_000, 100_000, 40_000, 60_000, 4_000, "OnTrack", 560_000, 500_000),
             // 60,000 of 50,000 = 120%, over by 10,000. No contract price, so no margin.
             (b.Id, "Planning", null, 50_000, 60_000, -10_000, 12_000, "OverBudget", null, null),
+            // 40,000 of 100,000 = 40%; margin 600,000 - 40,000 = 560,000, on budget 600,000 - 100,000 = 500,000.
+            (a.Id, "Active", 600_000, 100_000, 40_000, 60_000, 4_000, "OnTrack", 560_000, 500_000),
             // Nothing budgeted or spent. The whole contract price is margin so far.
             (c.Id, "Planning", 300_000, 0, 0, 0, null, "NoActivity", 300_000, 300_000)
         }, rows);
 
         // Overall: budget 150,000, actual 100,000, remaining 50,000, 66.67%. The price and margins add up only projects that have a price (A and C).
-        Assert.Equal(new DashboardTotalsDto(3, 900_000, 150_000, 100_000, 50_000, 6_667, "OnTrack", 860_000, 800_000), dashboard.Totals);
+        Assert.Equal(new DashboardTotalsDto(3, 900_000, 150_000, 100_000, 50_000, 6_667, "OnTrack", 860_000, 800_000, HealthCounts: new DashboardHealthCountsDto(1, 0, 0, 1)),
+            dashboard.Totals);
 
         // With archived projects: D adds budget 10,000 and a contract price of 100,000 (margin 100,000 now, 90,000 on budget).
         var all = await client.GetAsync<DashboardDto>("/api/reports/dashboard?includeArchived=true");
-        Assert.Equal(["A Tower", "B Villas", "C Clinic", "D Annex"], all.Projects.Select(row => row.Name));
-        Assert.Equal("Archived", all.Projects[3].Status);
-        Assert.Equal(new DashboardTotalsDto(4, 1_000_000, 160_000, 100_000, 60_000, 6_250, "OnTrack", 960_000, 890_000), all.Totals);
+        Assert.Equal(["B Villas", "A Tower", "D Annex", "C Clinic"], all.Projects.Select(row => row.Name));
+        Assert.Equal("Archived", all.Projects[2].Status);
+        Assert.Equal(new DashboardTotalsDto(4, 1_000_000, 160_000, 100_000, 60_000, 6_250, "OnTrack", 960_000, 890_000, HealthCounts: new DashboardHealthCountsDto(1, 0, 0, 2)),
+            all.Totals);
 
         // The dashboard and each project page come from the same calculation.
         var summary = await client.GetAsync<CostSummaryDto>($"/api/projects/{a.Id}/cost-summary");
-        Assert.Equal(dashboard.Projects[0].BudgetMinor, summary.Position.BudgetMinor);
-        Assert.Equal(dashboard.Projects[0].ActualMinor, summary.Position.ActualMinor);
-        Assert.Equal(dashboard.Projects[0].MarginAfterActualMinor, summary.MarginAfterActualMinor);
+        var rowA = dashboard.Projects.Single(row => row.Id == a.Id);
+        Assert.Equal(rowA.BudgetMinor, summary.Position.BudgetMinor);
+        Assert.Equal(rowA.ActualMinor, summary.Position.ActualMinor);
+        Assert.Equal(rowA.MarginAfterActualMinor, summary.MarginAfterActualMinor);
     }
 
     [SqlServerFact]
@@ -308,6 +312,43 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
         // forecast flag this was 4 + sources; now it is 5 + sources: the forecast reads the lines with progress in one more statement, and
         // when no project has any progress it stops there (with progress it is 6 + sources: CostingProgressForecastApiTests).
         Assert.Equal(5 + _factory.CommitmentSourceCount(), large);
+    }
+
+    [SqlServerFact]
+    public async Task The_dashboard_returns_twenty_projects_at_a_time_worst_first_with_totals_for_all_of_them()
+    {
+        var (client, _) = await AdminAsync();
+        using var _c = client;
+        for (var index = 0; index < 22; index++) await MakeProjectWithActivityAsync(client, $"Project {index:00}");
+        var over = await CreateProjectAsync(client, "Zulu Over");
+        await AddLine(client, over.Id, "Budget", "Material", 1_000, "3300");
+        await AddCost(client, over.Id, "Invoice", "Material", 5_000, "3300");
+
+        var first = await client.GetAsync("/api/reports/dashboard");
+        var firstBytes = (await first.Content.ReadAsByteArrayAsync()).Length;
+        var page1 = await client.ReadAsync<DashboardDto>(first);
+        var page2 = await client.GetAsync<DashboardDto>("/api/reports/dashboard?page=2");
+        var everything = await client.GetAsync("/api/reports/dashboard?pageSize=100");
+        var everythingBytes = (await everything.Content.ReadAsByteArrayAsync()).Length;
+
+        Assert.Equal(20, page1.Projects.Count);
+        Assert.Equal(3, page2.Projects.Count);
+        Assert.Equal(1, page1.Page);
+        Assert.Equal(2, page2.Page);
+        Assert.Equal(20, page1.PageSize);
+        // The over-budget project is first although its name sorts last; every other project follows by name.
+        Assert.Equal("Zulu Over", page1.Projects[0].Name);
+        Assert.Equal("Project 00", page1.Projects[1].Name);
+        Assert.Equal("Project 21", page2.Projects[^1].Name);
+        // The totals add up all 23 projects, whichever page is read, from the one calculation.
+        Assert.Equal(23, page1.Totals.ProjectCount);
+        Assert.Equal(page1.Totals, page2.Totals);
+        Assert.Equal(22 * 150_000 + 1_000, page1.Totals.BudgetMinor);
+        Assert.Equal(new DashboardHealthCountsDto(1, 0, 0, 22), page1.Totals.HealthCounts);
+        // A page is smaller than the whole list, and stays small (the 23-project list is about the same size per project, so a company
+        // with hundreds of projects no longer sends hundreds of rows).
+        Assert.True(firstBytes < everythingBytes, $"A page of 20 ({firstBytes} bytes) is smaller than all 23 ({everythingBytes} bytes).");
+        Assert.True(firstBytes < 40_000, $"{firstBytes} bytes for 20 projects.");
     }
 
     [SqlServerFact]
@@ -373,7 +414,7 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
         Assert.Equal(HttpStatusCode.NotFound, (await theirs.GetAsync($"/api/projects/{project.Id}/cost-summary/export")).StatusCode);
         var theirDashboard = await theirs.GetAsync<DashboardDto>("/api/reports/dashboard?includeArchived=true");
         Assert.Empty(theirDashboard.Projects);
-        Assert.Equal(new DashboardTotalsDto(0, null, 0, 0, 0, null, "NoActivity", null, null), theirDashboard.Totals);
+        Assert.Equal(new DashboardTotalsDto(0, null, 0, 0, 0, null, "NoActivity", null, null, HealthCounts: new DashboardHealthCountsDto(0, 0, 0, 0)), theirDashboard.Totals);
 
         // Their own busy project does not leak into mine.
         await MakeProjectWithActivityAsync(theirs, "Theirs");

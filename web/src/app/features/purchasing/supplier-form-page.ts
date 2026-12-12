@@ -1,6 +1,8 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { dirtyOf, protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import { FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { ClientRequestId } from '../../shared/request-id';
 import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
@@ -37,6 +39,7 @@ export class SupplierFormPage {
   private readonly api = inject(PurchasingApi);
   private readonly session = inject(SessionState);
   private readonly router = inject(Router);
+  private readonly requestId = new ClientRequestId();
   private readonly toast = inject(ToastService);
 
   protected readonly form = new FormGroup({
@@ -54,6 +57,9 @@ export class SupplierFormPage {
   protected readonly loaded = signal<Supplier | null>(null);
   protected readonly loadingFirm = signal(false);
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
   protected readonly showSummary = signal(false);
@@ -134,7 +140,9 @@ export class SupplierFormPage {
     this.extraMessages.set([]);
     try {
       const current = this.loaded();
-      const saved = await firstValueFrom(current ? this.api.updateSupplier(current.id, fields, current.version) : this.api.createSupplier(fields));
+      const saved = await firstValueFrom(current ? this.api.updateSupplier(current.id, fields, current.version) : this.api.createSupplier(fields, this.requestId.current));
+      this.form.markAsPristine();
+      this.requestId.renew();
       this.toast.success(current ? 'Firm saved.' : `${saved.name} added.`);
       if (current) this.loaded.set(saved);
       else await this.router.navigate(['/purchasing/suppliers']);

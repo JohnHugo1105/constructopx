@@ -3,7 +3,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { asApiError } from '../../core/api/api-error';
 import { injectListQuery, listField } from '../../shared/list-query/list-query';
 import { latestValue } from '../costing/resource-helpers';
-import { DashboardApi } from './dashboard-api';
+import { DASHBOARD_PAGE_SIZE, DashboardApi } from './dashboard-api';
 import { Dashboard } from './dashboard.models';
 
 /**
@@ -15,11 +15,12 @@ export class DashboardState {
   private readonly api = inject(DashboardApi);
 
   readonly query = injectListQuery({ archived: listField.flag() });
+  readonly page = computed(() => this.query.values().page);
   readonly includeArchived = computed(() => this.query.values().archived);
 
   private readonly resource = rxResource({
-    params: () => this.includeArchived(),
-    stream: ({ params }) => this.api.load(params),
+    params: () => ({ archived: this.includeArchived(), page: this.query.values().page }),
+    stream: ({ params }) => this.api.load(params.archived, params.page, DASHBOARD_PAGE_SIZE),
   });
 
   readonly dashboard = latestValue<Dashboard>(this.resource);
@@ -38,5 +39,9 @@ export class DashboardState {
 
   setArchived(include: boolean): void {
     this.query.set({ archived: include });
+  }
+
+  setPage(page: number): void {
+    this.query.setPage(page);
   }
 }

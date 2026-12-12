@@ -21,7 +21,7 @@ import { notBlank } from './stock-validators';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, Alert, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Retire this item?" [locked]="saving()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Retire this item?" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           <strong>{{ item().description }}</strong>

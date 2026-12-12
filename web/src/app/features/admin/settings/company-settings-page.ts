@@ -1,3 +1,4 @@
+import { dirtyOf, protectUnsavedWork } from '../../../core/navigation/unsaved-work';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -167,6 +168,9 @@ export class CompanySettingsPage implements OnInit {
   protected readonly loaded = signal<Organization | null>(null);
   protected readonly loading = signal(false);
   protected readonly saving = signal(false);
+  /** The form holds something typed and not yet saved: leaving the page asks first. */
+  protected readonly unsaved = dirtyOf(this.form);
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extraMessages = signal<readonly string[]>([]);
   protected readonly showSummary = signal(false);
@@ -217,6 +221,7 @@ export class CompanySettingsPage implements OnInit {
       );
       this.show(saved);
       await this.session.refresh();
+      this.form.markAsPristine();
       this.toast.success('Company settings saved.');
     } catch (failure) {
       const problem = asApiError(failure);

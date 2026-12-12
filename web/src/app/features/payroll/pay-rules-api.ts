@@ -28,8 +28,13 @@ export class PayRulesApi {
     });
   }
 
-  addHoliday(date: string, name: string, type: HolidayType): Observable<CompanyHoliday> {
-    return this.http.post<CompanyHoliday>('/api/payroll-holidays', { date, name, type });
+  addHoliday(
+    date: string,
+    name: string,
+    type: HolidayType,
+    clientRequestId: string,
+  ): Observable<CompanyHoliday> {
+    return this.http.post<CompanyHoliday>('/api/payroll-holidays', { date, name, type, clientRequestId });
   }
 
   changeHoliday(

@@ -8,7 +8,7 @@ import { CostSummary, Figures } from '../costing.models';
 import { describeRemaining, describeUsed } from '../figures';
 import { presentHealth } from '../health';
 import { injectMinWidth } from '../ui/container-width';
-import { ScrollRegion } from '../ui/scroll-region';
+import { ScrollRegion } from '../../../shared/ui/scroll-region/scroll-region';
 import { SegmentedControl } from '../ui/segmented-control';
 import { UsedBar } from '../ui/used-bar';
 import {

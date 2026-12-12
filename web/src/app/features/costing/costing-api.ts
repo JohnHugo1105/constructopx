@@ -20,6 +20,12 @@ import {
 export class CostingApi {
   private readonly http = inject(HttpClient);
 
+  /** The server's total for a line being typed (quantity times unit cost), or null while the figures do not make a line. */
+  lineTotal(quantity: number, unitCostMinor: number): Observable<{ readonly totalMinor: number | null }> {
+    const params = new HttpParams().set('quantity', quantity).set('unitCostMinor', unitCostMinor);
+    return this.http.get<{ readonly totalMinor: number | null }>('/api/costing/line-total', { params });
+  }
+
   reference(): Observable<CostingReference> {
     return this.http.get<CostingReference>('/api/costing/reference');
   }

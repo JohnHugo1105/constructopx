@@ -19,7 +19,7 @@ import { PurchaseOrder } from './purchasing.models';
   imports: [ReactiveFormsModule, Dialog, Button, FormField, Control, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog title="Close this order?" [locked]="busy()" (closed)="dismissed.emit()">
+    <app-dialog [hasChanges]="form.dirty" title="Close this order?" [locked]="busy()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
           Close {{ order().number }} when the supplier delivered less than you ordered. What has not

@@ -1,5 +1,6 @@
 import { NEEDS_ACTION_PERMISSIONS, Permission } from '../session/permissions';
-import { NAV_ITEMS, NavItem, splitForBottomBar, visibleNavItems } from './navigation';
+import { mainJobLinks } from '../session/roles';
+import { NAV_ITEMS, NavItem, sectionsOf, splitForBottomBar, visibleNavItems } from './navigation';
 
 function allowing(...held: string[]) {
   return (...needed: readonly string[]) => needed.some((permission) => held.includes(permission));
@@ -79,13 +80,15 @@ describe('navigation', () => {
 
     expect(labels(primary)).toEqual(['Dashboard', 'Needs action', 'Tasks', 'Projects']);
     expect(labels(overflow)).toEqual([
-      'Workers',
-      'Payroll',
-      'Stock',
-      'Receiving',
       'Purchasing',
       'Subcontracts',
       'Billing',
+      'Bonds',
+      'Workers',
+      'Time clock',
+      'Payroll',
+      'Stock',
+      'Receiving',
       'Admin',
     ]);
     expect(primary.length + 1).toBeLessThanOrEqual(5);
@@ -132,5 +135,68 @@ describe('navigation', () => {
     );
 
     expect(labels(viewer)).not.toContain('Needs action');
+  });
+
+  it('files the entries under Money, People and Site, with the everyday ones and Admin standing without a heading', () => {
+    const sections = sectionsOf(NAV_ITEMS).map((section) => [section.heading, labels(section.items)]);
+
+    expect(sections).toEqual([
+      [null, ['Dashboard', 'Needs action', 'Tasks', 'Projects']],
+      ['Money', ['Purchasing', 'Subcontracts', 'Billing', 'Bonds']],
+      ['People', ['Workers', 'Time clock', 'Payroll']],
+      ['Site', ['Stock', 'Receiving']],
+      [null, ['Admin']],
+    ]);
+  });
+
+  it('shows a heading only when the person can see an entry under it', () => {
+    const keeper = visibleNavItems(NAV_ITEMS, allowing(Permission.projectsRead, Permission.inventoryRead));
+
+    expect(sectionsOf(keeper).map((section) => section.heading)).toEqual([null, 'Site']);
+  });
+
+  it('gives every destination a place: the bonds register and the time clock review are no longer reached only by a link', () => {
+    const links = NAV_ITEMS.map((item) => item.link);
+
+    expect(links).toContain('/bonds');
+    expect(links).toContain('/time-clock');
+    expect(
+      labels(visibleNavItems(NAV_ITEMS, allowing(Permission.timeClockReview))),
+    ).toContain('Time clock');
+    expect(labels(visibleNavItems(NAV_ITEMS, allowing(Permission.bondsRead)))).toEqual(['Bonds']);
+  });
+
+  it('puts the pages a role uses most on the phone bar, and keeps the rest under More', () => {
+    const everything = NAV_ITEMS;
+
+    const keeper = splitForBottomBar(everything, 5, mainJobLinks(['WarehouseKeeper']));
+    expect(labels(keeper.primary)).toEqual(['Stock', 'Receiving', 'Projects', 'Needs action']);
+    expect(keeper.primary.length + keeper.overflow.length).toBe(everything.length);
+
+    const hr = splitForBottomBar(everything, 5, mainJobLinks(['HrOfficer']));
+    expect(labels(hr.primary)).toEqual(['Workers', 'Payroll', 'Time clock', 'Needs action']);
+  });
+
+  it('skips a main-job page the person cannot see, and fills the slot from the list', () => {
+    const visible = visibleNavItems(
+      NAV_ITEMS,
+      allowing(
+        Permission.projectsRead,
+        Permission.inventoryRead,
+        Permission.costsRead,
+        Permission.purchasingRead,
+        Permission.billingRead,
+        Permission.workforceRead,
+      ),
+    );
+
+    const { primary } = splitForBottomBar(visible, 5, mainJobLinks(['WarehouseKeeper']));
+
+    expect(labels(primary)).toEqual(['Stock', 'Projects', 'Dashboard', 'Purchasing']);
+  });
+
+  it('uses the first listed role of a person holding several, and no preference for an unknown role', () => {
+    expect(mainJobLinks(['Mystery', 'Accountant'])[0]).toBe('/payroll');
+    expect(mainJobLinks(['Mystery'])).toEqual([]);
   });
 });

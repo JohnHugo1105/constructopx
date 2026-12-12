@@ -21,16 +21,15 @@ describe('SessionState', () => {
     expect(session.can(Permission.projectsRead)).toBe(false);
   });
 
-  it('gets the anti-forgery cookie once, then reads the session, when the app starts', async () => {
+  it('asks for the anti-forgery cookie and the session together when the app starts, so start-up waits one round trip, not two', async () => {
     const { session, backend } = setup();
 
     const started = session.initialize();
-    backend.expectOne('/api/identity/csrf').flush(null, { status: 204, statusText: 'No Content' });
-    await Promise.resolve();
-    await Promise.resolve();
-    backend
-      .expectOne('/api/identity/session')
-      .flush(sessionFixture({ organizationName: 'Acme Builders', vatRateBps: 1200 }));
+    // Both are on the wire before either has answered.
+    const csrf = backend.expectOne('/api/identity/csrf');
+    const current = backend.expectOne('/api/identity/session');
+    csrf.flush(null, { status: 204, statusText: 'No Content' });
+    current.flush(sessionFixture({ organizationName: 'Acme Builders', vatRateBps: 1200 }));
     await started;
 
     expect(session.isSignedIn()).toBe(true);
@@ -44,8 +43,6 @@ describe('SessionState', () => {
 
     const started = session.initialize();
     backend.expectOne('/api/identity/csrf').flush(null, { status: 204, statusText: 'No Content' });
-    await Promise.resolve();
-    await Promise.resolve();
     backend
       .expectOne('/api/identity/session')
       .flush(null, { status: 401, statusText: 'Unauthorized' });
@@ -149,5 +146,33 @@ describe('SessionState', () => {
       .flush(null, { status: 500, statusText: 'Server Error' });
 
     expect(await needs).toBe(false);
+  });
+});
+
+describe('SessionState drafts', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('removes the person’s kept drafts when they sign out on purpose, and nobody else’s', async () => {
+    const { session, backend } = setup();
+    await signInForTest(session, backend);
+    localStorage.setItem('copx.draft.tenant-1.user-1.site-diary.a', '{"savedAt":"x","data":1}');
+    localStorage.setItem('copx.draft.tenant-1.someone-else.site-diary.a', '{"savedAt":"x","data":1}');
+
+    const done = session.signOut();
+    backend.expectOne('/api/identity/sign-out').flush(null, { status: 204, statusText: 'No Content' });
+    await done;
+
+    expect(localStorage.getItem('copx.draft.tenant-1.user-1.site-diary.a')).toBeNull();
+    expect(localStorage.getItem('copx.draft.tenant-1.someone-else.site-diary.a')).not.toBeNull();
+  });
+
+  it('keeps the drafts when the session merely expires, so the person finds them after signing in again', async () => {
+    const { session, backend } = setup();
+    await signInForTest(session, backend);
+    localStorage.setItem('copx.draft.tenant-1.user-1.site-diary.a', '{"savedAt":"x","data":1}');
+
+    session.clear();
+
+    expect(localStorage.getItem('copx.draft.tenant-1.user-1.site-diary.a')).not.toBeNull();
   });
 });

@@ -202,7 +202,7 @@ export const MAXIMUM_BADGES = 100;
       gap: var(--space-1);
     }
 
-    @media (min-width: 640px) {
+    @media (min-width: 40rem) {
       .badges-search {
         grid-template-columns: 1fr auto;
         align-items: end;
