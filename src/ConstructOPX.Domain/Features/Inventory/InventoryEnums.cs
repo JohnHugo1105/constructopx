@@ -9,7 +9,8 @@ public enum InventoryCategory
     Equipment = 1,
 
     /// <summary>One identifiable piece with a serial number (an excavator).</summary>
-    Machinery = 2
+    Machinery = 2,
+    Consumable = 3
 }
 
 public enum InventoryItemStatus
@@ -21,7 +22,8 @@ public enum InventoryItemStatus
 public enum StockLocationKind
 {
     Warehouse = 0,
-    Project = 1
+    Project = 1,
+    Custody = 2
 }
 
 public enum MovementType
@@ -39,5 +41,8 @@ public enum MovementType
     WriteOff = 3,
 
     /// <summary>An earlier movement was undone.</summary>
-    Reversal = 4
+    Reversal = 4,
+    Issue = 5,
+    Loan = 6,
+    Return = 7
 }

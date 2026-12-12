@@ -1,3 +1,4 @@
+using ConstructOPX.Domain.Features.Subscriptions;
 using ConstructOPX.Domain.Features.Identity;
 
 namespace ConstructOPX.Application.Common;
@@ -16,6 +17,7 @@ public interface ICurrentUser
     string UserName { get; }
     string DisplayName { get; }
     AccessRole Roles { get; }
+    Module Grants => Module.None;
     string? CorrelationId { get; }
 }
 

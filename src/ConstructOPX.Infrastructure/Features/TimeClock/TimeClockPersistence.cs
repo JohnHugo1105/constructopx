@@ -1,3 +1,5 @@
+using ConstructOPX.Domain.Features.Subscriptions;
+using ConstructOPX.Domain.Features.Organizations;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.TimeClock;
 using ConstructOPX.Application.Features.Workforce;
@@ -31,10 +33,12 @@ internal sealed class TimeClockDeviceRepository(ConstructOpxDbContext db) : ITim
 }
 
 /// <summary>Finds a device by its key's hash across every company (nobody is signed in yet), in one statement.</summary>
-internal sealed class TimeClockDeviceKeyReader(ConstructOpxDbContext db) : ITimeClockDeviceKeyReader
+internal sealed class TimeClockDeviceKeyReader(ConstructOpxDbContext db, IClock clock) : ITimeClockDeviceKeyReader
 {
     public Task<DeviceIdentity?> FindByKeyHashAsync(byte[] keyHash, CancellationToken cancellationToken) =>
-        db.Set<TimeClockDevice>().IgnoreQueryFilters().AsNoTracking().Where(item => item.KeyHash == keyHash)
+        db.Set<TimeClockDevice>().IgnoreQueryFilters().AsNoTracking().Where(item => item.KeyHash == keyHash &&
+                db.Set<Organization>().IgnoreQueryFilters().Any(o => o.Id == item.TenantId &&
+                    ((o.IncludedModules & Module.Payroll) != 0 || (o.PaidThroughUtc > clock.UtcNow && (o.PaidModules & Module.Payroll) != 0))))
             .Select(item => new DeviceIdentity(item.Id, item.TenantId, item.Status == TimeClockDeviceStatus.Active, item.KeyHash))
             .SingleOrDefaultAsync(cancellationToken);
 }

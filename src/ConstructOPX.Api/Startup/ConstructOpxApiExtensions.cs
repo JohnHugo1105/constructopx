@@ -37,6 +37,7 @@ public static class ConstructOpxApiExtensions
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
         services.AddScoped<IRequestOrigin, HttpRequestOrigin>();
         services.AddApplicationServices();
+        services.AddSingleton(ManualSubscriptions.Catalog(configuration));
         services.AddInfrastructure(configuration);
 
         services.AddAuthentication(SessionCookies.Scheme).AddCookie(SessionCookies.Scheme, options =>
@@ -61,7 +62,8 @@ public static class ConstructOpxApiExtensions
             foreach (var permission in Permissions.All)
                 options.AddPolicy(permission, policy => policy.RequireAuthenticatedUser().RequireAssertion(context =>
                     int.TryParse(context.User.FindFirst(ClaimNames.Roles)?.Value, out var roles) &&
-                    Permissions.IsAllowed((AccessRole)roles, permission)));
+                    Permissions.IsAllowed((AccessRole)roles, permission) && context.Resource is HttpContext http &&
+                    HttpCurrentUser.Active(http).Allows(permission)));
             // The machine route alone: authenticated by the device scheme only, so a person's cookie never reaches it and a device key reaches nothing else.
             options.AddPolicy(DeviceKeyAuthentication.Policy, policy => policy.AddAuthenticationSchemes(DeviceKeyAuthentication.Scheme)
                 .RequireAuthenticatedUser().RequireClaim(DeviceKeyAuthentication.DeviceClaim));

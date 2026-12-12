@@ -123,6 +123,7 @@ public sealed class CostEntryService(ICostEntryRepository entries, ICostEntryRea
             throw new DomainRuleException(entry.Origin switch
             {
                 CostOrigin.Payroll => "This cost was made by payroll. Void the payroll run instead, so the pay and the cost stay in step.",
+                CostOrigin.Shop => "Void the job in Shop operations to reverse this cost.",
                 CostOrigin.Subcontract => "This cost was made by a subcontractor payment certificate. Void the certificate instead, so what is owed and the cost stay in step.",
                 _ => "This cost was made by a stock transfer. Reverse the transfer instead, so the stock and the cost stay in step."
             });
@@ -185,6 +186,8 @@ public sealed class CostEntryService(ICostEntryRepository entries, ICostEntryRea
     private async Task<PurchaseOrderLineRef?> MatchedLineAsync(Guid projectId, Guid? lineId, Guid? currentLineId, CancellationToken cancellationToken)
     {
         if (lineId is null) return null;
+        if (lineId != currentLineId && !currentUser.Grants.Allows(Permissions.PurchasingManage))
+            throw new AccessRefusedException("Purchasing is not active for this company.");
         var line = await purchaseOrderLines.FindAsync(lineId.Value, cancellationToken) ??
             throw new ValidationFailedException("purchaseOrderLineId", "That purchase order line wasn't found. Choose one from the list, or leave it empty.");
         if (lineId != currentLineId)

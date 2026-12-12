@@ -41,6 +41,7 @@ public static class CostingLabels
     public static string OriginLabel(CostOrigin origin) => origin switch
     {
         CostOrigin.Payroll => "Payroll",
+        CostOrigin.Shop => "Shop operations",
         CostOrigin.Inventory => "Warehouse",
         CostOrigin.Subcontract => "Subcontractor",
         _ => "Entered by a person"

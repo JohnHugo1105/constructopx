@@ -278,7 +278,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
 
     private static StockLocation? ParseLocation(StockLocationRequest? request, string field, ValidationErrors errors)
     {
-        if (request is null || !Enum.TryParse<StockLocationKind>(request.Kind, ignoreCase: true, out var kind) || !Enum.IsDefined(kind))
+        if (request is null || !Enum.TryParse<StockLocationKind>(request.Kind, ignoreCase: true, out var kind) || !Enum.IsDefined(kind) || kind == StockLocationKind.Custody)
         {
             errors.Add(field, "Choose the warehouse or a project.");
             return null;

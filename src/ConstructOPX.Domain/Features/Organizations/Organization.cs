@@ -1,3 +1,4 @@
+using ConstructOPX.Domain.Features.Subscriptions;
 using ConstructOPX.Domain.Common;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.TimeClock;
@@ -69,9 +70,26 @@ public sealed class Organization : AggregateRoot
     /// <summary>The settings a day of time-clock scans is worked out with.</summary>
     public TimeClockSettings TimeClock => new(TimeZoneId, TimeClockDayStartMinutes, UnpaidBreakMinutes, PunchRoundingMinutes, HoursPerDay);
 
-    public static Organization Create(Guid id, string name, DateTimeOffset now)
+    public Module IncludedModules { get; private set; }
+    public Module PaidModules { get; private set; }
+    public DateTimeOffset? PaidThroughUtc { get; private set; }
+    public Module ActiveModules(DateTimeOffset now) => Modules.Active(IncludedModules, PaidModules, PaidThroughUtc, now);
+
+    public void ApplyPayment(SubscriptionOrder order, long amount, string receipt, DateTimeOffset now)
     {
-        var organization = new Organization { Name = Guard.RequiredText(name, "name", "the company name", 120) };
+        if (order.TenantId != Id || (order.Selection & IncludedModules) != 0)
+            throw new DomainRuleException("Check the company and included features.");
+        if (PaidThroughUtc > now && PaidModules != order.Selection)
+            throw new DomainRuleException("Finish the current term before changing features.");
+        order.Confirm(amount, receipt, PaidThroughUtc > now ? PaidThroughUtc.Value : now, now);
+        PaidModules = order.Selection;
+        PaidThroughUtc = order.EndsAtUtc;
+        Touch(now);
+    }
+
+    public static Organization Create(Guid id, string name, DateTimeOffset now, Module included = Module.None)
+    {
+        var organization = new Organization { IncludedModules = included, Name = Guard.RequiredText(name, "name", "the company name", 120) };
         organization.Initialize(id, id, now);
         return organization;
     }

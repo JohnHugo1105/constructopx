@@ -1,3 +1,4 @@
+using ConstructOPX.Application.Common;
 using ConstructOPX.Api.Startup;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,7 +16,15 @@ if (string.IsNullOrWhiteSpace(builder.Configuration["Bootstrap:Token"]) &&
 
 builder.Services.AddConstructOpxApi(builder.Configuration, builder.Environment);
 
+var confirm = args.FirstOrDefault() == "confirm-plan";
+if (confirm)
+    builder.Services.AddSingleton<ICurrentUser>(new ManualSubscriptions.Operator(Guid.Parse(args[1])));
 var app = builder.Build();
+if (confirm)
+{
+    await ManualSubscriptions.ConfirmAsync(app, args);
+    return;
+}
 if (!app.Environment.IsDevelopment() && string.IsNullOrWhiteSpace(app.Configuration["DataProtection:KeysPath"]))
     app.Logger.LogWarning("DataProtection:KeysPath is not set, so session keys are lost on every restart and everyone is signed out. " +
         "Point it at a persistent folder (docs/operations/deployment.md).");

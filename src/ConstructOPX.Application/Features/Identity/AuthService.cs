@@ -179,7 +179,8 @@ public sealed class AuthService(IUserRepository users, IOrganizationRepository o
     private async Task<SessionDto> BuildSessionAsync(User user, CancellationToken cancellationToken)
     {
         var organization = await organizations.FindAsync(user.TenantId, cancellationToken) ?? throw new NotFoundException("your organization");
-        var permissions = Permissions.All.Where(permission => Permissions.IsAllowed(user.Roles, permission)).Order().ToArray();
+        var grants = organization.ActiveModules(clock.UtcNow);
+        var permissions = Permissions.All.Where(permission => Permissions.IsAllowed(user.Roles, permission) && grants.Allows(permission)).Order().ToArray();
         return new SessionDto(user.Id, user.TenantId, user.Username, user.DisplayName,
             AccessRoles.Split(user.Roles).Select(role => role.ToString()).ToArray(), permissions, user.MustChangePassword, organization.Name,
             organization.CurrencyCode, organization.TimeZoneId, organization.VatRateBps);

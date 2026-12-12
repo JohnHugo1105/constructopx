@@ -37,7 +37,7 @@ public sealed class InventoryItem : AggregateRoot
     /// <summary>The ledger. It is never loaded as a whole; use the movement queries for history.</summary>
     public IReadOnlyList<StockMovement> Movements => _movements;
 
-    public bool IsUnitTracked => Category != InventoryCategory.Tool;
+    public bool IsUnitTracked => Category is InventoryCategory.Equipment or InventoryCategory.Machinery;
 
     public decimal TotalQuantity => _balances.Sum(balance => balance.Quantity);
 
@@ -152,6 +152,8 @@ public sealed class InventoryItem : AggregateRoot
     public StockMovement Reverse(StockMovement original, string? reason, DateOnly date, Guid recordedByUserId, DateOnly today,
         DateTimeOffset now, string? clientRequestId = null)
     {
+        if (original.Type is MovementType.Loan or MovementType.Return or MovementType.Issue)
+            throw new DomainRuleException("Use employee supplies to return this item.");
         if (original.ItemId != Id) throw new ArgumentException("That movement belongs to another item.", nameof(original));
         if (original.Type == MovementType.Reversal) throw new DomainRuleException("A reversal can't be reversed. Record the move again instead.");
         if (original.IsReversed) throw new DomainRuleException("This movement was already reversed.");
@@ -182,6 +184,18 @@ public sealed class InventoryItem : AggregateRoot
         RetiredReason = Guard.RequiredText(reason, "reason", "the reason for retiring this item", 300);
         Status = InventoryItemStatus.Retired;
         Touch(now);
+    }
+
+    internal void RecordIssue(MovementType type, decimal quantity, DateOnly date, string note, Guid user, DateOnly today,
+        DateTimeOffset now, bool fromLoan = false)
+    {
+        EnsureActive();
+        ValidateDate(date, today);
+        var qty = ValidateQuantity(quantity);
+        StockLocation? from = type != MovementType.Return ? StockLocation.Warehouse : fromLoan ? StockLocation.Custody : null;
+        StockLocation? to = type == MovementType.Loan ? StockLocation.Custody : type == MovementType.Return ? StockLocation.Warehouse : null;
+        if (from is { } source) EnsureAvailable(source, qty);
+        Apply(type, from, to, qty, date, 0, note, null, user, null, now);
     }
 
     private StockMovement Apply(MovementType type, StockLocation? from, StockLocation? to, decimal quantity, DateOnly date,
