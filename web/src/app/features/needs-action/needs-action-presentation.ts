@@ -25,6 +25,25 @@ export const GROUP_HEADINGS: Readonly<Record<NeedsActionGroupKey, string>> = {
   'time-clock-to-review': 'Time clock scans to review',
 };
 
+const GROUP_ICONS: Readonly<Record<NeedsActionGroupKey, IconName>> = {
+  'purchase-orders-to-approve': 'cart',
+  'change-orders-to-approve': 'pencil',
+  'bills-to-issue': 'receipt',
+  'claims-to-certify': 'contract',
+  'payroll-to-approve': 'payroll',
+  'bills-to-chase': 'receipt',
+  'deliveries-expected': 'stock',
+  'bonds-to-attend': 'shield',
+  'progress-not-updated': 'dashboard',
+  'attendance-not-recorded': 'users',
+  'statutory-needs-setup': 'sliders',
+  'tasks-assigned': 'check-circle',
+  'diary-not-written': 'pencil',
+  'documents-expiring': 'contract',
+  'activities-behind': 'calendar',
+  'time-clock-to-review': 'clock',
+};
+
 /** What the person can do, as far as the links go: it decides which page a delivery opens and whether "See all" exists. */
 export interface LinkContext {
   readonly can: (permission: string) => boolean;
@@ -136,6 +155,7 @@ export interface PresentedRow {
 
 export interface PresentedGroup {
   readonly key: NeedsActionGroupKey;
+  readonly icon: IconName;
   readonly heading: string;
   readonly count: number;
   readonly rows: readonly PresentedRow[];
@@ -163,6 +183,7 @@ export function presentGroups(
     return {
       key: group.key,
       heading: GROUP_HEADINGS[group.key],
+      icon: GROUP_ICONS[group.key],
       count: group.count,
       rows: group.rows.map((row, index) => ({
         key: `${group.key}-${row.id}-${index}`,

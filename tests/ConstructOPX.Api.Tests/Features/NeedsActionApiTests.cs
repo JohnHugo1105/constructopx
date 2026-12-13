@@ -598,10 +598,8 @@ public sealed class NeedsActionApiTests : IClassFixture<ConstructOpxApiFactory>
             Assert.Equal(NeedsActionRules.RowsShown, group.Rows.Count);
         });
         Assert.Equal(small, large);
-        // The organization (for today's date), then a count and the rows for each of the fifteen record groups (the time clock, diary, schedule and task groups are
-        // one per project, so they also read rows), and two statements for the statutory tables (the status, then whether the company has a worker or a
-        // payroll, asked only while a table is missing); the count route is the organization, one count per group and the same two statements.
-        Assert.Equal((33, 18), large);
+        // Nine core counts share one query. Receiving, statutory setup and contributed groups retain their own reads.
+        Assert.Equal((25, 10), large);
 
         // A role with no group costs nothing beyond signing in.
         using var viewer = await AsRoleAsync(world, AccessRole.Viewer);

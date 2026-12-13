@@ -5,21 +5,21 @@
 :root {
   color-scheme: light dark;
 
-  // Brand: a confident blue.
-  --color-brand: #1d4fd7;
-  --color-brand-hover: #1740b0;
+  // Brand and navigation.
+  --color-brand: #006b62;
+  --color-brand-hover: #00564f;
   --color-on-brand: #ffffff;
-  --color-brand-soft: #e6edfc;
-  --color-brand-text: #1d4fd7;
+  --color-brand-soft: #d8f5ef;
+  --color-brand-text: #006b62;
 
   // Neutrals.
-  --color-bg: #f4f6f9;
+  --color-bg: #f3f6f8;
   --color-surface: #ffffff;
-  --color-surface-2: #eef1f5;
-  --color-border: #d3dae3;
-  --color-border-strong: #7a8696;
-  --color-text: #142030;
-  --color-text-muted: #475569;
+  --color-surface-2: #edf2f5;
+  --color-border: #d7e0e5;
+  --color-border-strong: #77848f;
+  --color-text: #152c35;
+  --color-text-muted: #4d616f;
   --color-overlay: rgb(10 18 30 / 55%);
 
   // Semantic. Each has a text/icon colour, a soft background and a border.
@@ -48,7 +48,7 @@
   --health-unbudgeted-soft: #ecebf6;
 
   // Focus ring: 3px, at least 3:1 against both the page and the control.
-  --color-focus: #1d4fd7;
+  --color-focus: #006b62;
   --focus-ring-width: 3px;
 
   // Inline caret for native selects (a data URI cannot read variables, so each theme carries its own).
@@ -66,7 +66,7 @@
   --space-12: 48px;
 
   // Type.
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-sans: "Segoe UI Variable Text", system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
@@ -82,7 +82,7 @@
   --radius-md: 10px;
   --radius-lg: 14px;
   --radius-pill: 999px;
-  --shadow-1: 0 1px 2px rgb(16 24 40 / 8%), 0 1px 1px rgb(16 24 40 / 4%);
+  --shadow-1: none;
   --shadow-2: 0 4px 14px rgb(16 24 40 / 12%);
   --shadow-3: 0 16px 40px rgb(16 24 40 / 22%);
 
@@ -96,34 +96,41 @@
 
   // Motion: working screens stay fast.
   --duration-fast: 120ms;
-  --duration-base: 200ms;
+  --duration-base: 190ms;
+  --ease-out: cubic-bezier(0.2, 0.75, 0.25, 1);
+  --rail-bg: #101e2b;
+  --rail-muted: #b3c5d3;
+  --rail-active: #163d3e;
+  --rail-accent: #70efd3;
+  --rail-ink: #f1f6fa;
+  --rail-hover: #203341;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-brand: #7aa5ff;
-    --color-brand-hover: #9bbcff;
-    --color-on-brand: #07142e;
-    --color-brand-soft: #1b2c4d;
-    --color-brand-text: #8db1ff;
+    --color-brand: #54e0c5;
+    --color-brand-hover: #89efda;
+    --color-on-brand: #042c29;
+    --color-brand-soft: #123a38;
+    --color-brand-text: #68e6cc;
 
-    --color-bg: #0d131a;
-    --color-surface: #151e28;
-    --color-surface-2: #1c2733;
-    --color-border: #2a3846;
-    --color-border-strong: #7d8da0;
-    --color-text: #e7ecf2;
-    --color-text-muted: #a3b1c1;
+    --color-bg: #0b1118;
+    --color-surface: #131e29;
+    --color-surface-2: #1b2b38;
+    --color-border: #293b4a;
+    --color-border-strong: #8497a8;
+    --color-text: #f1f6fa;
+    --color-text-muted: #acbdce;
     --color-overlay: rgb(0 0 0 / 65%);
 
-    --color-success: #5fd08a;
+    --color-success: #62dba1;
     --color-success-soft: #12301f;
     --color-success-border: #276a43;
-    --color-warning: #f0b254;
-    --color-warning-soft: #3a2a0c;
+    --color-warning: #ffbf69;
+    --color-warning-soft: #392b17;
     --color-warning-border: #805a1c;
-    --color-danger: #ff8f86;
-    --color-danger-soft: #3d1916;
+    --color-danger: #ff9e99;
+    --color-danger-soft: #421f26;
     --color-danger-border: #8a3a34;
     --color-on-danger: #2b0a07;
     --color-info: #78bdf5;
@@ -133,11 +140,11 @@
     --health-unbudgeted: #b3b1e8;
     --health-unbudgeted-soft: #27264a;
 
-    --color-focus: #9bbcff;
+    --color-focus: #89efda;
 
     --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a3b1c1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
 
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
+    --shadow-1: none;
     --shadow-2: 0 4px 14px rgb(0 0 0 / 45%);
     --shadow-3: 0 16px 40px rgb(0 0 0 / 60%);
   }

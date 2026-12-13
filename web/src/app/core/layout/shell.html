@@ -3,10 +3,13 @@
 <div class="shell" [class.shell--minimal]="minimal()">
   @if (viewport.isDesktop() && !minimal()) {
     <aside class="rail">
-      <p class="rail__brand">
-        <app-icon name="construction" [size]="26" />
-        <span class="rail__company">{{ session.organizationName() || 'ConstructOPX' }}</span>
-      </p>
+      <div class="rail__identity">
+        <app-icon class="brand-mark" name="construction" [size]="25" />
+        <div>
+          <strong>Construct<span>OPX</span></strong>
+          <p class="rail__brand">{{ session.organizationName() }}</p>
+        </div>
+      </div>
       <nav aria-label="Main">
         @for (section of sections(); track $index) {
           @if (section.heading) {

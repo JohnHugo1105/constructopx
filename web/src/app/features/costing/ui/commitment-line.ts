@@ -41,6 +41,7 @@ const FORECAST_WORDS: Partial<Record<Health, string>> = {
   styles: `
     :host {
       display: block;
+      min-width: 0;
     }
 
     .commitments {
@@ -53,7 +54,14 @@ const FORECAST_WORDS: Partial<Record<Health, string>> = {
     }
 
     .nowrap {
-      white-space: nowrap;
+      color: var(--color-text-muted);
+    }
+
+    .money {
+      color: var(--color-text);
+      font-weight: 600;
+      white-space: normal;
+      overflow-wrap: anywhere;
     }
   `,
 })

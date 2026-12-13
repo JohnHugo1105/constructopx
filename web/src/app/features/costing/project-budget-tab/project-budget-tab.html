@@ -26,9 +26,10 @@
             <p class="forecast-line">
               <app-icon name="warning" [size]="18" class="forecast-line__icon" />
               <span
-                >Forecast to finish {{ view.estimate }}, which is {{ view.over }} over the budget.
-                <a routerLink="../progress">See Progress</a>.</span
-              >
+                >Forecast to finish {{ view.estimate
+                }}{{ view.over ? ', ' + view.over + ' over budget' : '' }}.
+              </span>
+              <a routerLink="../progress">See Progress</a>
             </p>
           }
           @if (margins(); as margin) {
@@ -39,9 +40,9 @@
                   {{ margin.soFar.text }}
                 </dd>
                 <dd class="margins__note">
-                  Not a profit figure: it ignores how much work is done.
+                  Profit depends on the work left to do.
                   @if (forecast()) {
-                    The forecast margin is on <a routerLink="../progress">Progress</a>.
+                    Progress shows the forecast margin.
                   }
                 </dd>
               </div>

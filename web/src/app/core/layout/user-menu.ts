@@ -13,7 +13,7 @@ import { SessionState } from '../session/session-state';
   imports: [Menu, Icon, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-menu align="end" [ariaLabel]="'Account menu for ' + session.displayName()">
+    <app-menu align="end" variant="ghost" [ariaLabel]="'Account menu for ' + session.displayName()">
       <span menuTrigger class="user-trigger">
         <span class="avatar" aria-hidden="true">{{ initials() }}</span>
         <span class="user-trigger__name">{{ session.displayName() }}</span>
@@ -50,8 +50,8 @@ import { SessionState } from '../session/session-state';
     .avatar {
       display: inline-grid;
       place-items: center;
-      width: 28px;
-      height: 28px;
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
       background: var(--color-brand);
       color: var(--color-on-brand);
@@ -60,6 +60,8 @@ import { SessionState } from '../session/session-state';
     }
 
     .user-trigger__name {
+      color: var(--color-text);
+      font-size: var(--text-sm);
       display: none;
       max-width: 14rem;
       overflow: hidden;

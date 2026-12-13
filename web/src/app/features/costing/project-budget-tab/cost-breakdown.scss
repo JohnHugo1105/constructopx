@@ -20,6 +20,15 @@
   &:hover {
     color: var(--color-brand-text);
   }
+
+  app-icon {
+    transition: rotate var(--duration-base) var(--ease-out);
+  }
+
+  &[aria-expanded='true'] app-icon {
+    rotate: 90deg;
+    color: var(--color-brand-text);
+  }
 }
 
 .expander--card {
@@ -78,11 +87,17 @@
 .breakdown-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+}
+
+.breakdown-card + .breakdown-card {
+  border-top: 1px solid var(--color-border);
+  padding-top: var(--space-4);
+}
+
+.breakdown-card .row-card__head {
+  align-items: center;
 }
 
 .breakdown-card__used {
@@ -115,6 +130,13 @@
 
 // Cards sit two across once there is room, instead of one long column.
 @media (min-width: 40rem) {
+  .breakdown-card,
+  .breakdown-card + .breakdown-card {
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-3);
+  }
+
   .card-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     align-items: start;

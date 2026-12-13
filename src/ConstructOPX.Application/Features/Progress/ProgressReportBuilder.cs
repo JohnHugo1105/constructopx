@@ -40,12 +40,28 @@ public static class ProgressReportBuilder
             .Select(group => ToDivision(group.Key, group.Select(pair => pair.Second).ToArray(), includeLines))
             .ToArray();
 
+        var weights = schedule is { Count: > 0 } ? ScheduleWeights.From(schedule, rows, basis, project) : null;
+        return Report(project, basis, asOf, divisions, actual, rows.Max(row => row.LastUpdatedOn), weights,
+            basis == VarianceBasis.IncludingVat ? default : (rows.Sum(row => row.GrossMinor),
+                rows.Sum(row => EarnedValueCalculator.LineEarnedValue(row.GrossMinor, row.PercentBps ?? 0))));
+    }
+
+    /// <summary>Division totals suffice when no schedule activity has linked lines.</summary>
+    public static ProgressDto FromDivisions(Project project, VarianceBasis basis, DateOnly asOf,
+        IReadOnlyList<ProgressDivisionAmounts> totals, MeasuredAmounts actual) =>
+        Report(project, basis, asOf, totals.Select(row => Division(row.Division, row.Budget.On(basis), row.Earned.On(basis),
+            [], row.LineCount)).ToArray(), actual, totals.Max(row => row.LastUpdatedOn), null,
+            (totals.Sum(row => row.Budget.GrossMinor), totals.Sum(row => row.Earned.GrossMinor)));
+
+    private static ProgressDto Report(Project project, VarianceBasis basis, DateOnly asOf, ProgressDivisionDto[] divisions,
+        MeasuredAmounts actual, DateOnly? lastUpdated, ScheduleWeights? weights, (long Budget, long Earned) gross)
+    {
         var planned = PlannedProgress.From(project.StartDate, project.TargetEndDate, asOf);
-        var budgetTotal = lines.Sum(line => line.BudgetMinor);
-        var earnedTotal = lines.Sum(line => line.EarnedMinor);
+        var budgetTotal = divisions.Sum(division => division.BudgetMinor);
+        var earnedTotal = divisions.Sum(division => division.EarnedMinor);
         var figures = EarnedValueCalculator.Calculate(budgetTotal, earnedTotal, actual.On(basis), planned);
         var plannedFrom = planned is null ? null : PlannedFromProjectDates;
-        if (schedule is { Count: > 0 } && ScheduleWeights.From(schedule, rows, basis, project) is { UsesSchedule: true } weights)
+        if (weights is { UsesSchedule: true })
         {
             figures = WithSchedule(figures, weights.PlannedAt(asOf));
             plannedFrom = PlannedFromSchedule;
@@ -54,13 +70,9 @@ public static class ProgressReportBuilder
         // The contract price includes VAT, so the margin is worked out on amounts with VAT whatever basis the screen compares on.
         var grossFigures = basis == VarianceBasis.IncludingVat
             ? figures
-            : EarnedValueCalculator.Calculate(
-                rows.Sum(row => row.GrossMinor),
-                rows.Sum(row => EarnedValueCalculator.LineEarnedValue(row.GrossMinor, row.PercentBps ?? 0)),
-                actual.GrossMinor, planned);
+            : EarnedValueCalculator.Calculate(gross.Budget, gross.Earned, actual.GrossMinor, planned);
         var margin = EarnedValueCalculator.ForecastMarginMinor(project.ContractPriceMinor, grossFigures.EstimateAtCompletionMinor);
 
-        var lastUpdated = rows.Max(row => row.LastUpdatedOn);
         return new ProgressDto(project.Id, asOf, basis.ToString(), lastUpdated is not null, lastUpdated,
             new EarnedValueDto(figures.BudgetAtCompletionMinor, figures.EarnedMinor, figures.ActualMinor, figures.PlannedMinor, figures.CostVarianceMinor,
                 figures.ScheduleVarianceMinor, figures.CostIndexBps, figures.ScheduleIndexBps, figures.EstimateAtCompletionMinor,
@@ -91,12 +103,13 @@ public static class ProgressReportBuilder
             EarnedValueCalculator.LineEarnedValue(budget, percent));
     }
 
-    private static ProgressDivisionDto ToDivision(int? division, IReadOnlyList<ProgressLineDto> lines, bool includeLines)
+    private static ProgressDivisionDto ToDivision(int? division, IReadOnlyList<ProgressLineDto> lines, bool includeLines) =>
+        Division(division, lines.Sum(line => line.BudgetMinor), lines.Sum(line => line.EarnedMinor), includeLines ? lines : [], lines.Count);
+
+    private static ProgressDivisionDto Division(int? division, long budget, long earned, IReadOnlyList<ProgressLineDto> lines, int count)
     {
-        var budget = lines.Sum(line => line.BudgetMinor);
-        var earned = lines.Sum(line => line.EarnedMinor);
         var name = division is null ? CostReportBuilder.UnclassifiedName : WbsCatalog.MainScopeOf(division.Value) ?? $"Division {division}";
-        return new ProgressDivisionDto(division, name, budget, earned, budget == 0 ? null : Share(earned, budget), includeLines ? lines : [], lines.Count);
+        return new ProgressDivisionDto(division, name, budget, earned, budget == 0 ? null : Share(earned, budget), lines, count);
     }
 
     private static long BudgetOn(ProgressLineRow row, VarianceBasis basis) => basis == VarianceBasis.ExcludingVat ? row.NetMinor : row.GrossMinor;

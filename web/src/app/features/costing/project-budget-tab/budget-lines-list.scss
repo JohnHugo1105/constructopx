@@ -32,6 +32,13 @@ th[scope='row'] {
   font-weight: 650;
 }
 
+@media (max-width: 39.99rem) {
+  .row-card {
+    gap: var(--space-1);
+    padding-block: var(--space-3);
+  }
+}
+
 // A removed line stays listed (when asked for) but is plainly out of the totals.
 .line--removed .line__name,
 .line--removed .num {

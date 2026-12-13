@@ -10,8 +10,17 @@ namespace ConstructOPX.Api.Tests.Infrastructure;
 public sealed class SqlStatementCounter : DbCommandInterceptor
 {
     private int _count;
+    private long _reads;
 
     public int Count => Volatile.Read(ref _count);
+    // Includes the unsuccessful Read at the end of a result. Compare the same requests at different volumes.
+    public long Reads => Interlocked.Read(ref _reads);
+
+    public override InterceptionResult DataReaderDisposing(DbCommand command, DataReaderDisposingEventData eventData, InterceptionResult result)
+    {
+        Interlocked.Add(ref _reads, eventData.ReadCount);
+        return result;
+    }
 
     public async Task<int> MeasureAsync(Func<Task> action)
     {

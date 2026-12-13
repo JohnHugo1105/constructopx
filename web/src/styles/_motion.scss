@@ -1,0 +1,60 @@
+// Keep fixed-position menus anchored to the viewport while a route appears.
+@media screen and (prefers-reduced-motion: no-preference) {
+  .main router-outlet + * {
+    animation: reveal-content var(--duration-base) var(--ease-out);
+  }
+
+  .dialog[open]::backdrop {
+    animation: reveal-content var(--duration-fast) ease-out;
+  }
+
+  .dialog[open],
+  .menu__panel {
+    animation: open-panel var(--duration-base) var(--ease-out);
+  }
+
+  .dialog--sheet[open] {
+    --panel-offset: 2rem;
+  }
+
+  .menu__panel {
+    --panel-offset: -4px;
+  }
+
+  .menu button > app-icon[name='chevron-down'],
+  .rail__link > app-icon,
+  .bottom-nav__item > app-icon,
+  .row-link--stretch::before {
+    transition:
+      translate var(--duration-base) var(--ease-out),
+      rotate var(--duration-base) var(--ease-out);
+  }
+
+  .menu button[aria-expanded='true'] > app-icon[name='chevron-down'] {
+    rotate: 180deg;
+  }
+
+  .bottom-nav__item[aria-current='page'] > app-icon {
+    translate: 0 -2px;
+  }
+
+  @media (hover: hover) {
+    .rail__link:hover > app-icon,
+    .row-link--stretch:hover::before {
+      translate: 2px 0;
+    }
+  }
+
+  @keyframes reveal-content {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes open-panel {
+    from {
+      opacity: 0;
+      translate: 0 var(--panel-offset, 10px);
+    }
+  }
+}

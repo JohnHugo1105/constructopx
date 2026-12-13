@@ -19,47 +19,57 @@
       message="This page lists what is waiting on you, such as approvals, overdue bills and deliveries still to come."
     />
   } @else {
-    @for (group of groups(); track group.key) {
-      <section class="card group" [attr.aria-labelledby]="'group-' + group.key">
-        <h2 class="group__heading" [id]="'group-' + group.key">
-          <span>{{ group.heading }}</span>
-          @if (group.count > 1) {
-            <span class="group__count">{{ group.count }}</span>
-          }
-        </h2>
+    <div class="queue">
+      @for (group of groups(); track group.key) {
+        <section class="group" [attr.aria-labelledby]="'group-' + group.key">
+          <h2 class="group__heading" [id]="'group-' + group.key">
+            <span>{{ group.heading }}</span>
+            <app-icon [name]="group.icon" [size]="18" class="group__icon" />
+            @if (group.count > 1) {
+              <span class="group__count">{{ group.count }}</span>
+            }
+          </h2>
 
-        <ul class="group__rows">
-          @for (row of group.rows; track row.key) {
-            <li class="item item--linked">
-              <div class="item__text">
-                <p class="item__label">
-                  <a class="item__link row-link--stretch" [routerLink]="row.link" [queryParams]="row.queryParams">{{ row.label }}</a>
-                </p>
-                @if (row.project) {
-                  <p class="text-small text-muted">{{ row.project }}</p>
+          <ul class="group__rows">
+            @for (row of group.rows; track row.key) {
+              <li class="item" [class.item--primary]="row.primary">
+                <div class="item__text">
+                  <a
+                    class="item__label row-link--stretch"
+                    [routerLink]="row.link"
+                    [queryParams]="row.queryParams"
+                    >{{ row.label }}</a
+                  >
+                  <p class="item__meta">
+                    @if (row.project) {
+                      <span>{{ row.project }}</span>
+                    }
+                    <span>{{ row.detail }}</span>
+                  </p>
+                </div>
+                @if (row.urgent || row.amount) {
+                  <div class="item__side">
+                    @if (row.urgent; as chip) {
+                      <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />
+                    }
+                    @if (row.amount) {
+                      <span class="money item__amount">{{ row.amount }}</span>
+                    }
+                  </div>
                 }
-                <p class="text-small">{{ row.detail }}</p>
-              </div>
-              <div class="item__side">
-                @if (row.urgent; as chip) {
-                  <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />
-                }
-                @if (row.amount) {
-                  <span class="money item__amount">{{ row.amount }}</span>
-                }
-              </div>
-            </li>
-          }
-        </ul>
+              </li>
+            }
+          </ul>
 
-        @if (group.seeAll; as list) {
-          <p class="group__more">
-            <a [routerLink]="list.link" [queryParams]="list.queryParams">{{ list.label }}</a>
-          </p>
-        } @else if (group.totalNote) {
-          <p class="group__more text-small text-muted">{{ group.totalNote }}</p>
-        }
-      </section>
-    }
+          @if (group.seeAll; as list) {
+            <p class="group__more">
+              <a [routerLink]="list.link" [queryParams]="list.queryParams">{{ list.label }}</a>
+            </p>
+          } @else if (group.totalNote) {
+            <p class="group__more text-small text-muted">{{ group.totalNote }}</p>
+          }
+        </section>
+      }
+    </div>
   }
 </div>

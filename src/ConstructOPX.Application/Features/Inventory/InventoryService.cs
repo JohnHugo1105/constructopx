@@ -222,21 +222,21 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
         }, cancellationToken);
 
     /// <summary>
-    /// The path every change to an existing item takes. A repeated request id returns the original result before anything else (a
-    /// repeat carries the old version, so it must not be judged as a stale edit). Otherwise: load, check the version the person
-    /// opened, change the item, audit, and save once.
+    /// A repeated request carries the old version, so check the ledger before rejecting a stale version.
     /// </summary>
     private async Task<InventoryItemDto> ChangeAsync(Guid itemId, int version, string? clientRequestId, Func<Step, Task<Outcome>> change,
         CancellationToken cancellationToken)
     {
         var requestId = Clean(clientRequestId);
+        // Read the version before the ledger. If a duplicate already advanced this version its committed movement is
+        // visible to the lookup below. If it commits after the lookup the save conflict handler covers the race.
+        var item = await inventory.GetAsync(itemId, cancellationToken) ?? throw new NotFoundException("that item");
         if (requestId is not null && await inventory.FindItemIdByRequestIdAsync(requestId, cancellationToken) is { } doneFor)
         {
             if (doneFor != itemId) throw new DomainRuleException("That request was already used for a different item. Reload the page and try again.");
             return await ReadAsync(itemId, cancellationToken);
         }
 
-        var item = await inventory.GetAsync(itemId, cancellationToken) ?? throw new NotFoundException("that item");
         ConcurrencyGuard.Ensure(item.Version, version);
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var now = clock.UtcNow;

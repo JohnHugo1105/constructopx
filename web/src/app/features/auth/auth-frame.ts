@@ -10,7 +10,7 @@ import { Icon } from '../../shared/ui/icon/icon';
     <main class="auth">
       <div class="auth__card card">
         <p class="auth__brand">
-          <app-icon name="construction" [size]="28" />
+          <app-icon class="brand-mark" name="construction" [size]="25" />
           ConstructOPX
         </p>
         <h1 class="auth__title">{{ title() }}</h1>
@@ -40,7 +40,10 @@ import { Icon } from '../../shared/ui/icon/icon';
       display: flex;
       align-items: center;
       gap: var(--space-2);
-      color: var(--color-brand-text);
+      padding-bottom: var(--space-4);
+      border-bottom: 1px solid var(--color-border);
+      font-size: var(--text-xl);
+      letter-spacing: -0.03em;
       font-weight: 700;
     }
 
@@ -60,6 +63,7 @@ import { Icon } from '../../shared/ui/icon/icon';
 
       .auth__card {
         margin-top: 0;
+        padding: var(--space-8);
       }
     }
   `,

@@ -28,13 +28,13 @@ public enum NeedsActionGroup
 // ---- Ports ------------------------------------------------------------------------------------------------------------------
 
 /// <summary>
-/// Reads the waiting work of the signed-in organization, one group at a time, straight from the records' statuses. Every group is a count
+/// Reads the waiting work of the signed-in organization, counting the authorized groups together, straight from the records' statuses. Every group is a count
 /// and, separately, its most urgent rows: one SQL statement each, however many records exist. Deliveries and the statutory tables are not
 /// here: they reuse the receiving read model and the statutory status.
 /// </summary>
 public interface INeedsActionReader
 {
-    Task<int> CountAsync(NeedsActionGroup group, NeedsActionDates dates, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<NeedsActionGroup, int>> CountsAsync(IReadOnlyList<NeedsActionGroup> groups, NeedsActionDates dates, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<NeedsActionRecord>> TopAsync(NeedsActionGroup group, NeedsActionDates dates, int take, CancellationToken cancellationToken);
 

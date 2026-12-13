@@ -2,96 +2,160 @@
   display: block;
 }
 
+.queue {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  padding: var(--space-4);
+}
+
+.group + .group {
+  border-top: 1px solid var(--color-border);
+}
+
 .group__heading {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin: 0 0 var(--space-2);
-  font-size: var(--text-base);
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+
+.group__icon {
+  order: -1;
+  color: var(--color-brand-text);
 }
 
 .group__count {
-  flex: none;
-  min-width: 1.75rem;
-  padding: 0 var(--space-2);
-  border-radius: 999px;
-  background: var(--color-surface-2);
-  color: var(--color-text);
-  font-size: var(--text-sm);
+  min-width: 1.65rem;
+  border-radius: var(--radius-pill);
+  color: var(--color-brand-text);
+  background: var(--color-brand-soft);
+  font-size: var(--text-xs);
+  line-height: 1.6;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
-.group__rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .item {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  padding: var(--space-3) 0;
+  min-height: var(--touch-target);
+  padding: var(--space-2) var(--space-8) var(--space-2) 0;
+  transition: background-color var(--duration-fast);
+}
+
+.item + .item {
   border-top: 1px solid var(--color-border);
-
-  &:first-child {
-    border-top: 0;
-  }
-
-  p {
-    margin: 0;
-  }
 }
 
 .item__text {
-  flex: 1 1 14rem;
+  flex: 1 1 17rem;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-// A row that is not the page's main action is itself the link (audit UX-28): its title is a stretched link with a chevron.
-.item--linked {
-  position: relative;
-  padding-inline-end: var(--space-6);
-}
-
-.item__link {
+.item__label {
   color: inherit;
   text-decoration: none;
-}
-
-.item__label {
   font-weight: 650;
+  margin-block: -9px;
 }
 
+.item__label::before {
+  right: var(--space-2);
+}
+
+.item--primary .item__label,
+.item:hover .item__label,
+.item:focus-within .item__label {
+  color: var(--color-brand-text);
+}
+
+.item__meta,
 .item__side {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-3);
-  margin-left: auto;
+  gap: var(--space-1) var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
 
-  a {
-    min-height: var(--touch-target);
-  }
+.item__meta {
+  margin-top: var(--space-1);
+}
+
+.item__side {
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
 }
 
 .item__amount {
+  color: var(--color-text);
+  font-weight: 650;
+  font-size: var(--text-base);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.group__more a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-target);
   font-weight: 600;
 }
 
-.group__more {
-  margin: var(--space-2) 0 0;
+@media (min-width: 48rem) {
+  .group {
+    padding: var(--space-3) var(--space-5);
+    grid-template-columns: minmax(11rem, 26%) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-6);
+    align-items: start;
+  }
 
-  a {
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--touch-target);
-    font-weight: 600;
+  .group__heading {
+    padding-top: var(--space-3);
+    gap: var(--space-3);
+    color: var(--color-text);
+  }
+
+  .group__icon {
+    padding: var(--space-2);
+    background: var(--color-brand-soft);
+    border-radius: var(--radius-md);
+  }
+
+  .group__rows {
+    padding-left: var(--space-5);
+    border-left: 1px solid var(--color-border);
+  }
+
+  .group__more {
+    grid-column: 2;
+    padding-left: var(--space-5);
+  }
+
+  .item {
+    padding-block: var(--space-3);
+    padding-left: var(--space-3);
+  }
+
+  .item:hover,
+  .item:focus-within {
+    background: var(--color-surface-2);
+  }
+
+  .item__side {
+    margin-left: auto;
   }
 }

@@ -7,27 +7,26 @@
   transition: opacity var(--duration-fast);
 }
 
-// The one fact the page leads with: big words, a calm surface, no decoration.
 .lead {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
 }
 
 .lead__icon {
-  margin-top: 2px;
+  padding: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
 }
 
 .lead__icon--warning {
   color: var(--color-warning);
+  background: var(--color-warning-soft);
 }
 
 .lead__icon--success {
   color: var(--color-success);
+  background: var(--color-success-soft);
 }
 
 .lead__icon--neutral {
@@ -35,13 +34,59 @@
 }
 
 .lead__headline {
-  font-size: var(--text-2xl);
+  font-size: var(--text-lg);
   line-height: var(--leading-tight);
 }
 
 .lead__detail {
-  margin-top: var(--space-1);
+  font-size: var(--text-sm);
   color: var(--color-text-muted);
+}
+
+.list-title {
+  font-size: var(--text-lg);
+}
+
+.balance .panel-head {
+  gap: var(--space-1) var(--space-3);
+}
+
+.balance .card__title {
+  font-size: var(--text-lg);
+}
+
+.balance .panel-head p {
+  font-size: var(--text-xs);
+}
+
+.row-card__head {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.row-card {
+  align-content: start;
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+}
+
+.row-card__title {
+  margin-block: -6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .balance,
+  .card-list > :nth-child(-n + 4) {
+    animation: settle-in 240ms var(--ease-out);
+  }
+
+  @keyframes settle-in {
+    from {
+      translate: 0 6px;
+      opacity: 0.4;
+    }
+  }
 }
 
 .list-head {
@@ -50,6 +95,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-1) var(--space-4);
+  margin-bottom: calc(-1 * var(--space-2));
 }
 
 .toggle {
@@ -58,6 +104,8 @@
   gap: var(--space-3);
   min-height: var(--touch-target);
   margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
   cursor: pointer;
 
   input {
@@ -119,6 +167,14 @@ th[scope='row'] {
 
 // Cards sit two across once there is room, instead of one long column.
 @media (min-width: 40rem) {
+  .lead__headline {
+    font-size: var(--text-xl);
+  }
+
+  .lead__icon {
+    padding: var(--space-3);
+  }
+
   .card-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

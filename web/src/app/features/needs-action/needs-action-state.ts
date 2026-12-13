@@ -32,6 +32,7 @@ export class NeedsActionState {
   private request: Subscription | null = null;
   /** How the open page reloads itself, while one is open. */
   private pageReload: (() => void) | null = null;
+  private deferredUser: string | null = null;
   /** When the number was last asked for or set, so switching tabs back and forth does not ask again each time. */
   private lastReadAtMs = 0;
 
@@ -52,6 +53,11 @@ export class NeedsActionState {
   refresh(): void {
     const userId = this.session.session()?.userId;
     if (!userId || !this.applies()) return;
+    // On a direct visit the queue is already loading and will supply this same total.
+    if (this.pageReload) {
+      this.deferredUser = userId;
+      return;
+    }
     this.lastReadAtMs = Date.now();
     this.request?.unsubscribe();
     this.request = this.api.count().subscribe({
@@ -64,6 +70,7 @@ export class NeedsActionState {
   setTotal(total: number): void {
     const userId = this.session.session()?.userId;
     if (!userId) return;
+    this.deferredUser = null;
     this.lastReadAtMs = Date.now();
     this.request?.unsubscribe();
     this.request = null;
@@ -77,7 +84,12 @@ export class NeedsActionState {
   reloadPageWhenVisible(reload: () => void, destroyRef: DestroyRef): void {
     this.pageReload = reload;
     destroyRef.onDestroy(() => {
-      if (this.pageReload === reload) this.pageReload = null;
+      if (this.pageReload !== reload) return;
+      this.pageReload = null;
+      // A failed or abandoned first load must not leave the other pages without a badge.
+      const deferred = this.deferredUser;
+      this.deferredUser = null;
+      if (deferred && deferred === this.session.session()?.userId) this.refresh();
     });
   }
 
@@ -99,6 +111,7 @@ export class NeedsActionState {
     this.document.addEventListener('visibilitychange', listener);
     destroyRef.onDestroy(() => {
       this.document.removeEventListener('visibilitychange', listener);
+      this.deferredUser = null;
       this.request?.unsubscribe();
       this.request = null;
     });

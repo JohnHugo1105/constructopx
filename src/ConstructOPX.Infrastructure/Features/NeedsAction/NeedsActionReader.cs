@@ -22,17 +22,30 @@ namespace ConstructOPX.Infrastructure.Features.NeedsAction;
 /// </summary>
 internal sealed class NeedsActionReader(ConstructOpxDbContext db) : INeedsActionReader
 {
-    public Task<int> CountAsync(NeedsActionGroup group, NeedsActionDates dates, CancellationToken cancellationToken) => group switch
+    public async Task<IReadOnlyDictionary<NeedsActionGroup, int>> CountsAsync(IReadOnlyList<NeedsActionGroup> groups,
+        NeedsActionDates dates, CancellationToken cancellationToken)
     {
-        NeedsActionGroup.PurchaseOrdersToApprove => DraftOrders().CountAsync(cancellationToken),
-        NeedsActionGroup.ChangeOrdersToApprove => SubmittedChangeOrders().CountAsync(cancellationToken),
-        NeedsActionGroup.BillsToIssue => DraftBills().CountAsync(cancellationToken),
-        NeedsActionGroup.ClaimsToCertify => DraftClaims().CountAsync(cancellationToken),
-        NeedsActionGroup.PayrollToApprove => DraftPayrolls().CountAsync(cancellationToken),
-        NeedsActionGroup.BillsToChase => OverdueBills(dates).CountAsync(cancellationToken),
-        NeedsActionGroup.BondsToAttend => BondsNeedingAttention(dates).CountAsync(cancellationToken),
-        NeedsActionGroup.ProgressNotUpdated => StaleProgress(dates).CountAsync(cancellationToken),
-        NeedsActionGroup.AttendanceNotRecorded => MissingAttendance(dates).CountAsync(cancellationToken),
+        if (groups.Count == 0) return new Dictionary<NeedsActionGroup, int>();
+        if (groups.Count == 1)
+            return new Dictionary<NeedsActionGroup, int> { [groups[0]] = await Matches(groups[0], dates).CountAsync(cancellationToken) };
+
+        // UNION ALL only the permitted sets. Keep duplicates (one per pending item), then count in SQL.
+        var matches = groups.Select(group => Matches(group, dates)).Aggregate((left, right) => left.Concat(right));
+        return await matches.GroupBy(key => key).Select(group => new { group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.Key, row => row.Count, cancellationToken);
+    }
+
+    private IQueryable<NeedsActionGroup> Matches(NeedsActionGroup group, NeedsActionDates dates) => group switch
+    {
+        NeedsActionGroup.PurchaseOrdersToApprove => DraftOrders().Select(_ => group),
+        NeedsActionGroup.ChangeOrdersToApprove => SubmittedChangeOrders().Select(_ => group),
+        NeedsActionGroup.BillsToIssue => DraftBills().Select(_ => group),
+        NeedsActionGroup.ClaimsToCertify => DraftClaims().Select(_ => group),
+        NeedsActionGroup.PayrollToApprove => DraftPayrolls().Select(_ => group),
+        NeedsActionGroup.BillsToChase => OverdueBills(dates).Select(_ => group),
+        NeedsActionGroup.BondsToAttend => BondsNeedingAttention(dates).Select(_ => group),
+        NeedsActionGroup.ProgressNotUpdated => StaleProgress(dates).Select(_ => group),
+        NeedsActionGroup.AttendanceNotRecorded => MissingAttendance(dates).Select(_ => group),
         _ => throw new ArgumentOutOfRangeException(nameof(group), group, "This group is not read here.")
     };
 

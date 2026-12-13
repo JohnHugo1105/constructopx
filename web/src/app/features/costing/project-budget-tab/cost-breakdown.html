@@ -36,7 +36,7 @@
                     [attr.aria-controls]="'breakdown-' + item.row.key"
                     (click)="toggle(item.row.key, item.open)"
                   >
-                    <app-icon [name]="item.open ? 'chevron-down' : 'chevron-right'" [size]="18" />
+                    <app-icon name="chevron-right" [size]="18" />
                     {{ item.row.name }}
                   </button>
                 } @else {
@@ -135,7 +135,7 @@
                 [attr.aria-controls]="item.open ? 'breakdown-card-' + item.row.key : null"
                 (click)="toggle(item.row.key, item.open)"
               >
-                <app-icon [name]="item.open ? 'chevron-down' : 'chevron-right'" [size]="18" />
+                <app-icon name="chevron-right" [size]="18" />
                 {{ item.row.name }}
               </button>
             } @else {

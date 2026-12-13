@@ -158,6 +158,7 @@ describe('ProjectBudgetTab: where the project stands', () => {
 
     expect(text(root, 'app-cost-position dd.position__over')).toBe('Over by ₱5.00');
     expect(text(root, 'app-cost-position app-status-chip')).toBe('Over budget');
+    expect(root.querySelector('app-cost-position svg.meter')).toBeNull();
   });
 });
 
@@ -174,12 +175,25 @@ describe('ProjectBudgetTab: forecast over budget', () => {
 
     const line = root.querySelector('app-cost-position .forecast-line')!;
     expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Forecast to finish ₱29,484,912.96, which is ₱11,040,912.96 over the budget. See Progress.',
+      'Forecast to finish ₱29,484,912.96, ₱11,040,912.96 over budget. See Progress',
     );
     const link = line.querySelector<HTMLAnchorElement>('a')!;
     expect(link.textContent?.trim()).toBe('See Progress');
     expect(link.getAttribute('href')).toBe(`/projects/${PROJECT_ID}/progress`);
     expect(line.querySelector('app-icon')).not.toBeNull();
+  });
+
+  it('keeps the estimate and one link when the health chip already states the overrun', async () => {
+    const { root } = await open({
+      summary: summaryFixture({
+        progressForecast: forecast,
+        healthSignal: { source: 'Forecast', health: 'OverBudget', overBudgetMinor: forecast.overBudgetMinor },
+      }),
+    });
+    const position = root.querySelector('app-cost-position')!;
+    expect(text(position, 'app-status-chip')).toContain('₱11,040,912.96');
+    expect(text(position, '.forecast-line')).toBe('Forecast to finish ₱29,484,912.96. See Progress');
+    expect(position.querySelectorAll('a[href$="/progress"]')).toHaveLength(1);
   });
 
   it('shows nothing when the forecast is within the budget, or when there is none', async () => {

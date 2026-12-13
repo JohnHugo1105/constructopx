@@ -19,8 +19,11 @@ Keeper have no access. A project or budget line of another company is `404`, nev
 
 ## Reading a project's progress
 
-`GET /api/projects/{projectId}/progress` answers with one object, built in a fixed number of SQL statements however many lines and
-entries the project has (project, company, lines with their current percent, actual cost, and the schedule's activities).
+`GET /api/projects/{projectId}/progress` returns one object. Without linked schedule activities, a compact report
+reads one row per division for budget and earned value. SQL rounds earned value on each line before summing it.
+The compact report uses five statements including the project, company, posted cost and schedule. A nonempty project
+that fits a positive inline limit uses one additional detail query. Omitting the limit or having linked activities
+keeps the direct line read so the report can return all lines or calculate schedule weights.
 This example uses `inlineLineLimit=0`:
 
 ```json

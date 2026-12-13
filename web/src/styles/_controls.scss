@@ -29,8 +29,10 @@
     text-decoration: none;
   }
 
-  &:active {
-    transform: translateY(1px);
+  @media (prefers-reduced-motion: no-preference) {
+    &:active {
+      transform: translateY(1px) scale(0.985);
+    }
   }
 
   &:disabled,
@@ -161,6 +163,11 @@
   background: var(--color-surface);
   color: var(--color-text);
   line-height: 1.4;
+  transition: border-color var(--duration-fast);
+
+  &:focus {
+    border-color: var(--color-focus);
+  }
 
   &::placeholder {
     color: var(--color-text-muted);

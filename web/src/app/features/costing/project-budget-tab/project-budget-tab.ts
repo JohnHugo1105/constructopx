@@ -107,12 +107,18 @@ export class ProjectBudgetTab {
    * on the summary. Nothing otherwise, so a project that is not forecast over carries no extra line.
    */
   protected readonly forecast = computed(() => {
-    const forecast = this.state.summary()?.progressForecast;
+    const summary = this.state.summary();
+    const forecast = summary?.progressForecast;
     if (!forecast || !isForecastOver(forecast)) return null;
     const currency = this.session.currencyCode();
     return {
       estimate: formatMoney(forecast.estimateAtCompletionMinor, currency),
-      over: formatMoney(forecast.overBudgetMinor, currency),
+      // When the server selected this same forecast as the health verdict, the chip already states the overrun.
+      over:
+        summary?.healthSignal?.source === 'Forecast' &&
+        summary.healthSignal.overBudgetMinor === forecast.overBudgetMinor
+          ? null
+          : formatMoney(forecast.overBudgetMinor, currency),
     };
   });
 

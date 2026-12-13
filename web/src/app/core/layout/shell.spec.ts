@@ -9,6 +9,8 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { buttonNamed, flushMicrotasks, settle, text, texts } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
+import { NeedsActionPage } from '../../features/needs-action/needs-action-page';
+import { actionGroup, actionRow } from '../../features/needs-action/needs-action.fixtures';
 import { leaveGuard } from '../navigation/leave-guard';
 import { LeavePrompt, protectUnsavedWork } from '../navigation/unsaved-work';
 import { Permission } from '../session/permissions';
@@ -36,6 +38,7 @@ class UsersPage {}
 class Blank {}
 
 interface Options {
+  readonly initialUrl?: string;
   readonly desktop?: boolean;
   readonly permissions?: readonly string[];
   readonly mustChangePassword?: boolean;
@@ -49,6 +52,7 @@ async function open(options: Options = {}) {
           path: '',
           component: Shell,
           children: [
+            { path: 'needs-action', component: NeedsActionPage },
             { path: 'projects', component: ProjectsPage, canDeactivate: [leaveGuard] },
             { path: 'admin', component: UsersPage },
             { path: 'stock', component: Blank },
@@ -71,8 +75,12 @@ async function open(options: Options = {}) {
     mustChangePassword: options.mustChangePassword ?? false,
   });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl(options.mustChangePassword ? '/change-password' : '/projects');
-  await settle(harness.fixture);
+  await harness.navigateByUrl(options.mustChangePassword ? '/change-password' : options.initialUrl ?? '/projects');
+  // The queue's resource keeps the fixture unstable until the test supplies the HTTP response.
+  if (options.initialUrl) {
+    harness.fixture.detectChanges();
+    await flushMicrotasks();
+  } else await settle(harness.fixture);
   return {
     harness,
     backend,
@@ -230,6 +238,27 @@ describe('Shell on a phone', () => {
 });
 
 describe('Shell Needs action badge', () => {
+  it('uses the queue response alone on a direct visit and keeps the badge on navigation', async () => {
+    const { backend, harness, root } = await open({ initialUrl: '/needs-action?view=all' });
+    backend.expectNone(COUNT);
+    backend.expectOne('/api/needs-action').flush({
+      groups: [actionGroup('purchase-orders-to-approve', [actionRow()], 12)],
+    });
+    await settle(harness.fixture);
+    await harness.navigateByUrl('/projects');
+    await settle(harness.fixture);
+    backend.expectNone(COUNT);
+    expect(text(needsActionLink(root), '.nav-badge')).toBe('12');
+  });
+
+  it('fetches the missing badge after leaving a failed direct visit', async () => {
+    const { backend, harness } = await open({ initialUrl: '/needs-action' });
+    backend.expectNone(COUNT);
+    backend.expectOne('/api/needs-action').flush(null, { status: 500, statusText: 'Server Error' });
+    await harness.navigateByUrl('/projects');
+    backend.expectOne(COUNT).flush({ total: 2 });
+  });
+
   it('reads the count once when the shell starts, and shows no badge while nothing waits', async () => {
     const { harness, backend, root } = await open();
 

@@ -17,6 +17,23 @@
   flex: none;
 }
 
+.row-card {
+  gap: var(--space-1);
+  padding-block: var(--space-3);
+}
+
+.row-card__head {
+  align-items: center;
+}
+
+.row-card__head app-status-chip {
+  flex-shrink: 0;
+}
+
+.row-card__title {
+  margin-block: -4px;
+}
+
 .results--refreshing {
   opacity: 0.6;
   transition: opacity var(--duration-fast);

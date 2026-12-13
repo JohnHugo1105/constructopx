@@ -95,6 +95,9 @@ public sealed class CostingProgressForecastApiTests : IClassFixture<ConstructOpx
             var row = dashboard.Projects.Single();
             var summary = await SummaryAsync(client, project.Id);
             var tab = (await ProgressTabAsync(client, project.Id)).EarnedValue;
+            var summaryOnly = await client.GetAsync<ProgressDto>($"/api/projects/{project.Id}/progress?inlineLineLimit=0");
+            Assert.Equal(tab, summaryOnly.EarnedValue);
+            Assert.All(summaryOnly.Divisions, division => Assert.Empty(division.Lines));
 
             Assert.Equal(basis, summary.Basis);
             Assert.NotNull(row.ProgressForecast);
@@ -106,6 +109,29 @@ public sealed class CostingProgressForecastApiTests : IClassFixture<ConstructOpx
             // And it is judged against the same budget the dashboard row shows.
             Assert.Equal(row.BudgetMinor, tab.BudgetMinor);
             Assert.Equal(row.ProgressForecast.EstimateAtCompletionMinor - row.BudgetMinor, row.ProgressForecast.OverBudgetMinor);
+        }
+    }
+
+    [SqlServerFact]
+    public async Task Summary_keeps_unmeasured_lines_and_respects_the_cutoff_and_the_latest_zero_correction()
+    {
+        var (client, _) = await AdminAsync();
+        using var _c = client;
+        var (project, footings, _) = await OverrunProjectAsync(client);
+        var url = $"/api/projects/{project.Id}/progress";
+        using var reset = await client.PostAsync(url, new { asOfDate = "2026-02-11",
+            lines = new[] { new { budgetLineId = footings.Id, percentBps = 0, note = "Remove rejected work" } } });
+        Assert.Equal(HttpStatusCode.Created, reset.StatusCode);
+        foreach (var date in new[] { "2026-02-09", Feb10, "2026-02-11" })
+        {
+            var full = await client.GetAsync<ProgressDto>($"{url}?asOf={date}");
+            var compact = await client.GetAsync<ProgressDto>($"{url}?asOf={date}&inlineLineLimit=1");
+            Assert.Equal(full.EarnedValue, compact.EarnedValue);
+            Assert.Equal(full.LastUpdatedOn, compact.LastUpdatedOn);
+            Assert.Equal(full.HasProgress, compact.HasProgress);
+            Assert.All(compact.Divisions, division => Assert.Empty(division.Lines));
+            Assert.Equal(full.Divisions.Select(division => division with { Lines = [] }),
+                compact.Divisions.Select(division => division with { Lines = [] }));
         }
     }
 

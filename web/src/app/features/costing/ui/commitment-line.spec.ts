@@ -67,6 +67,10 @@ describe('CommitmentLine', () => {
     });
     await settle(fixture);
     expect(fixture.nativeElement.querySelector('app-commitment-line')).toBeNull();
+    const meter = fixture.nativeElement.querySelector('svg.meter');
+    expect(meter.getAttribute('aria-hidden')).toBe('true');
+    expect(meter.querySelector('.meter__arc').getAttribute('stroke-dashoffset')).toBe('50');
+    expect(text(fixture.nativeElement, '.position__used dd')).toBe('50%');
 
     fixture.componentRef.setInput('commitments', position('OverBudget'));
     await settle(fixture);

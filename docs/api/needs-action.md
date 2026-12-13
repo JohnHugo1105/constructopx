@@ -64,11 +64,11 @@ above). It reads counts only, never a row. `total` is a number of waiting record
 
 ## Cost
 
-A fixed number of SQL statements, however many records wait (asserted with 1 and with 10 records in every group):
+The caller's roles and modules determine which groups are read. Up to nine core groups share a single SQL count query.
+Receiving, statutory setup and groups supplied by other features keep their own reads. The full queue also loads up to
+eight rows for each nonempty group. A caller with no group needs no queue queries.
 
-* `GET /api/needs-action`: the organization (for today's date in its time zone), then for each record group a count and, when the count
-  is not zero, its rows (deliveries are the receiving list's count and page; the statutory tables are one statement, plus one more while a table is missing). An administrator,
-  with all eleven groups, costs **22** statements, **23** while a statutory table is missing (one more statement asks whether the company has
-  an active worker or a draft payroll).
-* `GET /api/needs-action/count`: the organization plus one count per group: **12** for an administrator, **13** while a table is missing.
-* A caller with no group (a Viewer) costs **no** statement.
+In the populated administrator fixture, `NeedsActionApiTests` checks **25** statements for the queue and **10** for
+the count when the test grows from one to ten records per core group. Empty groups can reduce that cost. On direct entry
+to Needs action the navigation badge uses the queue response. If that first read fails or is interrupted, leaving the
+page triggers a count request.

@@ -32,22 +32,28 @@
 // The forecast sits under the committed line: a warning icon and one plain sentence, with the way to the Progress tab.
 .forecast-line {
   display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
   margin: 0;
   font-size: var(--text-sm);
 
-  // The link stays in the sentence (so its full stop never wraps alone) and keeps a 44px target through padding.
+  span {
+    flex: 1 1 12rem;
+    overflow-wrap: anywhere;
+  }
+
   a {
-    display: inline;
-    padding-block: 12px;
-    margin-block: -12px;
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target);
+    margin-left: auto;
+    font-weight: 600;
   }
 }
 
 .forecast-line__icon {
   flex: none;
-  margin-top: 2px;
   color: var(--color-warning);
 }
 

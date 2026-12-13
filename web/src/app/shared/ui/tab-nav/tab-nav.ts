@@ -37,7 +37,8 @@ export function tabsOutOfView(
 ): number[] {
   const hidden: number[] = [];
   boxes.forEach((box, index) => {
-    const fullyShown = box.left >= scrollLeft - 1 && box.left + box.width <= scrollLeft + visibleWidth + 1;
+    const fullyShown =
+      box.left >= scrollLeft - 1 && box.left + box.width <= scrollLeft + visibleWidth + 1;
     if (!fullyShown) hidden.push(index);
   });
   return hidden;
@@ -54,7 +55,11 @@ export function tabsOutOfView(
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="tabs-bar">
-      <div class="tabs-frame" [class.tabs-frame--more-after]="moreAfter()" [class.tabs-frame--more-before]="moreBefore()">
+      <div
+        class="tabs-frame"
+        [class.tabs-frame--more-after]="moreAfter()"
+        [class.tabs-frame--more-before]="moreBefore()"
+      >
         <nav class="tabs" #row [attr.aria-label]="label()" (scroll)="measure()">
           <ul class="tabs__list">
             @for (tab of tabs(); track tab.label) {
@@ -76,7 +81,7 @@ export function tabsOutOfView(
         </nav>
       </div>
       @if (hidden().length > 0) {
-        <app-menu label="More tabs" ariaLabel="More tabs" align="end">
+        <app-menu label="More tabs" ariaLabel="More tabs" variant="ghost" align="end">
           @for (index of hidden(); track index) {
             <a class="menu__item" [routerLink]="tabs()[index]!.link">{{ tabs()[index]!.label }}</a>
           }
@@ -94,6 +99,12 @@ export function tabsOutOfView(
       align-items: center;
       gap: var(--space-2);
       border-bottom: 1px solid var(--color-border);
+    }
+
+    app-menu {
+      flex: none;
+      font-size: var(--text-sm);
+      white-space: nowrap;
     }
 
     .tabs-frame {
@@ -147,13 +158,19 @@ export function tabsOutOfView(
       list-style: none;
     }
 
-    /* Narrow on a phone so five tabs fit without sideways scrolling; the row still scrolls if they ever do not. */
     .tab {
       display: flex;
       align-items: center;
       min-height: var(--touch-target);
-      padding: 0 10px;
+      padding: 0 6px;
+      min-width: var(--touch-target);
+      justify-content: center;
       border-bottom: 3px solid transparent;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      transition:
+        color var(--duration-fast),
+        background-color var(--duration-fast),
+        border-color var(--duration-fast);
       color: var(--color-text-muted);
       font-size: var(--text-sm);
       font-weight: 600;
@@ -161,12 +178,18 @@ export function tabsOutOfView(
       white-space: nowrap;
     }
 
+    .tab:focus-visible {
+      outline-offset: -3px;
+    }
+
     .tab:hover {
       color: var(--color-text);
+      background: var(--color-surface-2);
     }
 
     .tab--active {
       border-bottom-color: var(--color-brand);
+      background: var(--color-brand-soft);
       color: var(--color-brand-text);
     }
 
@@ -192,7 +215,11 @@ export class TabNav {
     afterNextRender(() => {
       this.measure();
       if (typeof ResizeObserver === 'undefined') return;
-      const observer = new ResizeObserver(() => this.measure());
+      const observer = new ResizeObserver(() => {
+        this.measure();
+        const active = this.row().nativeElement.querySelector<HTMLElement>('[aria-current="page"]');
+        if (active) this.showWhenActive(true, active);
+      });
       observer.observe(this.row().nativeElement);
       destroyRef.onDestroy(() => observer.disconnect());
     });
@@ -205,9 +232,13 @@ export class TabNav {
       left: tab.offsetLeft,
       width: tab.offsetWidth,
     }));
-    const outOfView = row.scrollWidth <= row.clientWidth + 1 ? [] : tabsOutOfView(boxes, row.scrollLeft, row.clientWidth);
+    const outOfView =
+      row.scrollWidth <= row.clientWidth + 1
+        ? []
+        : tabsOutOfView(boxes, row.scrollLeft, row.clientWidth);
     const same =
-      outOfView.length === this.hidden().length && outOfView.every((value, i) => value === this.hidden()[i]);
+      outOfView.length === this.hidden().length &&
+      outOfView.every((value, i) => value === this.hidden()[i]);
     if (!same) this.hidden.set(outOfView);
     this.moreAfter.set(row.scrollLeft + row.clientWidth < row.scrollWidth - 1);
     this.moreBefore.set(row.scrollLeft > 1);
@@ -215,12 +246,17 @@ export class TabNav {
 
   /**
    * With many tabs the row scrolls sideways on a phone, and the open tab could be off screen, leaving the person with no sign of where
-   * they are. Bring the open tab to the middle of the row (the row only: the page does not move).
+   * they are. Only move the row when the active tab needs bringing into view.
    */
   protected showWhenActive(active: boolean, anchor: HTMLElement): void {
     if (!active) return;
     const row = this.row().nativeElement;
     if (row.scrollWidth <= row.clientWidth) return;
+    if (
+      anchor.offsetLeft >= row.scrollLeft &&
+      anchor.offsetLeft + anchor.offsetWidth <= row.scrollLeft + row.clientWidth
+    )
+      return;
     row.scrollLeft = Math.max(0, anchor.offsetLeft - (row.clientWidth - anchor.offsetWidth) / 2);
     this.measure();
   }

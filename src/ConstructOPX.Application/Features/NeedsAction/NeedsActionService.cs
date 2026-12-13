@@ -12,8 +12,7 @@ namespace ConstructOPX.Application.Features.NeedsAction;
 /// The "Needs action" queue of the signed-in person. The groups come from the caller's own roles (a group they cannot act on is not
 /// read and not returned); each group is a count and its eight most urgent rows, read from statuses that already exist. Nothing is stored,
 /// sent or scheduled. The full read costs the organization (for today's date) plus at most two SQL statements per group; the count costs
-/// the organization plus one statement per group (the statutory tables group is one more while a table is missing). A caller with no group
-/// and no contributed group costs nothing.
+/// the organization plus one batch for core counts and separate reads for other features. A caller with no group costs nothing.
 /// </summary>
 public sealed class NeedsActionService(INeedsActionReader reader, IReceivingReader receiving, StatutoryService statutory,
     IOrganizationRepository organizations, ICurrentUser currentUser, IClock clock, IEnumerable<INeedsActionSource> sources)
@@ -27,8 +26,9 @@ public sealed class NeedsActionService(INeedsActionReader reader, IReceivingRead
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var dates = new NeedsActionDates(organization.TodayLocal(clock.UtcNow));
         // One context answers every group, so the groups are read one after another.
+        var counts = await CountsAsync(groups, dates, cancellationToken);
         var read = new List<NeedsActionGroupDto>(groups.Count + contributed.Count);
-        foreach (var group in groups) read.Add(await ReadAsync(group, dates, organization, cancellationToken));
+        foreach (var group in groups) read.Add(await ReadAsync(group, dates, organization, counts.GetValueOrDefault(group), cancellationToken));
         foreach (var source in contributed) read.Add(await source.ReadAsync(dates, NeedsActionRules.RowsShown, cancellationToken));
         return new NeedsActionDto(NeedsActionGroups.Ordered(read));
     }
@@ -40,8 +40,9 @@ public sealed class NeedsActionService(INeedsActionReader reader, IReceivingRead
         if (groups.Count == 0 && contributed.Count == 0) return new NeedsActionCountDto(0);
 
         var dates = new NeedsActionDates((await organizations.GetCurrentAsync(cancellationToken)).TodayLocal(clock.UtcNow));
-        var total = 0;
-        foreach (var group in groups) total += await CountAsync(group, dates, cancellationToken);
+        var total = (await CountsAsync(groups, dates, cancellationToken)).Values.Sum();
+        if (groups.Contains(NeedsActionGroup.DeliveriesExpected)) total += await receiving.CountAsync(DueBy(dates), cancellationToken);
+        if (groups.Contains(NeedsActionGroup.StatutoryNeedsSetup) && (await TablesNeedingSetupAsync(dates, cancellationToken)).Count > 0) total++;
         foreach (var source in contributed) total += await source.CountAsync(dates, cancellationToken);
         return new NeedsActionCountDto(total);
     }
@@ -66,14 +67,12 @@ public sealed class NeedsActionService(INeedsActionReader reader, IReceivingRead
             _ => Module.None
         })).ToArray();
 
-    private async Task<int> CountAsync(NeedsActionGroup group, NeedsActionDates dates, CancellationToken cancellationToken) => group switch
-    {
-        NeedsActionGroup.DeliveriesExpected => await receiving.CountAsync(DueBy(dates), cancellationToken),
-        NeedsActionGroup.StatutoryNeedsSetup => (await TablesNeedingSetupAsync(dates, cancellationToken)).Count > 0 ? 1 : 0,
-        _ => await reader.CountAsync(group, dates, cancellationToken)
-    };
+    private Task<IReadOnlyDictionary<NeedsActionGroup, int>> CountsAsync(IReadOnlyList<NeedsActionGroup> groups, NeedsActionDates dates,
+        CancellationToken cancellationToken) =>
+        reader.CountsAsync(groups.Where(group => group is not (NeedsActionGroup.DeliveriesExpected or NeedsActionGroup.StatutoryNeedsSetup))
+            .ToArray(), dates, cancellationToken);
 
-    private async Task<NeedsActionGroupDto> ReadAsync(NeedsActionGroup group, NeedsActionDates dates, Organization organization,
+    private async Task<NeedsActionGroupDto> ReadAsync(NeedsActionGroup group, NeedsActionDates dates, Organization organization, int count,
         CancellationToken cancellationToken)
     {
         var key = NeedsActionGroups.Key(group);
@@ -95,7 +94,6 @@ public sealed class NeedsActionService(INeedsActionReader reader, IReceivingRead
             }
             default:
             {
-                var count = await reader.CountAsync(group, dates, cancellationToken);
                 if (count == 0) return new NeedsActionGroupDto(key, 0, []);
                 var records = await reader.TopAsync(group, dates, NeedsActionRules.RowsShown, cancellationToken);
                 return new NeedsActionGroupDto(key, count,

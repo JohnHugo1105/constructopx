@@ -20,6 +20,8 @@
 
 .summary__about {
   color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
 }
 
 .summary__actions {
@@ -45,7 +47,7 @@
 }
 
 @media (max-width: 47.99rem) {
-  // Status, where it is and "More" share one line; a long place name gives way with an ellipsis.
+  // The client and location can take a second line beside the project actions.
   .summary {
     flex-wrap: nowrap;
   }
@@ -61,12 +63,19 @@
 
   .summary__about {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.3;
   }
 
   .summary__actions {
     flex: none;
+  }
+
+  app-page-header {
+    display: flow-root;
+    margin-block: calc(-1 * var(--space-3));
+  }
+
+  .summary + app-tab-nav {
+    margin-top: calc(-1 * var(--space-2));
   }
 }

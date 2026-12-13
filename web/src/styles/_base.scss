@@ -36,6 +36,24 @@ body {
 :where(h1, h2, h3, h4) {
   line-height: var(--leading-tight);
   font-weight: 650;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+
+.brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  background: var(--rail-accent);
+  color: var(--rail-bg);
+  border-radius: var(--radius-md);
+}
+
+html {
+  scroll-padding-block: calc(var(--header-height) + var(--space-5))
+    calc(var(--bottom-nav-height) + var(--safe-bottom) + var(--space-3));
 }
 
 :where(h1) {

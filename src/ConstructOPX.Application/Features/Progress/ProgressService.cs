@@ -15,8 +15,7 @@ namespace ConstructOPX.Application.Features.Progress;
 /// Progress and earned value. A person says how far along each budget line is (an append-only entry per change); the report turns those
 /// percentages into the value of the work done and sets it against what was spent and what was planned. Recording is all or nothing for
 /// the whole batch, and a repeated request id returns the first result instead of recording again. The report is a fixed number of SQL
-/// statements however many lines and entries a project has (five: the project, the company, the lines, the posted cost and the schedule's
-/// activities, which decide whether the planned value follows the schedule).
+/// statements. A summary reads division totals. A small report may also read its inline detail.
 /// </summary>
 public sealed class ProgressService(IProgressRepository progress, IProgressReader reader, IProjectRepository projects, IBudgetLineRepository budgetLines,
     IOrganizationRepository organizations, ICurrentUser currentUser, IClock clock, IUnitOfWork unitOfWork, IAuditTrail audit, IScheduleReader schedule)
@@ -30,10 +29,18 @@ public sealed class ProgressService(IProgressRepository progress, IProgressReade
         if (asOf is { } requested && requested > today) throw new ValidationFailedException("asOf", "Choose today or an earlier date.");
         var date = asOf ?? today;
 
-        var rows = await reader.ListLinesAsync(projectId, date, cancellationToken);
         var actual = await reader.SumActualAsync(projectId, date, cancellationToken);
         var activities = await schedule.ListAsync(projectId, cancellationToken);
-        var includeLines = inlineLineLimit is null || rows.Count <= Math.Clamp(inlineLineLimit.Value, 0, PageRequest.MaximumPageSize);
+        var limit = Math.Clamp(inlineLineLimit ?? int.MaxValue, 0, PageRequest.MaximumPageSize);
+        // A schedule with links needs individual line weights. Full-detail clients also keep their single line read.
+        if (inlineLineLimit is not null && !activities.Any(activity => activity.BudgetLineIds.Count > 0))
+        {
+            var totals = await reader.SumDivisionsAsync(projectId, date, cancellationToken);
+            if (totals.Count == 0 || totals.Sum(row => row.LineCount) > limit)
+                return ProgressReportBuilder.FromDivisions(project, organization.VarianceBasis, date, totals, actual);
+        }
+        var rows = await reader.ListLinesAsync(projectId, date, cancellationToken);
+        var includeLines = inlineLineLimit is null || rows.Count <= limit;
         return ProgressReportBuilder.Build(project, organization.VarianceBasis, date, rows, actual, activities, includeLines);
     }
 

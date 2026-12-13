@@ -45,6 +45,15 @@ internal sealed class ProgressRepository(ConstructOpxDbContext db) : IProgressRe
 
 internal sealed class ProgressReader(ConstructOpxDbContext db) : IProgressReader
 {
+    public async Task<IReadOnlyList<ProgressDivisionAmounts>> SumDivisionsAsync(Guid projectId, DateOnly asOf, CancellationToken cancellationToken) =>
+        await ProgressAmounts.AsOf(db, projectId, asOf)
+            .GroupBy(row => row.Division)
+            .OrderBy(group => group.Key == null).ThenBy(group => group.Key)
+            .Select(group => new ProgressDivisionAmounts(group.Key, group.Count(), group.Max(row => row.LastUpdatedOn),
+                new MeasuredAmounts(group.Sum(row => row.Net), group.Sum(row => row.Gross)),
+                new MeasuredAmounts(group.Sum(row => row.EarnedNet), group.Sum(row => row.EarnedGross))))
+            .ToListAsync(cancellationToken);
+
     public async Task<IReadOnlyList<ProgressLineRow>> ListLinesAsync(Guid projectId, DateOnly asOf, CancellationToken cancellationToken)
     {
         // One statement: the current percent of each line (its latest entry on or before the date) is a sub-select per line inside it.

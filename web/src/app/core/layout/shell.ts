@@ -6,7 +6,7 @@ import {
   ComponentRef,
   ViewContainerRef,
   computed,
-  effect,
+  afterRenderEffect,
   inject,
   untracked,
   viewChild,
@@ -70,8 +70,8 @@ export class Shell {
   private gone = false;
 
   constructor() {
-    // The badge's first read, once the navigation shows (not while a new password is required).
-    effect(() => {
+    // Wait for the outlet to mount. A direct visit to Needs action already reads the total.
+    afterRenderEffect(() => {
       if (!this.minimal() && this.waiting.applies()) untracked(() => this.waiting.refresh());
     });
     const destroyRef = inject(DestroyRef);

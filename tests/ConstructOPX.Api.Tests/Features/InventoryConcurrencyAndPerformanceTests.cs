@@ -128,6 +128,11 @@ public sealed class InventoryConcurrencyAndPerformanceTests : IClassFixture<Cons
             var body = Move(Warehouse, At(site.Id), 3m, item.Version, requestId: Guid.NewGuid().ToString());
             var moved = await Task.WhenAll(world.Client.PostAsync(Url(item.Id, "transfer"), body), world.Client.PostAsync(Url(item.Id, "transfer"), body));
             Assert.All(moved, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+            using var replay = await world.Client.PostAsync(Url(item.Id, "transfer"), body);
+            Assert.Equal(HttpStatusCode.OK, replay.StatusCode);
+            using var stale = await world.Client.PostAsync(Url(item.Id, "transfer"),
+                Move(Warehouse, At(site.Id), 3m, item.Version, requestId: Guid.NewGuid().ToString()));
+            await ExpectAsync(stale, HttpStatusCode.Conflict, "concurrency_conflict");
             var after = await world.GetAsync(item.Id);
             Assert.Equal(10m, after.TotalQuantity);
             Assert.Equal(1, (await world.LedgerAsync(item.Id)).Count(line => line.Type == "Transfer"));

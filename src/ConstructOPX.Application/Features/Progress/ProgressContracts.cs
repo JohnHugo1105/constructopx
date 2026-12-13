@@ -25,6 +25,8 @@ public interface IProgressRepository
 /// <summary>Reads progress straight into rows in SQL, a fixed number of statements however many lines and entries there are.</summary>
 public interface IProgressReader
 {
+    Task<IReadOnlyList<ProgressDivisionAmounts>> SumDivisionsAsync(Guid projectId, DateOnly asOf, CancellationToken cancellationToken);
+
     /// <summary>Every active budget line of the project, with the percent that was current on <paramref name="asOf"/>, in work-breakdown order.</summary>
     Task<IReadOnlyList<ProgressLineRow>> ListLinesAsync(Guid projectId, DateOnly asOf, CancellationToken cancellationToken);
 
@@ -45,6 +47,8 @@ public interface IProgressReader
 /// <summary>One active budget line and where it stood on the date. A line never updated has a null percent and date.</summary>
 public sealed record ProgressLineRow(Guid BudgetLineId, string Description, int? Division, string? WbsCode, long NetMinor, long GrossMinor,
     int? PercentBps, DateOnly? LastUpdatedOn);
+
+public sealed record ProgressDivisionAmounts(int? Division, int LineCount, DateOnly? LastUpdatedOn, MeasuredAmounts Budget, MeasuredAmounts Earned);
 
 // ---- Read -------------------------------------------------------------------------------------------------------------------
 

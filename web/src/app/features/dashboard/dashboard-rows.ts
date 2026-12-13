@@ -35,7 +35,7 @@ export function leadFact(health: DashboardHealthCounts, progressForecastOver = 0
         total === 1
           ? '1 project needs attention'
           : `${total} projects need attention`,
-      detail: health.forecastOverBudget && forecastOver > 0 ? `${detail}. ${forecastCause}` : detail,
+      detail,
       tone: 'warning',
       icon: 'warning',
     };

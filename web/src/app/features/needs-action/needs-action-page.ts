@@ -7,6 +7,7 @@ import { SessionState } from '../../core/session/session-state';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { Icon } from '../../shared/ui/icon/icon';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { NeedsActionApi } from './needs-action-api';
@@ -14,13 +15,13 @@ import { presentGroups, totalOf } from './needs-action-presentation';
 import { NeedsActionState } from './needs-action-state';
 
 /**
- * What waits on the signed-in person: one card per kind of waiting work (only the kinds their role acts on, and only when something
+ * What waits on the signed-in person: one section per kind of waiting work (only the kinds their role acts on, and only when something
  * waits), most urgent first. Each row says what it is, why it waits and leads to one place, the record's own page, where the decision is
  * made: nothing is approved or issued from here. Reading the page also sets the navigation badge, so the two always agree.
  */
 @Component({
   selector: 'app-needs-action-page',
-  imports: [RouterLink, PageHeader, StatusChip, EmptyState, Skeleton, ApiErrorAlert],
+  imports: [RouterLink, PageHeader, Icon, StatusChip, EmptyState, Skeleton, ApiErrorAlert],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './needs-action-page.html',
   styleUrl: './needs-action-page.scss',

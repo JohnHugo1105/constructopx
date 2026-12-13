@@ -28,21 +28,33 @@ import { healthOf } from '../health';
 
     .bar {
       display: block;
-      height: 6px;
-      border: 1px solid var(--color-border-strong);
+      height: 7px;
       border-radius: var(--radius-pill);
-      background: var(--color-surface-2);
+      background: var(--color-border);
       overflow: clip;
     }
 
     .bar__fill {
       display: block;
       height: 100%;
+      border-radius: inherit;
       background: var(--color-text-muted);
+      transform-origin: left;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .bar__fill {
+        animation: fill-bar var(--duration-base) var(--ease-out);
+      }
+      @keyframes fill-bar {
+        from {
+          transform: scaleX(0);
+        }
+      }
     }
 
     .bar__fill--OnTrack {
-      background: var(--health-on-track);
+      background: var(--color-brand);
     }
 
     .bar__fill--NearLimit {
