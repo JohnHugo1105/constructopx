@@ -410,6 +410,10 @@ job; show less at once; action-naming buttons; errors that say what happened and
 contrast, keyboard operability with visible focus, 44 px touch targets, no color-only meaning, reduced-motion support);
 mobile-first layouts that hold at 375 x 812, 768 x 1024 and 1440 x 900 without horizontal page scroll; and no gradients.
 
+**No single-edge accent lines.** Never highlight a navigation item, tab, card, row, notice or control with a stripe
+along one edge. This includes borders, inset shadows and pseudo-elements. Use a full background fill with a stronger
+label or a distinct icon for selection. Keep structural dividers, link underlines and visible keyboard focus rings.
+
 ## 11) Minimal APIs
 
 * Minimal APIs are the default for every endpoint, grouped per feature with `MapGroup`, `WithTags`,

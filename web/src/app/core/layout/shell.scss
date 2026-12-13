@@ -118,14 +118,14 @@
   color: var(--color-brand-text);
   background: var(--color-brand-soft);
   border-radius: var(--radius-md);
+  font-weight: 700;
 
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0 25% auto;
-    height: 3px;
-    border-radius: var(--radius-pill);
-    background: var(--color-brand-text);
+  > app-icon {
+    color: var(--color-on-brand);
+    background: var(--color-brand);
+    border-radius: var(--radius-sm);
+    padding: 2px;
+    margin: -2px;
   }
 }
 
@@ -277,7 +277,6 @@
   .rail__link--active:hover {
     background: var(--rail-active);
     color: var(--rail-accent);
-    box-shadow: inset 3px 0 var(--rail-accent);
     font-weight: 700;
   }
 

@@ -140,6 +140,13 @@ Layout and hierarchy
 
 - Consistent spacing scale (4/8 px) and type scale; build hierarchy with size, weight and spacing, not color variety.
 - Group visually with proximity, cards or dividers so the eye can scan.
+- **No single-edge accent lines.** Never draw a stripe along one side of an element for decoration, selection,
+  emphasis or status. This applies to every edge, including a colored left edge on the active sidebar item, a short
+  bar above a bottom navigation item, a line below a selected tab or a status stripe on a card, notice or row.
+  The rule covers borders, inset shadows, pseudo-elements and separate markers, even on rounded surfaces.
+- Use a full background fill with a stronger label or distinct icon for selection. Give status a visible label or
+  icon. Keep the state recognizable with motion disabled and without relying on color alone. Structural separators,
+  text-link underlines, complete outlines and keyboard focus rings remain valid.
 - Text renders without squashing: natural line-height and wrapping, no mid-word breaks, no clipped or overlapping
   glyphs, no unexpectedly shrunken type.
 - Adjacent elements, containers and text runs keep visible separation on all sides.
@@ -247,8 +254,9 @@ Match the depth to the change. For any user-facing change, confirm:
 - interactive states, keyboard navigation and focus visibility work;
 - contrast meets AA, including browser-styled parts;
 - controls have consistent spacing, alignment and proportions. Check for collisions and awkward wrapping in
-  compact, expanded, loading and error states. Use text, icons and tonal fills for state. Avoid decorative
-  one-sided accent strips on cards, notices and rows;
+  compact, expanded, loading and error states;
+- inspect selected, active, hover and status states on mobile and desktop. Reject single-edge accent lines,
+  including those drawn by shadows or pseudo-elements. Confirm the current item and keyboard focus remain distinct;
 - the layout holds at the reference viewports, and every section 6 rule holds after each state change;
 - the primary content stream leads, and chrome and secondary panels stay quieter;
 - errors, empty states and loading states are handled; and

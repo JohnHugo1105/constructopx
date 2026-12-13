@@ -69,9 +69,8 @@
   grid-column: auto;
 }
 
-// Hours that are not saved yet stand out by a bar down the side and by the words "Not saved yet".
 .line--draft {
-  border-left: 5px solid var(--color-brand);
+  border-color: var(--color-brand);
 }
 
 .line--away {
@@ -79,7 +78,7 @@
 }
 
 .line--saved {
-  border-left: 5px solid var(--color-success-border);
+  border-color: var(--color-success-border);
 }
 
 .line__who {

@@ -165,12 +165,10 @@ export function tabsOutOfView(
       padding: 0 6px;
       min-width: var(--touch-target);
       justify-content: center;
-      border-bottom: 3px solid transparent;
-      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      border-radius: var(--radius-md);
       transition:
         color var(--duration-fast),
-        background-color var(--duration-fast),
-        border-color var(--duration-fast);
+        background-color var(--duration-fast);
       color: var(--color-text-muted);
       font-size: var(--text-sm);
       font-weight: 600;
@@ -187,10 +185,11 @@ export function tabsOutOfView(
       background: var(--color-surface-2);
     }
 
-    .tab--active {
-      border-bottom-color: var(--color-brand);
+    .tab--active,
+    .tab--active:hover {
       background: var(--color-brand-soft);
       color: var(--color-brand-text);
+      font-weight: 700;
     }
 
     @media (min-width: 48rem) {
