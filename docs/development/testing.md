@@ -16,9 +16,12 @@ passed.
 
 ```bash
 docker compose -f deploy/docker-compose.yml up -d sql
-export CONSTRUCTOPX_TEST_SQLSERVER="Server=localhost,1433;User Id=sa;Password=<the CONSTRUCTOPX_DB_PASSWORD from .env>;TrustServerCertificate=True"
+export CONSTRUCTOPX_TEST_SQLSERVER="Server=127.0.0.1,1433;User Id=sa;Password=<the CONSTRUCTOPX_DB_PASSWORD from .env>;TrustServerCertificate=True"
 dotnet test ConstructOPX.sln --configuration Release
 ```
+
+Use `127.0.0.1`, not `localhost`, for the Docker SQL Server on Windows: `localhost` can resolve to IPv6 `::1`, where the
+container does not listen, and the connection then times out or reaches a different SQL Server.
 
 CI runs the same with a SQL Server service container.
 

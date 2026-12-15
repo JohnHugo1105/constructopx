@@ -28,6 +28,8 @@ Architecture. The engineering standards come from DriveOPX and are in [AGENTS.md
 | **Stock** | Tools, equipment and machinery in the warehouse and on projects, an append-only ledger with no negative stock, reversals, and optional charging of a transfer to a project. |
 | **Needs your action** | One page, and a number on the navigation, of what is waiting on you: drafts to approve, bills to issue or chase, deliveries still to come, bonds lapsing, projects without recent progress or yesterday's attendance. Only the work your role acts on; nothing is stored or sent. |
 | **Administration** | Users and roles, company settings (VAT rate, time zone, paid hours, overtime rate), and an activity log of every change. |
+| **Shop, cash and employee supplies** | Counter, account and internal shop jobs with customer statements and payments; daily cash, GCash and bank balances with a reconciled close; consumables and tools issued to employees and returned. |
+| **Subscription** | A company starts with the core tools (projects, budget and costs, dashboard, workers, tasks, documents, administration). Purchasing, Stock, Payroll, Billing, Subcontracts, Planning, Shop and Cash are features a company adds for a term; the operator of the installation sets the prices and confirms each payment by hand ([runbook](docs/operations/modular-subscriptions.md)). Nothing is charged automatically. |
 
 The exact rules, and the 25 defects found in the desktop program and how each was corrected, are in
 [docs/business-rules.md](docs/business-rules.md).
@@ -40,7 +42,7 @@ You need the .NET 10 SDK (the version in `global.json`), Node 22, and a SQL Serv
 cp .env.example .env                                  # then replace every REPLACE-ME (SQL Server needs a strong password)
 docker compose -f deploy/docker-compose.yml up -d sql
 
-export CONSTRUCTOPX_DATABASE_CONNECTION="Server=localhost,1433;Database=ConstructOpx;User Id=sa;Password=<CONSTRUCTOPX_DB_PASSWORD>;TrustServerCertificate=True"
+export CONSTRUCTOPX_DATABASE_CONNECTION="Server=127.0.0.1,1433;Database=ConstructOpx;User Id=sa;Password=<CONSTRUCTOPX_DB_PASSWORD>;TrustServerCertificate=True"
 export Seeding__Enabled=true                          # optional demo company; development only, empty database only
 dotnet run --project src/ConstructOPX.Api                      # http://localhost:5100 (creates the database on first start)
 
@@ -73,7 +75,7 @@ deploy/  scripts/       compose and nginx files; backup, restore-check and sourc
 ```bash
 dotnet test tests/ConstructOPX.Domain.UnitTests          # rules, no database
 dotnet test tests/ConstructOPX.ArchitectureTests         # layering, tenant filters, money and date types, permissions on every endpoint
-export CONSTRUCTOPX_TEST_SQLSERVER="Server=localhost,1433;User Id=sa;Password=<CONSTRUCTOPX_DB_PASSWORD>;TrustServerCertificate=True"
+export CONSTRUCTOPX_TEST_SQLSERVER="Server=127.0.0.1,1433;User Id=sa;Password=<CONSTRUCTOPX_DB_PASSWORD>;TrustServerCertificate=True"
 dotnet test ConstructOPX.sln    # adds the API and database tests (skipped, never "passed", without the variable)
 npm test --prefix web -- --watch=false
 npm run validate                                # everything, as CI does

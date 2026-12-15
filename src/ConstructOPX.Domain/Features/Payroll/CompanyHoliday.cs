@@ -20,11 +20,16 @@ public sealed class CompanyHoliday : AggregateRoot
     /// <summary>The id the form sent when it added this holiday, so a retried add returns this holiday instead of an "already has a holiday" error.</summary>
     public string? ClientRequestId { get; private set; }
 
+    public const int EarliestYear = 2000;
+    public const int LatestYear = 2100;
+
     public static CompanyHoliday Create(Guid id, Guid tenantId, DateOnly date, string? name, HolidayType type, DateTimeOffset now,
         string? clientRequestId = null)
     {
         var errors = new ValidationErrors();
         if (date == default) errors.Add("date", "Choose the date of the holiday.");
+        // The same years the calendar can list, so a holiday can always be found again and removed.
+        else if (date.Year is < EarliestYear or > LatestYear) errors.Add("date", $"Choose a date from {EarliestYear} to {LatestYear}.");
         var cleanName = CleanName(errors, name);
         if (!Enum.IsDefined(type)) errors.Add("type", "Choose regular holiday or special day.");
         errors.ThrowIfAny();

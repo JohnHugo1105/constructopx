@@ -228,7 +228,7 @@ describe('ItemFormPage: registering', () => {
     await settle(harness.fixture);
     expect(register).not.toHaveBeenCalled();
     expect(text(root, 'app-field-group .field__error')).toContain(
-      'Choose tool, equipment or machinery.',
+      'Choose tool, equipment, machinery or consumable.',
     );
     expect(root.querySelector('app-alert')!.textContent).toContain(
       'Some details need your attention',

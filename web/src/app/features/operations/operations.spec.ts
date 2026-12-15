@@ -6,6 +6,7 @@ import { ShopPage } from './shop-page';
 import { CashPage } from './cash-page';
 import { SuppliesPage } from './supplies-page';
 import { flushMicrotasks } from '../../testing/dom';
+import { LeavePrompt } from '../../core/navigation/leave-prompt';
 
 describe('Shop and subscription screens', () => {
   let http: HttpTestingController;
@@ -64,6 +65,13 @@ describe('Shop and subscription screens', () => {
     field('price').value = '9.999';
     field('description').value = 'Cut';
     field('account').value = 'GCash';
+    // Typing into the job form makes the page ask before it is left, like every other form in the app.
+    expect(c.canLeave()).toBe(true);
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+    const asked = c.canLeave();
+    expect(asked).toBeInstanceOf(Promise);
+    TestBed.inject(LeavePrompt).answer(false);
+    expect(await asked).toBe(false);
     const send = () => form.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
     send();
     await flushMicrotasks();
@@ -82,6 +90,7 @@ describe('Shop and subscription screens', () => {
     http.expectOne('/api/shop/jobs').flush({ items: [], total: 0 });
     await flushMicrotasks();
     expect(c.mode()).toBe('Jobs');
+    expect(c.canLeave()).toBe(true);
   });
   it('shows server balances and suppresses closing a locked day', async () => {
     const f = TestBed.createComponent(CashPage);

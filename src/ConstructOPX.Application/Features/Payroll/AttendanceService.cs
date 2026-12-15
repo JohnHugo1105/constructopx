@@ -94,7 +94,8 @@ public sealed class AttendanceService(IAttendanceRepository attendance, IAttenda
             errors.Add("clientRequestId", $"The request id can be at most {MaximumBatchRequestIdLength} characters.");
         var seen = new HashSet<Guid>();
         for (var index = 0; index < lines.Count; index++)
-            if (!seen.Add(lines[index].WorkerId)) errors.Add($"entries[{index}].workerId", "This worker is listed twice. Combine the hours into one line.");
+            if (lines[index] is null) errors.Add($"entries[{index}]", "This line is empty. Remove it, or choose the worker and enter the hours.");
+            else if (!seen.Add(lines[index].WorkerId)) errors.Add($"entries[{index}].workerId", "This worker is listed twice. Combine the hours into one line.");
         errors.ThrowIfAny();
 
         if (requestId is not null)

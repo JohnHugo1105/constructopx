@@ -50,6 +50,8 @@ INSERT INTO @protected (TableName) VALUES
     (N'Subcontracts'), (N'SubcontractClaims'), (N'SubcontractPayments'), (N'SubcontractVariations'),
     (N'PurchaseOrders'), (N'GoodsReceipts'), (N'GoodsReceiptLines'), (N'StockMovements'),
     (N'PayrollRuns'), (N'ChangeOrders'), (N'Bonds'), (N'BondEvents'), (N'StatutorySchedules'), (N'WorkerRates'),
+    (N'ShopJobs'), (N'ShopAccountEntries'), (N'ShopPaymentShares'), (N'ShopCloses'), (N'StockIssues'), (N'OperationReceipts'),
+    (N'SubscriptionOrders'),
     (N'AuditEntries');
 
 DECLARE @table sysname, @deny nvarchar(max);

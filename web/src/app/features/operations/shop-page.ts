@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, signal, computed } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  signal,
+  computed,
+  effect,
+  untracked,
+} from '@angular/core';
+import { protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import { Desk, amount, fields, value } from './desk';
 import { Entries } from './entries';
 import { RegisterControls, RegisterPages } from './register-controls';
@@ -42,8 +50,15 @@ export class ShopPage extends Desk {
     Released: 'Released',
     Void: 'Void',
   };
+  /** Asked by the leave guard before the router leaves the page with a half-typed job or payment. */
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   constructor() {
     super();
+    // Changing the view closes the open form, so nothing typed is left to protect.
+    effect(() => {
+      this.mode();
+      untracked(() => this.unsaved.set(false));
+    });
     void this.load({});
   }
   async refresh(q: Query = {}) {

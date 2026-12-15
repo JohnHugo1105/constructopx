@@ -114,7 +114,7 @@ function quantityAboveZero(control: AbstractControl): ValidationErrors | null {
 function quantityBelowLimit(control: AbstractControl): ValidationErrors | null {
   const value = control.value;
   return typeof value === 'number' && value >= 1_000_000_000
-    ? { message: 'Enter a quantity below 1,000,000,000.' }
+    ? { message: 'Enter a quantity of 999,999,999 or less.' }
     : null;
 }
 

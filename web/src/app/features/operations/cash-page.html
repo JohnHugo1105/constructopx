@@ -21,7 +21,7 @@
   @if (mode() === 'Entries') {
     <app-entries (updated)="load(date())" />
   } @else if (mode() === 'Record') {
-    <form class="card stack" (submit)="record($event)">
+    <form class="card stack" (submit)="record($event)" (input)="unsaved.set(true)">
       <h2>Record movement</h2>
       <div class="row">
         <label
@@ -174,7 +174,7 @@
         } @else {
           <details>
             <summary>Reconcile and close</summary>
-            <form class="stack" (submit)="close($event)">
+            <form class="stack" (submit)="close($event)" (input)="unsaved.set(true)">
               <div class="grid">
                 @for (a of accounts; track a.key) {
                   <label

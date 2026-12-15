@@ -22,7 +22,7 @@ Permissions: `inventory.read` (Administrator, Project Manager, Warehouse Keeper,
 | `POST /api/inventory/items/{id}/retire` | manage | `InventoryItem` |
 
 Every write returns the item as it now stands, including its new `version` and balances. List filters: `category` is `Tool`,
-`Equipment` or `Machinery`; `status` is `Active` or `Retired`; `projectId` keeps items with stock on that project; `inWarehouse=true`
+`Equipment`, `Machinery` or `Consumable`; `status` is `Active` or `Retired`; `projectId` keeps items with stock on that project; `inWarehouse=true`
 keeps items with stock in the warehouse. No `status` returns both. A wrong `category` or `status` is a 422 on that field.
 
 ## Shapes

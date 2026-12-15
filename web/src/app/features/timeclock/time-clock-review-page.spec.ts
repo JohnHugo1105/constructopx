@@ -162,7 +162,7 @@ describe('TimeClockReviewPage', () => {
   it('asks for a project first', async () => {
     const { root, days } = await open({ url: '/time-clock' });
 
-    expect(text(root, '.empty__title')).toBe('No scans to show yet');
+    expect(text(root, '.empty__title')).toBe('Choose a project to see its scans');
     expect(days).not.toHaveBeenCalled();
   });
 

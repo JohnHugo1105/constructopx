@@ -1,5 +1,6 @@
 using ConstructOPX.Application.Common;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Extensions.Options;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConstructOPX.Api.Endpoints;
@@ -32,12 +33,24 @@ public static class EndpointExtensions
     public static RouteHandlerBuilder Created<T>(this RouteHandlerBuilder builder) => builder.Produces<T>(StatusCodes.Status201Created);
 }
 
-internal sealed class AntiforgeryFilter(IAntiforgery antiforgery) : IEndpointFilter
+/// <summary>
+/// Raised when the site was opened over plain http while its cookies are marked Secure (every environment but local development). The
+/// anti-forgery cookie cannot be issued there, so sign-in and every save would fail; the person is told to use the https address instead.
+/// </summary>
+public sealed class SecureConnectionRequiredException : Exception;
+
+internal sealed class AntiforgeryFilter(IAntiforgery antiforgery, IOptions<AntiforgeryOptions> options) : IEndpointFilter
 {
+    private const string CsrfPath = "/api/identity/csrf";
+
     public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
-        var method = context.HttpContext.Request.Method;
-        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method) && !HttpMethods.IsOptions(method))
+        var request = context.HttpContext.Request;
+        var changes = !HttpMethods.IsGet(request.Method) && !HttpMethods.IsHead(request.Method) && !HttpMethods.IsOptions(request.Method);
+        if ((changes || request.Path.Equals(CsrfPath, StringComparison.OrdinalIgnoreCase))
+            && options.Value.Cookie.SecurePolicy == CookieSecurePolicy.Always && !request.IsHttps)
+            throw new SecureConnectionRequiredException();
+        if (changes)
             await antiforgery.ValidateRequestAsync(context.HttpContext);
         return await next(context);
     }

@@ -80,6 +80,24 @@ public sealed class IdentityApiTests : IClassFixture<ConstructOpxApiFactory>
     }
 
     [SqlServerFact]
+    public async Task Plain_http_is_told_to_open_the_secure_address_when_cookies_are_secure_only()
+    {
+        // Every environment but local development marks its cookies Secure. Opened over plain http, the anti-forgery cookie can't be issued:
+        // the person is told to use the https address, in plain words, instead of a server error or a misleading "session expired".
+        using var secureOnly = _factory.WithWebHostBuilder(builder => builder.UseSetting("Security:RequireSecureCookies", "true"));
+        using var client = new ApiClient(secureOnly);
+
+        var token = await client.SendAsync(HttpMethod.Get, "/api/identity/csrf");
+        var signIn = await client.SendAsync(HttpMethod.Post, "/api/identity/sign-in", new { username = "anyone", password = "not the password 1" }, withCsrf: false);
+
+        Assert.Equal(HttpStatusCode.BadRequest, token.StatusCode);
+        Assert.Equal("https_required", (await ApiClient.ProblemAsync(token)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, signIn.StatusCode);
+        Assert.Equal("https_required", (await ApiClient.ProblemAsync(signIn)).GetProperty("code").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(HttpMethod.Get, "/api/identity/setup-status")).StatusCode);
+    }
+
+    [SqlServerFact]
     public async Task Signing_in_returns_the_session_and_unknown_user_and_wrong_password_look_the_same()
     {
         var seeded = await TenantSeeder.CreateTenantAsync(_factory);

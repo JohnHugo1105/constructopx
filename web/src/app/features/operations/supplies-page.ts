@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, signal, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  effect,
+  signal,
+  input,
+  output,
+  untracked,
+} from '@angular/core';
+import { protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import { Desk, fields, value } from './desk';
 import { RegisterControls, RegisterPages } from './register-controls';
 import { Option, Page, Supply } from './operations.models';
@@ -95,8 +104,16 @@ export class SuppliesPage extends Desk {
   readonly edit = signal('');
   readonly page = signal<Page<Supply> | null>(null);
   readonly query = signal<Query>({});
+  /** Asked by the leave guard before the router leaves the page with a half-typed issue or return. */
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   constructor() {
     super();
+    // Closing the issue or return form discards it, so nothing typed is left to protect.
+    effect(() => {
+      this.adding();
+      this.edit();
+      untracked(() => this.unsaved.set(false));
+    });
     void this.load({});
   }
   async refresh(q: Query) {

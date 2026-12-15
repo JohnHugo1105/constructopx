@@ -117,7 +117,7 @@ import {
       @if (!projectId()) {
         <app-empty-state
           icon="clock"
-          title="No scans to show yet"
+          title="Choose a project to see its scans"
           message="Choose a project above to see the scans of its crew a day at a time, and confirm them as attendance."
         />
       } @else if (loadError(); as problem) {

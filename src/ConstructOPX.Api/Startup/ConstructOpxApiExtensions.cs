@@ -130,6 +130,16 @@ public static class ConstructOpxApiExtensions
         return services;
     }
 
+    /// <summary>True when the refused route asks for a permission the person's role holds, so it is the company's plan that closes it.</summary>
+    private static bool ClosedByPlan(HttpContext http)
+    {
+        if (!int.TryParse(http.User.FindFirst(ClaimNames.Roles)?.Value, out var roles)) return false;
+        var grants = HttpCurrentUser.Active(http);
+        return http.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
+            .Select(data => data.Policy)
+            .Any(policy => policy is not null && Permissions.All.Contains(policy) && Permissions.IsAllowed((AccessRole)roles, policy) && !grants.Allows(policy)) == true;
+    }
+
     public static WebApplication UseConstructOpxPipeline(this WebApplication app)
     {
         app.UseExceptionHandler();
@@ -140,6 +150,14 @@ public static class ConstructOpxApiExtensions
             var http = context.HttpContext;
             if (!http.Request.Path.StartsWithSegments("/api")) return;
             var status = http.Response.StatusCode;
+            if (status == StatusCodes.Status403Forbidden && ClosedByPlan(http))
+            {
+                // The person's role allows this; the company's plan does not include the feature right now. Say so, and say who can act.
+                await ApiProblems.WriteAsync(http, status, "Not part of your plan",
+                    "This feature isn't part of your company's subscription right now. Your records are kept. " +
+                    "An administrator can add it under Administration, Subscription.", "feature_not_in_plan");
+                return;
+            }
             var (title, detail, code) = status switch
             {
                 StatusCodes.Status401Unauthorized => ("Sign in required", "Sign in to continue.", "unauthenticated"),

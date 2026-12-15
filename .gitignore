@@ -25,6 +25,7 @@ test-results/
 .env
 .env.*
 !.env.example
+!.env.api.example
 **/appsettings.Staging.json
 **/appsettings.Production.json
 **/appsettings.Local.json

@@ -55,7 +55,7 @@ if [[ "$local_file" == *.cms ]]; then
   : "${CONSTRUCTOPX_BACKUP_KEY:?This backup is encrypted. Set CONSTRUCTOPX_BACKUP_KEY to the private key that matches the backup certificate.}"
   [ -r "$CONSTRUCTOPX_BACKUP_KEY" ] || { echo "The private key $CONSTRUCTOPX_BACKUP_KEY cannot be read." >&2; exit 2; }
   command -v openssl >/dev/null || { echo "openssl was not found; it is needed to decrypt the backup." >&2; exit 2; }
-  decrypted="$LOCAL_DIR/${DB}_RestoreCheck_$.bak"
+  decrypted="$LOCAL_DIR/${DB}_RestoreCheck_$$.bak"
   echo "Decrypting $(basename "$local_file") for the check"
   openssl cms -decrypt -binary -inform DER -in "$local_file" -out "$decrypted" -inkey "$CONSTRUCTOPX_BACKUP_KEY" ||
     { echo "The backup could not be decrypted with that key." >&2; exit 1; }

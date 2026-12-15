@@ -267,7 +267,7 @@ public sealed class InventoryItem : AggregateRoot
         Capture(errors, () => cleanDescription = Guard.RequiredText(description, "description", "a description of the item", 200));
         Capture(errors, () => cleanUnit = UnitOfMeasure.Normalize(unit));
         var serial = Guard.OptionalText(serialNumber, "serialNumber", "the serial number", 80);
-        if (!Enum.IsDefined(Category)) errors.Add("category", "Choose tool, equipment or machinery.");
+        if (!Enum.IsDefined(Category)) errors.Add("category", "Choose tool, equipment, machinery or consumable.");
         if (IsUnitTracked && serial is null) errors.Add("serialNumber", "Enter the serial number. Equipment and machinery are tracked one by one.");
         if (serial is not null && NormalizeSerial(serial) is null) errors.Add("serialNumber", "The serial number needs at least one letter or digit.");
         if (unitCostMinor < 0) errors.Add("unitCostMinor", "The unit cost can't be negative.");

@@ -22,8 +22,10 @@ public sealed class DayClose : AggregateRoot
 
     public static DayClose Close(Guid tenant, DateOnly date, Balances expected, Balances counted, string? explanation, DateTimeOffset now)
     {
-        if (counted.CashMinor < 0 || counted.GCashMinor < 0 || counted.BankMinor < 0)
-            throw new DomainRuleException("Enter the actual balances in each account.");
+        // A counted balance has the same ceiling as every other shop amount, so the variance can always be worked out and shown.
+        if (counted.CashMinor is < 0 or > ShopRules.Maximum || counted.GCashMinor is < 0 or > ShopRules.Maximum ||
+            counted.BankMinor is < 0 or > ShopRules.Maximum)
+            throw new DomainRuleException("Enter the actual balance of each account, from zero to ₱999,999,999.99.");
         var close = new DayClose
         {
             Date = date, CashMinor = expected.CashMinor, GCashMinor = expected.GCashMinor, BankMinor = expected.BankMinor,

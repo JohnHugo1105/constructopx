@@ -20,10 +20,12 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 * TLS ends at the proxy, which **must send `X-Forwarded-Proto`** so the API issues `Secure` cookies and anti-forgery tokens, and
   `X-Forwarded-For` so the sign-in rate limiter and the activity log see the person's address, not the proxy's. Two settings say who may
   be believed, and both default to the bundled compose layout:
-  * nginx trusts those headers only from the proxy's address, `CONSTRUCTOPX_UPSTREAM_PROXY` (default `127.0.0.1`, for a proxy on the same
-    host; the web port is published on `127.0.0.1` only, `CONSTRUCTOPX_WEB_BIND`, so the proxy is the only way in). A proxy in another
-    container or on another host: set it to that address (a host proxy reaches the container from the network gateway, `172.30.84.1` on the
-    default subnet), and set `CONSTRUCTOPX_WEB_BIND=0.0.0.0` only if the proxy is on another machine.
+  * nginx trusts those headers only from the proxy's address, `CONSTRUCTOPX_UPSTREAM_PROXY`. Compose defaults it to `172.30.84.1`, the
+    gateway of the default subnet, because that is the address a proxy on the same host connects from; the web port is published on
+    `127.0.0.1` only (`CONSTRUCTOPX_WEB_BIND`), so the proxy is the only way in. If you change `CONSTRUCTOPX_SUBNET`, set it to the `.1`
+    of the new subnet. A proxy in another container or on another machine: set it to that proxy's address, and set
+    `CONSTRUCTOPX_WEB_BIND=0.0.0.0` only if the proxy is on another machine. With the wrong value every person looks like one address:
+    they share one sign-in allowance, and `/health/ready` and `/health/version` answer the internet. `scripts/smoke-compose.sh` checks it.
   * The API trusts forwarded headers only from the networks listed in `Proxy__TrustedNetworks` (comma separated; compose sets it to the
     private subnet `CONSTRUCTOPX_SUBNET`, default `172.30.84.0/24`, where the web container lives). It honours one hop only. With the list
     empty the headers are ignored and the address is the connection's. The API refuses to start when an entry is malformed or wider than
@@ -49,6 +51,15 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 4. Set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true` and a long random `CONSTRUCTOPX_BOOTSTRAP_TOKEN` (the setup code), `docker compose -f
    deploy/docker-compose.yml up -d --build`, open the site, enter the setup code and create the company and first administrator, then set
    the first back to `false`, clear the code and restart the API. With no code, setup is not offered at all.
+   **Open the site through its `https` address** (the TLS proxy in front of the web container, which must send `X-Forwarded-Proto`).
+   Over plain `http` the page loads, but sign-in, setup and every save are refused with "Open the secure address", because the
+   session and anti-forgery cookies are issued over `https` only.
+5. Decide which paid features to offer. A new company starts with the core tools (projects, budget and costs, dashboard, workers,
+   tasks, documents, administration). Purchasing, Stock, Payroll, Billing, Subcontracts, Planning, Shop and Cash stay closed, and the
+   subscription page shows "Price pending", until the operator sets a monthly price and payment instructions: copy
+   `deploy/.env.api.example` to `deploy/.env.api`, fill it in and restart the API. A company then requests a plan on Administration >
+   Subscription, and the operator confirms the payment with `confirm-plan`
+   ([subscriptions runbook](modular-subscriptions.md#confirm-an-offline-payment)). Nothing is charged or switched on automatically.
 
 ## Release steps
 
@@ -97,6 +108,9 @@ The bundled web container (`deploy/web/nginx.conf`) accepts requests up to 2 MB 
 and a new version), which accept up to 26 MB so that the default 25 MB file fits. **If you raise `FileStorage__MaxFileMegabytes`, raise
 `client_max_body_size` on that upload location to the new limit plus 1 MB**, or nginx refuses a large file with its own error page before the
 API can explain. A load balancer in front of the web container may have its own request-size limit that needs the same change.
+`Subscriptions__MonthlyMinor__<feature>`, `Subscriptions__Instructions` and `Subscriptions__Bundles__*` (the prices and payment
+instructions of the paid features; set them in `deploy/.env.api`, which compose passes to the API when it exists. With none set, no
+company can add a paid feature. See [the subscriptions runbook](modular-subscriptions.md#configure-the-operator-service)).
 First-time setup: set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true` and `CONSTRUCTOPX_BOOTSTRAP_TOKEN`, start, open the site, enter the setup code, create the
 company and first administrator, then set the first back to `false`, clear the code and restart.
 

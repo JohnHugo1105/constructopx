@@ -36,7 +36,7 @@ public sealed class InventoryService(IInventoryRepository inventory, IInventoryR
         if (!string.IsNullOrWhiteSpace(request.Category))
         {
             if (Enum.TryParse<InventoryCategory>(request.Category, ignoreCase: true, out var parsed) && Enum.IsDefined(parsed)) category = parsed;
-            else errors.Add("category", "Choose tool, equipment or machinery.");
+            else errors.Add("category", "Choose tool, equipment, machinery or consumable.");
         }
 
         if (!string.IsNullOrWhiteSpace(request.Status))

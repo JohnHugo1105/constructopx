@@ -26,7 +26,7 @@ internal static class CostingInput
         CostOrigin? origin = null;
         if (!string.IsNullOrWhiteSpace(query.Origin))
             origin = TryParse<CostOrigin>(query.Origin) ??
-                throw new ValidationFailedException("origin", "Choose where the cost came from: Manual, Payroll or Inventory.");
+                throw new ValidationFailedException("origin", "Choose where the cost came from: Manual, Payroll, Inventory, Subcontract or Shop.");
         if (query.From is { } from && query.To is { } to && to < from)
             throw new ValidationFailedException("to", "The end date can't be before the start date.");
 
