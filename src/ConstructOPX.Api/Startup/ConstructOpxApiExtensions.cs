@@ -130,6 +130,20 @@ public static class ConstructOpxApiExtensions
         return services;
     }
 
+    /// <summary>
+    /// True when the person's role holds every permission the refused route asks for, so only the company's plan closes it. A route
+    /// the role is refused on stays an ordinary refusal even when the plan closes it too: adding the feature would not open it.
+    /// </summary>
+    private static bool ClosedByPlan(HttpContext http)
+    {
+        if (!int.TryParse(http.User.FindFirst(ClaimNames.Roles)?.Value, out var roles)) return false;
+        var grants = HttpCurrentUser.Active(http);
+        var asked = (http.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>() ?? [])
+            .Select(data => data.Policy).OfType<string>().Where(Permissions.All.Contains).ToList();
+        return asked.Count > 0 && asked.All(policy => Permissions.IsAllowed((AccessRole)roles, policy)) &&
+            asked.Any(policy => !grants.Allows(policy));
+    }
+
     public static WebApplication UseConstructOpxPipeline(this WebApplication app)
     {
         app.UseExceptionHandler();
@@ -140,6 +154,14 @@ public static class ConstructOpxApiExtensions
             var http = context.HttpContext;
             if (!http.Request.Path.StartsWithSegments("/api")) return;
             var status = http.Response.StatusCode;
+            if (status == StatusCodes.Status403Forbidden && ClosedByPlan(http))
+            {
+                // The person's role allows this; the company's plan does not include the feature right now. Say so, and say who can act.
+                await ApiProblems.WriteAsync(http, status, "Not part of your plan",
+                    "This feature isn't part of your company's subscription right now. Your records are kept. " +
+                    "An administrator can add it under Administration, Subscription.", "feature_not_in_plan");
+                return;
+            }
             var (title, detail, code) = status switch
             {
                 StatusCodes.Status401Unauthorized => ("Sign in required", "Sign in to continue.", "unauthenticated"),

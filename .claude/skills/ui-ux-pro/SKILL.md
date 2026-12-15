@@ -154,6 +154,11 @@ After the measured checks, review each page and state by eye at every width:
   competes with it.
 - **Brand followed:** headings, colours, corner cuts, and tags use the shared
   styles; no shadows.
+- **No one-side accent borders or edge strips** on cards, panels, notices,
+  banners, or rows: a uniform 1px border, a tonal fill, words, icons, and
+  status chips carry state (`npm run check:no-accent-borders`).
+- **Control layout:** spacing, overlap, placement, alignment, and proportions
+  follow `.agents/references/ui-control-layout.md` in each affected state.
 - **Consistent type and spacing** across pages, not only within one page.
 - **Dark mode** reads cleanly (contrast still measured, per section 4).
 - **Navigation:** every page is reachable from the menu at every width.

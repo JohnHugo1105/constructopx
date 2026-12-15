@@ -8,6 +8,30 @@ and specialists. [UI standards](../../.agents/references/ui-ux-design-standards.
 honest financial states and rendered layout checks. See [AGENTS.md](../../AGENTS.md) for SQL Server evidence,
 telemetry redaction, PR updates and task-owned cleanup.
 
+The 15 Dec 2026 comparison used DriveOPX `141996a2` and CounterOPX `16f9a71d`. DriveOPX had no rule change since the
+12 Dec pin. Carried over from the rules that the 12 Dec sync had not ported, all generic:
+
+| Rule | Source | Where it lives here |
+| --- | --- | --- |
+| Keep built features usable with graceful safeguards (2026-12-11) | Both | `.agents/rules/graceful-availability.md`, `AGENTS.md` "Ship capabilities on" |
+| Build and test once (2026-12-15) | CounterOPX | `.agents/rules/build-and-test-once.md`, `AGENTS.md`, `CLAUDE.md` |
+| No one-side accent borders or edge strips (2026-11-23) | CounterOPX | `AGENTS.md` section 10, UI standards section 3, `scripts/check-no-accent-borders.mjs` |
+| Five-second clarity and truthful-claims check; obvious and redundant copy sweep (2026-11-18, 2026-12-02) | Both | UI standards section 2, both UI skills |
+| Control layout review (2026-11-18) | Both, identical | `.agents/references/ui-control-layout.md` |
+| 1280 x 720 and deep-audit viewports | DriveOPX | UI standards section 5 |
+| PR handoff ("Next step", pick up from the PR) and a PR template | CounterOPX | `AGENTS.md` one-pass flow, `.github/pull_request_template.md` |
+| Use `127.0.0.1,1433` for the local Docker SQL Server | CounterOPX | `README.md`, `docs/development/testing.md`, `.env.example` |
+
+Adapted: the "no GitHub Actions unless told" clause is adopted for agent behaviour only (no dispatch, rerun or push made
+to trigger CI). ConstructOPX keeps its pull-request trigger, because [the CI rules](testing.md#github-actions) and the
+merge check depend on it; CounterOPX runs every workflow by hand. Not carried over, with the reason: SaaSState evidence,
+1Password automation, Azure Boards and DevFlow, Cloudflare R2, fiscal and point-of-sale rules, Android testing, Staging
+database rules, Antigravity, Gemini and OpenCode routing, owner-directed production operations (there is no production
+yet), the T0 to T5 verification matrix (the test posture table here covers it) and DriveOPX's standing consent to
+squash-merge and delete branches (merging here needs the user's authorization). Still open from that comparison: moving
+the two UI skills to `.agents/skills/` with pointer stubs so Codex and Cursor load them, an `agent-orchestration` skill,
+and an observability-by-default rule.
+
 Source: the DriveOPX repository (`AGENTS.md`, `CLAUDE.md`, `.agents/references/`, `.claude/agents/`, `.claude/skills/`,
 `Directory.Build.props`, `global.json`, `.editorconfig`, `dotnet-tools.json`, `scripts/check-*.mjs`) and the DriveOPX
 Drive handbooks. This page records what was carried over, what was adapted, and what was left out on purpose.

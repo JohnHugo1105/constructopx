@@ -6,6 +6,7 @@ import { ShopPage } from './shop-page';
 import { CashPage } from './cash-page';
 import { SuppliesPage } from './supplies-page';
 import { flushMicrotasks } from '../../testing/dom';
+import { LeavePrompt } from '../../core/navigation/leave-prompt';
 
 describe('Shop and subscription screens', () => {
   let http: HttpTestingController;
@@ -64,6 +65,13 @@ describe('Shop and subscription screens', () => {
     field('price').value = '9.999';
     field('description').value = 'Cut';
     field('account').value = 'GCash';
+    // Typing into the job form makes the page ask before it is left, like every other form in the app.
+    expect(c.canLeave()).toBe(true);
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+    const asked = c.canLeave();
+    expect(asked).toBeInstanceOf(Promise);
+    TestBed.inject(LeavePrompt).answer(false);
+    expect(await asked).toBe(false);
     const send = () => form.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
     send();
     await flushMicrotasks();
@@ -82,6 +90,7 @@ describe('Shop and subscription screens', () => {
     http.expectOne('/api/shop/jobs').flush({ items: [], total: 0 });
     await flushMicrotasks();
     expect(c.mode()).toBe('Jobs');
+    expect(c.canLeave()).toBe(true);
   });
   it('shows server balances and suppresses closing a locked day', async () => {
     const f = TestBed.createComponent(CashPage);
@@ -131,5 +140,107 @@ describe('Shop and subscription screens', () => {
     await flushMicrotasks();
     http.expectOne('/api/supplies/issues').flush({ items: [], total: 0 });
     await flushMicrotasks();
+  });
+  it('clears the shop leave guard when paging past an open row void form', async () => {
+    const f = TestBed.createComponent(ShopPage);
+    const c = f.componentInstance;
+    const job = {
+      id: 'job-1',
+      version: 1,
+      number: 'JO-00001',
+      department: 'Machine shop',
+      customer: 'Walk-in',
+      description: 'Cut',
+      kind: 'Counter',
+      stage: 'Open',
+      date: c.today,
+      quantity: 1,
+      unit: 'job',
+      unitPriceMinor: 5000,
+      discountMinor: 0,
+      commissionMinor: 0,
+      laborMinor: 0,
+      materialsMinor: 0,
+      issuedMinor: 0,
+      amountMinor: 5000,
+      paidMinor: 0,
+      pendingMinor: 0,
+      outstandingMinor: 5000,
+      contributionMinor: 5000,
+    };
+    http.expectOne('/api/shop/jobs').flush({ items: [job], total: 2 });
+    await flushMicrotasks();
+    f.detectChanges();
+    const form: HTMLFormElement = f.nativeElement.querySelector('details form');
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(c.canLeave()).toBeInstanceOf(Promise);
+    TestBed.inject(LeavePrompt).answer(false);
+
+    const page = c.next(2);
+    http.expectOne('/api/shop/jobs?page=2').flush({ items: [], total: 2 });
+    await page;
+    expect(c.canLeave()).toBe(true);
+  });
+  it('protects typed edits in entry corrections and clears when cancelled', async () => {
+    const f = TestBed.createComponent(ShopPage);
+    const c = f.componentInstance;
+    http.expectOne('/api/shop/jobs').flush({ items: [], total: 0 });
+    await flushMicrotasks();
+    c.start('Payments');
+    f.detectChanges();
+    const entry = {
+      id: 'entry-1',
+      version: 1,
+      kind: 'Cheque',
+      state: 'Pending',
+      date: c.today,
+      amountMinor: 25000,
+      description: 'Acme Builders',
+      account: 'Bank',
+    };
+    http.expectOne('/api/shop/payments').flush({ items: [entry], total: 1 });
+    await flushMicrotasks();
+    f.detectChanges();
+
+    (f.nativeElement.querySelector('.record button.btn') as HTMLButtonElement).click();
+    f.detectChanges();
+    const form: HTMLFormElement = f.nativeElement.querySelector('.record form');
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(c.canLeave()).toBeInstanceOf(Promise);
+    TestBed.inject(LeavePrompt).answer(false);
+
+    (form.querySelector('button[type="button"]') as HTMLButtonElement).click();
+    f.detectChanges();
+    expect(c.canLeave()).toBe(true);
+  });
+  it('ignores stock-picker searches for unsaved work while guarding typed issue fields', async () => {
+    const f = TestBed.createComponent(SuppliesPage);
+    const c = f.componentInstance;
+    http.expectOne('/api/supplies/issues').flush({ items: [], total: 0 });
+    await flushMicrotasks();
+    c.adding.set(true);
+    f.detectChanges();
+    http.expectOne('/api/supplies/employees?search=&page=1').flush({ items: [], total: 0 });
+    http.expectOne('/api/supplies/items?search=&page=1').flush({
+      items: [{ id: 'item-1', name: 'Hammer', loan: true }],
+      total: 1,
+    });
+    await flushMicrotasks();
+    f.detectChanges();
+
+    const search = f.nativeElement.querySelector('app-stock-picker input[type="search"]') as HTMLInputElement;
+    search.value = 'missing';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(c.canLeave()).toBe(true);
+
+    const select = f.nativeElement.querySelector('select[name="itemId"]') as HTMLSelectElement;
+    select.value = 'item-1';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    f.detectChanges();
+    const dept = f.nativeElement.querySelector('input[name="department"]') as HTMLInputElement;
+    dept.value = 'Warehouse';
+    dept.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(c.canLeave()).toBeInstanceOf(Promise);
+    TestBed.inject(LeavePrompt).answer(false);
   });
 });

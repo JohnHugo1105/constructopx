@@ -52,6 +52,12 @@ public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClo
         for (var index = 0; index < inputs.Count; index++)
         {
             var input = inputs[index];
+            // An empty slot in the list is one unreadable scan, answered in its place like any other, never a failed batch.
+            if (input is null)
+            {
+                results[index] = Rejected(null, PunchRejection.Unreadable);
+                continue;
+            }
             var id = input.ClientPunchId?.Trim();
             if (string.IsNullOrEmpty(id) || id.Length > TimeClockRules.MaximumClientPunchIdLength || input.PunchedAt is not { } at ||
                 !TryDirection(input.Direction, out var direction))

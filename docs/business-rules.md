@@ -435,7 +435,7 @@ payroll, shown and exported, but not posted to a project**: the labor cost a pay
 
 ### 6.9 The holiday calendar
 
-* The calendar has at most one holiday per date: a date, a name (up to 80 characters) and a type, **regular holiday** or **special day**.
+* The calendar has at most one holiday per date: a date from 2000 to 2100, a name (up to 80 characters) and a type, **regular holiday** or **special day**.
   No real holiday is built in; the people who keep payroll enter the year's proclaimed holidays. Administrators, accountants and HR
   officers add, change and remove them; everyone who can see payroll reads them. The activity log records the holiday's date and name.
 * A holiday on a date that a non-void **approved** payroll covers can't have its type changed or be removed ("A payroll that covers
@@ -541,6 +541,8 @@ half away from zero; a worker's pay and each project's share are sums of those r
 ## 7. Inventory (tools, equipment, machinery)
 
 * **Tools** are counted by quantity; **equipment and machinery** are single pieces with a unique serial number and a quantity of 1.
+* **Consumables** (welding rod, cutting discs, gloves) are counted by quantity like tools. They are used up when issued to an
+  employee instead of coming back (section on shop operations, Employee supplies).
 * Stock sits in the **warehouse** or on a **project**. The system keeps the balance per place and an **append-only ledger** of every
   movement: purchase, transfer, stock-count adjustment, write-off, reversal. Balances are changed only together with the ledger line.
 * A move can never take more than the source holds (so stock can't go negative), and two people moving the last units at once can't
@@ -1831,7 +1833,7 @@ section 2. Rules marked **Default** are choices the owner has not confirmed (lis
 
 A new company has projects, budgets, actual costs, change control, workers and attendance, collaboration, documents, site diaries, core reporting and administration. Migrating companies retain the six original feature groups. The development demo includes everything. Roles limit what each person may do within the company's features. An administrator can request a plan. Only a deployment operator can confirm payment. See the [operator guide](operations/modular-subscriptions.md) for setup and terms.
 
-Each selected extra costs its monthly PHP price once. Exclude included features. Apply the single eligible bundle giving the greatest saving without adding unwanted features. Charge the monthly amount for one, three or twelve calendar months. A pending request freezes its price. An early renewal of the same features extends their end instant. Different selections start after expiry. Expiry suspends module access and preserves history, including project costs and commitments.
+Each selected extra costs its monthly PHP price once. Exclude included features. Apply the single eligible bundle giving the greatest saving without adding unwanted features. Charge the monthly amount for one, three or twelve calendar months. A pending request freezes its price. An early renewal of the same features extends their end instant. Different selections start after expiry. Expiry suspends module access and preserves history, including project costs and commitments. A route closed by the plan, for a person whose role would allow it, answers "This feature isn't part of your company's subscription right now" and says an administrator can add it; a route closed by the person's role keeps the ordinary "You don't have access" answer.
 
 ## Shop, stock and accounts
 
@@ -1840,4 +1842,4 @@ Each selected extra costs its monthly PHP price once. Exclude included features.
 - Paid jobs save together with their collections. A billing request covers up to 100 unbilled account jobs with matching customer, address and TIN. Its job list stays fixed. Current balance and words use the same cleared payments. A job cannot enter two requests. These are ordinary billing requests without tax accreditation.
 - Allocations must equal the receipt and stay within unpaid amounts less pending cheques. Cheques reserve capacity until cleared or returned. Clearing credits the bank on the posting day. A returned cheque or reversal reopens the corresponding amount, reversing any posted funds on the correction day. Customer balances group by name and TIN. Overdue means due before today in the company time zone.
 - Consumables leave the warehouse when issued to an employee. Linking an open job charges stock unit cost once. Reverse the whole issue to put it back. Tools move into custody and can return in inspected parts. Correct employee movements from Employee supplies.
-- Cash, GCash and bank include opening entries, posted payments, paid expenses, settled bills and opposite sides of transfers. Funding received increases the account independently of sales. Net collections after expenses excludes funding, openings and transfers. Upcoming bills include overdue items through 30 days ahead. Repetition schedules up to 24 monthly obligations without paying them. Closing rechecks expected amounts, stores actual counts and requires an explanation for differences. It locks backdated money entries through the close date. Correct payments on an open day. A billed job on an open day can be voided with a reason after clearing any payments, pending cheques and issues. The printed request retains the void line and excludes its amount. A closed job cannot be voided in place.
+- Cash, GCash and bank include opening entries, posted payments, paid expenses, settled bills and opposite sides of transfers. Funding received increases the account independently of sales. Net collections after expenses excludes funding, openings and transfers. Upcoming bills include overdue items through 30 days ahead. Repetition schedules up to 24 monthly obligations without paying them. Closing rechecks expected amounts, stores actual counts (each from zero to ₱999,999,999.99) and requires an explanation for differences. It locks backdated money entries through the close date. Correct payments on an open day. A billed job on an open day can be voided with a reason after clearing any payments, pending cheques and issues. The printed request retains the void line and excludes its amount. A closed job cannot be voided in place.

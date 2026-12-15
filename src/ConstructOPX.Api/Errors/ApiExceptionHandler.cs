@@ -1,4 +1,5 @@
 using System.Text.Json;
+using ConstructOPX.Api.Endpoints;
 using ConstructOPX.Domain.Common;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Diagnostics;
@@ -30,6 +31,11 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 return true;
             case AuthenticationFailedException auth:
                 await ApiProblems.WriteAsync(context, StatusCodes.Status401Unauthorized, "Couldn't sign you in", auth.Message, "sign_in_failed");
+                return true;
+            case SecureConnectionRequiredException:
+                await ApiProblems.WriteAsync(context, StatusCodes.Status400BadRequest, "Open the secure address",
+                    "This address is not secure, so you can't sign in or save here. Open the site with its https address. " +
+                    "If you look after the server, check that its secure (TLS) proxy is in front of the site.", "https_required");
                 return true;
             case AntiforgeryValidationException:
                 await ApiProblems.WriteAsync(context, StatusCodes.Status400BadRequest, "Your session expired",

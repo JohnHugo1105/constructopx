@@ -131,7 +131,9 @@ public sealed class StatutoryService(IStatutoryScheduleRepository schedules, ISt
                 request.EmployeeMinimumMinor, request.EmployeeMaximumMinor, request.EmployerMinimumMinor, request.EmployerMaximumMinor);
 
     private static List<StatutoryRowInput>? Rows(SaveStatutoryScheduleRequest request) =>
-        request.Rows?.Select(row => new StatutoryRowInput(row.FromMinor, row.ToMinor, row.EmployeeMinor, row.EmployerMinor, row.BaseTaxMinor, row.RateBps))
+        request.Rows?.Any(row => row is null) == true
+            ? throw new ValidationFailedException("rows", "A row of the table is empty. Remove it or fill it in.")
+            : request.Rows?.Select(row => new StatutoryRowInput(row.FromMinor, row.ToMinor, row.EmployeeMinor, row.EmployerMinor, row.BaseTaxMinor, row.RateBps))
             .ToList();
 
     private async Task<StatutorySchedule> LoadAsync(Guid id, CancellationToken cancellationToken) =>

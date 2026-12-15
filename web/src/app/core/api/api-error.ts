@@ -10,6 +10,8 @@ export const ApiErrorCode = {
   antiforgery: 'antiforgery',
   badRequest: 'bad_request',
   forbidden: 'forbidden',
+  featureNotInPlan: 'feature_not_in_plan',
+  httpsRequired: 'https_required',
   passwordChangeRequired: 'password_change_required',
   rateLimited: 'rate_limited',
   serverError: 'server_error',

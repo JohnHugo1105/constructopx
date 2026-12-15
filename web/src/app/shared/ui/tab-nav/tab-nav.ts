@@ -153,6 +153,7 @@ export function tabsOutOfView(
       align-items: center;
       min-height: var(--touch-target);
       padding: 0 10px;
+      /* allow-one-side-border: the active tab underline. */
       border-bottom: 3px solid transparent;
       color: var(--color-text-muted);
       font-size: var(--text-sm);

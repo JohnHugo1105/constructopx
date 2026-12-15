@@ -68,9 +68,9 @@ required. Create takes `clientRequestId?` and update takes `version`. `itemType`
   trimmed and case-insensitive supplier) can be recorded once per project while the first is posted. A second is `422` on
   `invoiceNumber` and says when the first was recorded. Voiding the first frees the invoice; another project is unaffected. If two
   people save it at the same moment, the database index lets one through and the other gets `409 rule_violation`.
-* **System-made costs** (`origin` `Payroll` or `Inventory`) are listed with `canEdit: false` and cannot be edited (`409`). The owning
-  feature voids its own. Voiding one here is allowed with a reason; the audit line (`CostEntry.VoidedAtEntry`) says it was voided at
-  the entry itself, not at its source.
+* **System-made costs** (`origin` `Payroll`, `Inventory`, `Subcontract` or `Shop`) are listed with `canEdit: false`. They cannot be
+  edited or voided here (`409`, with a message that names where to void it): void the payroll run, stock movement, subcontract claim
+  or shop job that made the cost, and the cost goes with it.
 
 ## DTOs
 

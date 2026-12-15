@@ -20,7 +20,7 @@
     <p role="status">{{ notice() }}</p>
   }
   @if (adding()) {
-    <form class="card stack" (submit)="issue($event)">
+    <form class="card stack" (submit)="issue($event)" (input)="unsaved.set(true)">
       <h2>Issue supplies or lend a tool</h2>
       <div class="grid">
         <app-stock-picker field="workerId" label="employee" />
@@ -98,7 +98,11 @@
           }
           @if (row.outstanding || (!row.loan && !row.returnedOn)) {
             @if (edit() === row.id) {
-              <form class="stack compact" (submit)="receive($event, row)">
+              <form
+                class="stack compact"
+                (submit)="receive($event, row)"
+                (input)="unsaved.set(true)"
+              >
                 <div class="row">
                   <label
                     >Date<input

@@ -418,7 +418,9 @@ input.tick {
   width: 10px;
   height: 10px;
   margin-top: -5px;
+  // allow-one-side-border: two edges of a rotated square draw the chevron glyph.
   border-top: 2px solid var(--color-text-muted);
+  // allow-one-side-border: the chevron's second stroke.
   border-right: 2px solid var(--color-text-muted);
   transform: rotate(45deg);
   pointer-events: none;

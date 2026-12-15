@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, signal, computed } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  signal,
+  computed,
+  effect,
+  untracked,
+} from '@angular/core';
+import { protectUnsavedWork } from '../../core/navigation/unsaved-work';
 import { Desk, amount, fields, value } from './desk';
 import { Entries } from './entries';
 import { RegisterControls, RegisterPages } from './register-controls';
@@ -42,8 +50,15 @@ export class ShopPage extends Desk {
     Released: 'Released',
     Void: 'Void',
   };
+  /** Asked by the leave guard before the router leaves the page with a half-typed job or payment. */
+  readonly canLeave = protectUnsavedWork(this.unsaved);
   constructor() {
     super();
+    // Changing the view closes the open form, so nothing typed is left to protect.
+    effect(() => {
+      this.mode();
+      untracked(() => this.unsaved.set(false));
+    });
     void this.load({});
   }
   async refresh(q: Query = {}) {
@@ -51,6 +66,8 @@ export class ShopPage extends Desk {
     this.selected.set([]);
     this.query.set(q);
     this.jobs.set(null);
+    // Reloading the list closes any reason or payment being typed on a row.
+    this.unsaved.set(false);
     this.jobs.set(await this.api.jobs(q));
   }
   load(q: Query, keep = false) {
@@ -61,6 +78,8 @@ export class ShopPage extends Desk {
       }
       this.jobs.set(await this.api.jobs(q));
       this.query.set(q);
+      // Paging replaces the list and closes any row's open void form.
+      this.unsaved.set(false);
     });
   }
   next(page: number) {

@@ -217,4 +217,37 @@ describe('SetupPage', () => {
 
     expect(text(root, '.field__error')).toContain("That setup code isn't right.");
   });
+
+  it('shows the secure-address warning right away when CSRF failed with https_required', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'setup', component: SetupPage },
+          { path: 'sign-in', component: Blank },
+        ]),
+        provideHttpClient(withInterceptors([apiErrorInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    const session = TestBed.inject(SessionState);
+    const backend = TestBed.inject(HttpTestingController);
+    const csrf = session.ensureCsrf();
+    backend.expectOne('/api/identity/csrf').flush(
+      {
+        title: 'Open the secure address',
+        detail: 'This address is not secure, so you can\'t sign in or save here.',
+        code: 'https_required',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await csrf;
+
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/setup', SetupPage);
+    await settle(harness.fixture);
+
+    const root = harness.fixture.nativeElement as HTMLElement;
+    expect(text(root, '.alert__title')).toBe('Open the secure address');
+    expect(text(root, '.alert__text')).toContain('not secure');
+  });
 });

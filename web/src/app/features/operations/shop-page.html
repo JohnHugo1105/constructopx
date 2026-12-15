@@ -117,7 +117,7 @@
                   </button>
                 }
                 @if (j.stage !== 'Void' && !j.paidMinor && !j.issuedMinor && !j.pendingMinor) {
-                  <form class="row" (submit)="change(j, $event)">
+                  <form class="row" (submit)="change(j, $event)" (input)="unsaved.set(true)">
                     <label
                       >Reason for voiding<input
                         class="input"
@@ -140,7 +140,7 @@
       }
     }
     @case ('New') {
-      <form class="card stack" (submit)="create($event)">
+      <form class="card stack" (submit)="create($event)" (input)="unsaved.set(true)">
         <h2>New job</h2>
         <div class="row">
           <label
@@ -274,10 +274,10 @@
       </form>
     }
     @case ('Payments') {
-      <app-entries [shop]="true" />
+      <app-entries [shop]="true" (dirty)="unsaved.set($event)" />
     }
     @case ('Collect') {
-      <form class="card stack" (submit)="collect($event)">
+      <form class="card stack" (submit)="collect($event)" (input)="unsaved.set(true)">
         <h2>Payment from {{ selected()[0].customer }}</h2>
         @for (j of selected(); track j.id) {
           <p>{{ j.number }} · {{ j.description }} · {{ money(j.outstandingMinor) }} owed</p>

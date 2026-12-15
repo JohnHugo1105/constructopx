@@ -53,13 +53,24 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await client.PutAsync("/api/organization", after with { CurrencyCode = "USD" })).StatusCode);
         Assert.Equal(saved.Id, (await client.PostAsync<OrderView>("/api/subscription/orders", order)).Id);
         Assert.Equal(after.Version, (await client.GetAsync<OrganizationDto>("/api/organization")).Version);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsync("/api/shop/jobs", Job(100))).StatusCode);
+        // The administrator's role allows shop work; the plan does not include it. The refusal says so, in its own words and code.
+        var closedByPlan = await client.PostAsync("/api/shop/jobs", Job(100));
+        Assert.Equal(HttpStatusCode.Forbidden, closedByPlan.StatusCode);
+        Assert.Equal("feature_not_in_plan", (await ApiClient.ProblemAsync(closedByPlan)).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/timeclock/devices")).StatusCode);
         Assert.DoesNotContain(Permissions.ShopManage, (await client.GetAsync<SessionDto>("/api/identity/session")).Permissions);
         using var other = await ClientAsync();
         Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsync($"/api/subscription/orders/{saved.Id}/cancel", new { saved.Version })).StatusCode);
         using var viewer = await ClientAsync(Modules.All, AccessRole.Viewer);
-        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/shop/jobs")).StatusCode);
+        // A role that may not do it at all keeps the ordinary refusal, even with every feature in the plan.
+        var closedByRole = await viewer.GetAsync("/api/shop/jobs");
+        Assert.Equal(HttpStatusCode.Forbidden, closedByRole.StatusCode);
+        Assert.Equal("forbidden", (await ApiClient.ProblemAsync(closedByRole)).GetProperty("code").GetString());
+        // Closed by the plan and by the role together is still a role refusal: adding the feature would not open it for this person.
+        using var officer = await ClientAsync(Module.None, AccessRole.HrOfficer);
+        var closedByBoth = await officer.GetAsync("/api/timeclock/devices");
+        Assert.Equal(HttpStatusCode.Forbidden, closedByBoth.StatusCode);
+        Assert.Equal("forbidden", (await ApiClient.ProblemAsync(closedByBoth)).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/subscription")).StatusCode);
     }
 
@@ -106,6 +117,9 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
         Assert.Equal(new Balances(1713400, 250000, 0), department.Collections);
         var close = new CloseDay(Guid.NewGuid(), Day, summary.Expected!, new(1492101, 230000, 0), null);
         Assert.False((await client.PostAsync("/api/cash/close", close)).IsSuccessStatusCode);
+        // A counted balance beyond the money ceiling is refused, so it can never be stored and break the day's summary.
+        var beyond = close with { ClientRequestId = Guid.NewGuid(), Counted = new(1492100, 230000, long.MaxValue), Explanation = "Too large" };
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/cash/close", beyond)).StatusCode);
         await client.PostAsync<Saved>("/api/cash/close", close with { Explanation = "One centavo over" });
         Assert.Equal(1, (await client.GetAsync<ShopSummary>(url)).Variance!.CashMinor);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("/api/cash/entries", expense with { ClientRequestId = Guid.NewGuid() })).StatusCode);

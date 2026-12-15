@@ -32,6 +32,8 @@ export abstract class Desk {
   readonly error = signal('');
   readonly notice = signal('');
   readonly requestId = new ClientRequestId();
+  /** True while an entry form on the page holds typed work that is not saved; the entry forms set it on (input). */
+  readonly unsaved = signal(false);
   async run(task: () => Promise<void>) {
     if (this.busy()) return;
     this.busy.set(true);
@@ -53,6 +55,7 @@ export abstract class Desk {
   async save(path: Command, body: object) {
     const result = await this.api.save(path, body, this.requestId.current);
     this.requestId.renew();
+    this.unsaved.set(false);
     this.notice.set('Saved.');
     return result.id;
   }

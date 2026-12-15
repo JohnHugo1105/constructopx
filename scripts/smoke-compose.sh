@@ -38,6 +38,11 @@ fi
 root="$(body "$BASE/")"
 [[ "$root" == *"<app-root"* ]] && pass "the web root serves the app" || fail "the web root did not serve the app"
 
+# The content security policy refuses inline scripts, so a page that needs one to switch its stylesheet on would render unstyled.
+if [[ "$root" == *'media="print"'* ]] || echo "$root" | grep -Eq '<script[^>]*>[^<]'; then
+  fail "the web root holds an inline script or a stylesheet left at media=print, which the content security policy blocks"
+else pass "the web root has no inline script and its stylesheet loads without one"; fi
+
 marker="$(body "$BASE/version.json")"
 if [[ "$marker" == *'"service":"constructopx-web"'* ]]; then pass "/version.json answers"; else fail "/version.json did not answer as the web server: $marker"; fi
 if [ -n "$EXPECTED" ]; then
@@ -53,6 +58,24 @@ if [ "$(status "$BASE/api/identity/setup-status")" = "200" ] &&
 else
     fail "/api/identity/setup-status did not answer: $setup"
 fi
+# The anti-forgery cookie is issued over https only: the way a browser arrives through the TLS proxy it is issued, and plain http is
+# refused in plain words, never with a server error.
+csrf_https="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Forwarded-Proto: https' "$BASE/api/identity/csrf" || true)"
+csrf_http="$(status "$BASE/api/identity/csrf")"
+[ "$csrf_https" = "204" ] && pass "/api/identity/csrf issues the anti-forgery cookie for an https request" || fail "/api/identity/csrf answered $csrf_https for an https request; expected 204"
+case "$csrf_http" in 204|400) pass "/api/identity/csrf over plain http answers $csrf_http, not a server error" ;; *) fail "/api/identity/csrf over plain http answered $csrf_http" ;; esac
+
+# The proxy in front of this container says who the person is. nginx must believe it (or every person shares one sign-in allowance and
+# one address in the activity log), and an address from outside must not read the readiness detail.
+# A deployment with no proxy in front sets CONSTRUCTOPX_UPSTREAM_PROXY=127.0.0.1 (believe nobody); there is nothing to check then.
+if [ "${CONSTRUCTOPX_UPSTREAM_PROXY:-}" = "127.0.0.1" ]; then
+  pass "no proxy is trusted (CONSTRUCTOPX_UPSTREAM_PROXY=127.0.0.1), so the forwarded-address check is skipped"
+else
+  outside="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Forwarded-For: 198.51.100.7' "$BASE/health/ready" || true)"
+  [ "$outside" = "403" ] && pass "a caller the proxy reports as outside is refused /health/ready" ||
+    fail "/health/ready answered $outside to a caller the proxy reports as 198.51.100.7; set CONSTRUCTOPX_UPSTREAM_PROXY to the address this proxy connects from, or run this check with CONSTRUCTOPX_UPSTREAM_PROXY=127.0.0.1 if no proxy is in front (docs/operations/deployment.md, Topology)"
+fi
+
 code="$(status "$BASE/api/projects")"
 type="$(content_type "$BASE/api/projects")"
 if [ "$code" = "401" ] && [[ "$type" == *json* ]]; then pass "/api/projects refuses an anonymous caller with 401 JSON"

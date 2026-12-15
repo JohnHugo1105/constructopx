@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { Shell } from './core/layout/shell';
+import { leaveGuard } from './core/navigation/leave-guard';
 import { Permission } from './core/session/permissions';
 import {
   adminGuard,
@@ -51,18 +52,21 @@ export const routes: Routes = [
         path: 'shop',
         title: 'Shop',
         canActivate: [permissionGuard(Permission.shopManage)],
+        canDeactivate: [leaveGuard],
         loadComponent: () => import('./features/operations/shop-page').then((m) => m.ShopPage),
       },
       {
         path: 'cash',
         title: 'Cash and funding',
         canActivate: [permissionGuard(Permission.cashManage)],
+        canDeactivate: [leaveGuard],
         loadComponent: () => import('./features/operations/cash-page').then((m) => m.CashPage),
       },
       {
         path: 'supplies',
         title: 'Employee supplies',
         canActivate: [permissionGuard(Permission.inventoryManage)],
+        canDeactivate: [leaveGuard],
         loadComponent: () =>
           import('./features/operations/supplies-page').then((m) => m.SuppliesPage),
       },

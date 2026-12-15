@@ -37,7 +37,7 @@ repository's current framework versions and conventions.
 - Angular install: `npm ci --prefix web`
 - Angular build: `npm run build --prefix web`
 - Angular unit tests: `npm test --prefix web -- --watch=false`
-- Source guards: `npm run check:no-gradients` and `npm run check:server-backed-interactions`
+- Source guards: `npm run check:no-gradients`, `npm run check:no-accent-borders` and `npm run check:server-backed-interactions`
 - Everything: `npm run validate`
 - Local SQL Server 2022: `docker compose -f deploy/docker-compose.yml up -d sql`
 - Run API and web separately: `dotnet run --project src/ConstructOPX.Api` and `npm start --prefix web`
@@ -198,6 +198,11 @@ Ship it **switched on** and make it **handle the missing dependency safely and p
   reason, never an error page.
 * **Test and report honestly.** Fake the dependency in both states. Never describe a guarded-unavailable capability as
   working.
+* **Narrow safeguards, not blanket lockouts (2026-12-11).** Do not leave built functionality switched off, hidden or
+  locked out, especially in Production, merely because a provider approval, an optional setting or one record is
+  pending. Scope the failure to the affected action, keep the safe and manual paths open, and say at the point of use
+  what is waiting and what still works. Do not add a flag to an off-by-default list because a provider is unproven.
+  Detail: [.agents/rules/graceful-availability.md](.agents/rules/graceful-availability.md).
 * **Limits.** This never switches on automatic effects that spend or confirm money, or that send messages on a user's
   behalf, without a person; it does not authorize deployment or weaken credential, tenant-isolation or other security
   gates.
@@ -219,6 +224,18 @@ Keep this in mind for every user-facing design or change unless the request says
 
 Detail: `.agents/references/ui-ux-design-standards.md`.
 
+### Build and test once (owner standing rule, 2026-12-15)
+
+Avoid repetitive builds and test runs. Detail: [.agents/rules/build-and-test-once.md](.agents/rules/build-and-test-once.md).
+
+* Write the whole change first, across every worker, then build once per tree and run one focused test pass.
+* Rerun only what failed, by name. A green result stays valid until a file it covers changes.
+* Run the full applicable gate once at the end, and again only after merging `main` or another branch. List in the PR
+  the commits the full gate did not cover.
+* Workers and subagents do not each build; the lead builds once after their parts are merged.
+* Do not dispatch or rerun a GitHub Actions workflow, or push only to trigger CI, unless the owner asks in the current
+  request. Name every check that did not run.
+
 ### Minimize GitHub Actions by default
 
 * Check locally first. Run the smallest affected checks and the secret guard before pushing. Batch related
@@ -236,6 +253,10 @@ When PR delivery is authorized, start a draft with the first meaningful commit o
 Keep its scope, completed work, evidence and blockers current at milestones. Before an authorized squash merge,
 confirm the reviewed revision still matches the branch, required checks passed, and no blocking review remains.
 Verify the resulting tree on the base branch. A merge does not authorize deployment or other external actions.
+Before stopping, commit and push the work in progress and rewrite the PR's "Next step" with the exact file, test or
+command. To pick work up, read the PR body and comments, `git log origin/main..HEAD` and `git status`. Keep PRs and
+commits free of secrets and real worker, pay or customer data; this repository is public, so the detail of a security
+finding stays in a private report and the PR names it by number and severity only.
 
 Once a request authorizes delivery, carry it from implementation to a green result in one pass without pausing for
 confirmation between steps:
@@ -409,6 +430,16 @@ Apply `.agents/references/ui-ux-design-standards.md` to every user-facing change
 job; show less at once; action-naming buttons; errors that say what happened and what to do; WCAG 2.2 AA (4.5:1 text
 contrast, keyboard operability with visible focus, 44 px touch targets, no color-only meaning, reduced-motion support);
 mobile-first layouts that hold at 375 x 812, 768 x 1024 and 1440 x 900 without horizontal page scroll; and no gradients.
+
+* **Wording and trust (2026-11-18).** A feature's name and first sentence say in about five seconds what it does and
+  what happens when the person acts. Short first, detail on demand, and never hide a price, a consequence or who sees
+  the data before a decision. Remove obvious, defensive and repeated copy.
+* **No one-side accent borders or edge strips (2026-11-23).** No thicker or coloured border, and no pseudo-element bar,
+  on a single edge of a card, panel, notice, banner or row. Use a uniform `1px` border, a tonal fill, words, icons and
+  status chips. Structural `1px` dividers, the active tab underline and focus rings stay. `npm run
+  check:no-accent-borders` enforces it.
+* **Visual layout checks.** Apply [.agents/references/ui-control-layout.md](.agents/references/ui-control-layout.md) to
+  the affected rendered states and record any state that was not rendered as unverified.
 
 ## 11) Minimal APIs
 

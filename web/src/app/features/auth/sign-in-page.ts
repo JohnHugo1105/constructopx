@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   inject,
   signal,
   viewChild,
@@ -50,6 +51,9 @@ export class SignInPage {
 
   protected readonly signingIn = signal(false);
   protected readonly error = signal<ApiError | null>(null);
+  protected readonly displayedError = computed(
+    () => this.error() ?? this.session.secureConnectionError(),
+  );
   protected readonly needsSetup = signal(false);
   protected readonly sessionEnded = this.route.snapshot.queryParamMap.get('reason') === 'expired';
   /** The person chose to sign out: the page confirms it, so they know it worked. */

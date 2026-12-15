@@ -278,6 +278,8 @@ public sealed class PayrollService(IPayrollRepository runs, IPayrollReader reade
         var run = await LoadAsync(runId, cancellationToken);
         ConcurrencyGuard.Ensure(run.Version, request.Version);
         var deductions = request.Deductions ?? [];
+        if (deductions.Any(item => item is null))
+            throw new ValidationFailedException("deductions", "A deduction is empty. Remove it, or enter what it is for and the amount.");
         if (deductions.Count > MaximumDeductionsPerWorker)
             throw new ValidationFailedException("deductions", $"Enter at most {MaximumDeductionsPerWorker} deductions for one worker.");
 

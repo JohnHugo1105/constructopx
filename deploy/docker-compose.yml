@@ -56,9 +56,17 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
+    # Optional API-only settings, such as the prices of the paid features (deploy/api.env.example). Absent means none are set.
+    env_file:
+      - path: api.env
+        required: false
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      CONSTRUCTOPX_DATABASE_CONNECTION: Server=sql,1433;Database=ConstructOpx;User Id=constructopx_app;Password=${CONSTRUCTOPX_APP_DB_PASSWORD};TrustServerCertificate=True;Encrypt=True
+      CONSTRUCTOPX_DATABASE_CONNECTION: &app-connection Server=sql,1433;Database=ConstructOpx;User Id=constructopx_app;Password=${CONSTRUCTOPX_APP_DB_PASSWORD};TrustServerCertificate=True;Encrypt=True
+      # Set here as well, so the optional settings file above can never point the API at another login or switch secure cookies off:
+      # a value in this list wins over the same name in that file.
+      ConnectionStrings__ConstructOpx: *app-connection
+      Security__RequireSecureCookies: "true"
       # Session keys survive a restart in this volume, so a new release doesn't sign everyone out.
       DataProtection__KeysPath: /var/lib/constructopx/keys
       # Project document files live in this volume; back it up with the database (docs/operations/backup-and-restore.md).
@@ -89,10 +97,12 @@ services:
       api:
         condition: service_healthy
     environment:
-      # The one address of a reverse proxy in front of this container that nginx believes about the person's address. Empty-safe default:
-      # nothing outside can connect from loopback, so nginx uses the connecting address. A proxy on the Docker host appears as the
-      # network's gateway (172.30.84.1 for the default subnet): set CONSTRUCTOPX_UPSTREAM_PROXY to that.
-      CONSTRUCTOPX_UPSTREAM_PROXY: ${CONSTRUCTOPX_UPSTREAM_PROXY:-127.0.0.1}
+      # The address, or network, of the reverse proxy in front of this container that nginx believes about the person's address. The
+      # default is this stack's own private network, whose gateway is how the TLS proxy on this Docker host appears: without it every
+      # person would look like that one address and share one sign-in allowance. It follows CONSTRUCTOPX_SUBNET, so the two cannot
+      # drift apart. The port below is published on loopback only, so nothing but this host can connect that way. Set it to 127.0.0.1
+      # (believe nobody) if the port is ever published without a proxy on this host in front of it.
+      CONSTRUCTOPX_UPSTREAM_PROXY: ${CONSTRUCTOPX_UPSTREAM_PROXY:-${CONSTRUCTOPX_SUBNET:-172.30.84.0/24}}
     ports:
       # Plain HTTP, so loopback only by default: put a TLS reverse proxy on this machine in front of it. To publish elsewhere, set
       # CONSTRUCTOPX_WEB_BIND deliberately (docs/operations/deployment.md); never expose this port to the internet without TLS.

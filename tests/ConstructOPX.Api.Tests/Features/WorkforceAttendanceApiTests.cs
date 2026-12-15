@@ -152,6 +152,11 @@ public sealed class WorkforceAttendanceApiTests : IClassFixture<ConstructOpxApiF
         });
         Assert.Equal(HttpStatusCode.UnprocessableEntity, batch.StatusCode);
         Assert.True((await ApiClient.ProblemAsync(batch)).GetProperty("errors").TryGetProperty("entries[0].regularHours", out _));
+
+        // An empty line in the sheet is named, never a server error.
+        var emptyLine = await client.PostAsync("/api/attendance/batch", new { projectId = project.Id, workDate = "2026-10-06", entries = new object?[] { null } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, emptyLine.StatusCode);
+        Assert.True((await ApiClient.ProblemAsync(emptyLine)).GetProperty("errors").TryGetProperty("entries[0]", out _));
     }
 
     [SqlServerFact]

@@ -3,7 +3,8 @@
 Conventions are in `docs/development/vertical-slice-guide.md`: camelCase JSON, enums as strings, dates as `"2026-10-05"`, money as `long` minor
 units in properties ending `Minor` (the currency is the organization's `currencyCode`), `version` on every record you edit and on every update,
 status change or void request, `PagedResult<T>` lists with `page` and `pageSize` (at most 100). Errors are RFC 9457 problem details: 422
-`validation_failed` with `errors` keyed by field, 409 `rule_violation` or `concurrency_conflict`, 404 `not_found`, 403 `forbidden`.
+`validation_failed` with `errors` keyed by field, 409 `rule_violation` or `concurrency_conflict`, 404 `not_found`, 403 `forbidden` (the role may not do it) or 403 `feature_not_in_plan` (the role may, but the company's plan does not
+include the feature right now).
 
 ## Who sees pay
 

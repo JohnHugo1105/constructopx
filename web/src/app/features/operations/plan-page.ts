@@ -42,7 +42,7 @@ import { Plan, Quote } from './operations.models';
             {{ pending.months === 1 ? 'month' : 'months' }}</strong
           >
           <p>{{ info.instructions }}</p>
-          <p>Request number<br />{{ pending.id }}</p>
+          <p>Reference to quote when you pay<br />{{ pending.id }}</p>
           <button class="btn" [disabled]="busy()" (click)="refresh()">Check payment status</button>
           @if (cancelling()) {
             <p>Only cancel if you have not paid.</p>
@@ -56,7 +56,18 @@ import { Plan, Quote } from './operations.models';
         </section>
       } @else {
         <section class="card stack compact">
-          <h2>{{ renewal() ? 'Renew active features' : 'Choose features' }}</h2>
+          <h2>
+            {{
+              renewal()
+                ? 'Renew active features'
+                : allIncluded()
+                  ? 'Your features'
+                  : 'Choose features'
+            }}
+          </h2>
+          @if (allIncluded()) {
+            <small>Every feature is included for your company. There is nothing to add.</small>
+          }
           @if (renewal()) {
             <small>{{
               canRenew()
@@ -90,7 +101,7 @@ import { Plan, Quote } from './operations.models';
               }}
             </label>
           }
-          @if (!info.instructions) {
+          @if (!info.instructions && !allIncluded()) {
             <p>
               Contact your service operator for prices and payment instructions. Your current access
               stays available.
@@ -153,6 +164,8 @@ export class PlanPage extends Desk {
     !this.plan()?.features.some(
       (f) => !f.included && this.plan()?.active.includes(f.code) && !f.monthlyMinor,
     );
+  /** True when no feature is left to add, so the page lists what the company has and offers no choice. */
+  readonly allIncluded = () => !!this.plan()?.features.every((f) => f.included);
   readonly cancelling = signal(false);
   constructor() {
     super();

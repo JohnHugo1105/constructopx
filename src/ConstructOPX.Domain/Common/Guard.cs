@@ -25,7 +25,7 @@ public static class Guard
     {
         if (value <= 0m) throw new ValidationFailedException(field, $"Enter {label} greater than zero.");
         if (decimal.Round(value, 4) != value) throw new ValidationFailedException(field, $"Use at most 4 decimal places for {label}.");
-        if (value > 999_999_999m) throw new ValidationFailedException(field, $"Enter {label} below 1,000,000,000.");
+        if (value > 999_999_999m) throw new ValidationFailedException(field, $"Enter {label} of 999,999,999 or less.");
         return value;
     }
 

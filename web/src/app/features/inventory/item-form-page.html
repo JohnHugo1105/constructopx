@@ -47,7 +47,7 @@
           label="What kind of item is it?"
           [hint]="categoryExplanation"
           [control]="form.controls.category"
-          requiredMessage="Choose tool, equipment or machinery."
+          requiredMessage="Choose tool, equipment, machinery or consumable."
         >
           <div class="choice-list">
             @for (category of categories; track category.value) {

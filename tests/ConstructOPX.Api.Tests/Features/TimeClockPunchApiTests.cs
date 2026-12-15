@@ -268,6 +268,13 @@ public sealed class TimeClockPunchApiTests(ConstructOpxApiFactory factory, ITest
         Assert.All(mixed.Results, item => Assert.Equal(("Rejected", "Unreadable"), (item.Outcome, item.ReasonCode)));
         Assert.Equal(0, StoredPunches(_factory, user.TenantId));
 
+        // An empty slot in the list is one unreadable scan in its place, never a failed batch.
+        var emptySlot = await PushRawAsync(_factory, key, new { punches = new object?[] { null } });
+        Assert.Equal(HttpStatusCode.OK, emptySlot.StatusCode);
+        var slot = JsonDocument.Parse(await emptySlot.Content.ReadAsStringAsync()).RootElement.GetProperty("results")[0];
+        Assert.Equal(("Rejected", "Unreadable"), (slot.GetProperty("outcome").GetString(), slot.GetProperty("reasonCode").GetString()));
+        Assert.Equal(0, StoredPunches(_factory, user.TenantId));
+
         var current = await admin.GetAsync<Application.Features.Projects.ProjectDto>($"/api/projects/{project.Id}");
         await admin.PostAsync<Application.Features.Projects.ProjectDto>($"/api/projects/{project.Id}/archive",
             new { reason = "Finished", note = (string?)null, version = current.Version });
