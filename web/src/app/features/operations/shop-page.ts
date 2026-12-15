@@ -78,6 +78,8 @@ export class ShopPage extends Desk {
       }
       this.jobs.set(await this.api.jobs(q));
       this.query.set(q);
+      // Paging replaces the list and closes any row's open void form.
+      this.unsaved.set(false);
     });
   }
   next(page: number) {

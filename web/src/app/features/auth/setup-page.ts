@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  computed,
   inject,
   signal,
   viewChild,
@@ -82,6 +83,9 @@ export class SetupPage {
 
   protected readonly saving = signal(false);
   protected readonly error = signal<ApiError | null>(null);
+  protected readonly displayedError = computed(
+    () => this.error() ?? this.session.secureConnectionError(),
+  );
   protected readonly extraMessages = signal<readonly string[]>([]);
 
   private readonly formElement = viewChild<ElementRef<HTMLFormElement>>('formElement');

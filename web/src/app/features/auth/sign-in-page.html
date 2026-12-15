@@ -18,7 +18,7 @@
     <app-alert tone="success">You've been signed out.</app-alert>
   }
 
-  <app-api-error-alert [error]="error()" />
+  <app-api-error-alert [error]="displayedError()" />
 
   <form class="form" [formGroup]="form" (ngSubmit)="submit()" #formElement>
     <app-form-field

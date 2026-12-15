@@ -147,6 +147,28 @@ describe('SessionState', () => {
 
     expect(await needs).toBe(false);
   });
+
+  it('captures an https_required error on CSRF fetch and clears it on a later 204', async () => {
+    const { session, backend } = setup();
+
+    const first = session.ensureCsrf();
+    backend.expectOne('/api/identity/csrf').flush(
+      {
+        title: 'Open the secure address',
+        detail: 'This address is not secure, so you can\'t sign in or save here.',
+        code: 'https_required',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await first;
+    expect(session.secureConnectionError()?.title).toBe('Open the secure address');
+    expect(session.secureConnectionError()?.code).toBe('https_required');
+
+    const second = session.ensureCsrf();
+    backend.expectOne('/api/identity/csrf').flush(null, { status: 204, statusText: 'No Content' });
+    await second;
+    expect(session.secureConnectionError()).toBeNull();
+  });
 });
 
 describe('SessionState drafts', () => {

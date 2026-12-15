@@ -61,7 +61,7 @@ import { RegisterControls, RegisterPages } from './register-controls';
                   : 'Ask the shop administrator about payment corrections.'
               }}</small>
             } @else if (edit() === e.id) {
-              <form class="stack compact" (submit)="resolve($event, e)">
+              <form class="stack compact" (submit)="resolve($event, e)" (input)="dirty.emit(true)">
                 <div class="row">
                   <label
                     >Action<select
@@ -98,20 +98,12 @@ import { RegisterControls, RegisterPages } from './register-controls';
                 }
                 <div class="row">
                   <button class="btn btn--primary" [disabled]="busy()">Save change</button
-                  ><button type="button" class="btn" (click)="edit.set('')">Cancel</button>
+                  ><button type="button" class="btn" (click)="closeEdit()">Cancel</button>
                 </div>
               </form>
             } @else {
               <div>
-                <button
-                  class="btn"
-                  (click)="
-                    edit.set(e.id);
-                    action.set(
-                      e.state === 'Pending' ? 'Posted' : e.kind === 'Cheque' ? 'Returned' : 'Void'
-                    )
-                  "
-                >
+                <button class="btn" (click)="openEdit(e)">
                   {{
                     e.state === 'Pending'
                       ? e.kind === 'Cheque'
@@ -136,12 +128,22 @@ import { RegisterControls, RegisterPages } from './register-controls';
 export class Entries extends Desk {
   readonly shop = input(false);
   readonly updated = output<void>();
+  readonly dirty = output<boolean>();
   readonly page = signal<Page<Entry> | null>(null);
   readonly query = signal<Query>({});
   readonly edit = signal('');
   readonly action = signal('');
   ngOnInit() {
     void this.load({});
+  }
+  openEdit(e: Entry) {
+    this.edit.set(e.id);
+    this.action.set(e.state === 'Pending' ? 'Posted' : e.kind === 'Cheque' ? 'Returned' : 'Void');
+    this.dirty.emit(false);
+  }
+  closeEdit() {
+    this.edit.set('');
+    this.dirty.emit(false);
   }
   next(page: number) {
     return this.load({ ...this.query(), page });
@@ -151,6 +153,7 @@ export class Entries extends Desk {
       this.page.set(await this.api.entries(this.shop(), q));
       this.query.set(q);
       this.edit.set('');
+      this.dirty.emit(false);
     });
   }
   download(q: Query) {
@@ -167,6 +170,7 @@ export class Entries extends Desk {
         reason: value(f, 'reason'),
       });
       this.edit.set('');
+      this.dirty.emit(false);
       this.updated.emit();
       this.page.set(await this.api.entries(this.shop(), this.query()));
     });

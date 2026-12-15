@@ -274,7 +274,7 @@
       </form>
     }
     @case ('Payments') {
-      <app-entries [shop]="true" />
+      <app-entries [shop]="true" (dirty)="unsaved.set($event)" />
     }
     @case ('Collect') {
       <form class="card stack" (submit)="collect($event)" (input)="unsaved.set(true)">

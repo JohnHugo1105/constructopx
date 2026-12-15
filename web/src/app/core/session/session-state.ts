@@ -1,7 +1,9 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { clearDraftsOf } from '../drafts/draft-owner';
 import { Injectable, Signal, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DEFAULT_TIME_ZONE } from '../../shared/presentation/business-time';
+import { ApiError, ApiErrorCode, isApiError, toApiError } from '../api/api-error';
 import { IdentityApi } from './identity-api';
 import { roleLabel } from './roles';
 import { BootstrapRequest, ChangePasswordRequest, Session, SignInRequest } from './session.models';
@@ -14,7 +16,10 @@ import { BootstrapRequest, ChangePasswordRequest, Session, SignInRequest } from 
 export class SessionState {
   private readonly api = inject(IdentityApi);
   private readonly current = signal<Session | null>(null);
+  private readonly connectionProblem = signal<ApiError | null>(null);
   private readonly draftRevision = signal(0);
+  /** Shown on sign-in and first-time setup when the server refuses plain HTTP (`https_required`). */
+  readonly secureConnectionError = this.connectionProblem.asReadonly();
   /** Invalidates work queued by a page before deliberate sign-out. Expiry leaves it available for recovery. */
   readonly draftGeneration = this.draftRevision.asReadonly();
 
@@ -79,8 +84,16 @@ export class SessionState {
   async ensureCsrf(): Promise<void> {
     try {
       await firstValueFrom(this.api.csrf());
-    } catch {
-      // The next request that needs it reports the problem.
+      this.connectionProblem.set(null);
+    } catch (failure) {
+      // Over plain HTTP outside development the server refuses Secure cookies: surface that message right away on sign-in
+      // and setup instead of letting the person type credentials only to fail on submit.
+      const problem = isApiError(failure)
+        ? failure
+        : failure instanceof HttpErrorResponse
+          ? toApiError(failure)
+          : null;
+      if (problem?.code === ApiErrorCode.httpsRequired) this.connectionProblem.set(problem);
     }
   }
 

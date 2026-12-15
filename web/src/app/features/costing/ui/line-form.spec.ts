@@ -59,6 +59,12 @@ describe('createLineForm', () => {
     expect(form.controls.quantity.errors).toEqual({
       message: 'Enter a quantity greater than zero.',
     });
+    form.controls.quantity.setValue(999_999_999);
+    expect(form.controls.quantity.errors).toBeNull();
+    form.controls.quantity.setValue(999_999_999.0001);
+    expect(form.controls.quantity.errors).toEqual({
+      message: 'Enter a quantity of 999,999,999 or less.',
+    });
     form.controls.quantity.setValue(1_000_000_000);
     expect(form.controls.quantity.errors).toEqual({
       message: 'Enter a quantity of 999,999,999 or less.',

@@ -27,6 +27,7 @@ import { Query } from './operations-api';
           class="input"
           type="search"
           maxlength="100"
+          (input)="$event.stopPropagation()"
           (keydown.enter)="$event.preventDefault(); load(search.value)"
       /></label>
       <button class="btn" type="button" (click)="load(search.value)" [disabled]="busy()">

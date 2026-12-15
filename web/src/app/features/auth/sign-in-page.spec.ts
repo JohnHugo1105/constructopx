@@ -194,4 +194,36 @@ describe('SignInPage', () => {
 
     expect(text(root, 'app-alert')).toContain('You were signed out because your session ended.');
   });
+
+  it('warns immediately when opened over plain HTTP and cookies require HTTPS', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'sign-in', component: SignInPage },
+          { path: 'setup', component: Blank },
+        ]),
+        provideHttpClient(withInterceptors([authInterceptor, apiErrorInterceptor])),
+        provideHttpClientTesting(),
+      ],
+    });
+    const backend = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/sign-in', SignInPage);
+
+    backend.expectOne('/api/identity/csrf').flush(
+      {
+        title: 'Open the secure address',
+        detail: 'This address is not secure, so you can\'t sign in or save here.',
+        code: 'https_required',
+      },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await flushMicrotasks();
+    backend.expectOne('/api/identity/setup-status').flush({ needsSetup: false });
+    await settle(harness.fixture);
+
+    const root = harness.fixture.nativeElement as HTMLElement;
+    expect(text(root, '.alert__title')).toBe('Open the secure address');
+    expect(text(root, '.alert__text')).toContain('not secure');
+  });
 });

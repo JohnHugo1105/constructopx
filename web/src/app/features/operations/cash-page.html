@@ -19,7 +19,7 @@
     <p role="status">{{ notice() }}</p>
   }
   @if (mode() === 'Entries') {
-    <app-entries (updated)="load(date())" />
+    <app-entries (updated)="load(date())" (dirty)="unsaved.set($event)" />
   } @else if (mode() === 'Record') {
     <form class="card stack" (submit)="record($event)" (input)="unsaved.set(true)">
       <h2>Record movement</h2>

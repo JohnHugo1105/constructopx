@@ -2,7 +2,7 @@
   title="Set up your company"
   intro="This creates your company and the first administrator account. You will sign in with these details."
 >
-  <app-api-error-alert [error]="error()" [extra]="extraMessages()" />
+  <app-api-error-alert [error]="displayedError()" [extra]="extraMessages()" />
   @if (error()?.isRuleViolation) {
     <p><a routerLink="/sign-in">Go to sign in</a></p>
   }
