@@ -37,7 +37,8 @@ GO
 -- DENY beats the db_datawriter grant above. Protected, with the reason:
 --   DELETE denied on the financial records that are voided or reversed, never deleted: cost entries, budget lines (removal is a status),
 --   client invoices and payments, subcontracts with their claims, payments and variations, purchase orders, goods receipts and their lines, stock
---   movements, payroll runs, change orders, bonds and their events, statutory remittance schedules, and worker pay-rate history.
+--   movements, payroll runs, change orders, bonds and their events, statutory remittance schedules, worker pay-rate history, shop jobs,
+--   shop account entries with their payment shares, day closes, stock issues, operation receipts and subscription orders.
 --   DELETE and UPDATE denied on AuditEntries (the activity log), which is only ever added to.
 -- Deliberately NOT protected, because the application legitimately deletes from them: draft lines that are replaced when a draft is edited or
 -- recalculated (ChangeOrderLines, PurchaseOrderLines, PayrollLines, PayrollAllocations, PayrollDeductions, PayrollHolidayPays,

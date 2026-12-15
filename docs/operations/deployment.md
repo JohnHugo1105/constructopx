@@ -20,11 +20,12 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 * TLS ends at the proxy, which **must send `X-Forwarded-Proto`** so the API issues `Secure` cookies and anti-forgery tokens, and
   `X-Forwarded-For` so the sign-in rate limiter and the activity log see the person's address, not the proxy's. Two settings say who may
   be believed, and both default to the bundled compose layout:
-  * nginx trusts those headers only from the proxy's address, `CONSTRUCTOPX_UPSTREAM_PROXY`. Compose defaults it to `172.30.84.1`, the
-    gateway of the default subnet, because that is the address a proxy on the same host connects from; the web port is published on
-    `127.0.0.1` only (`CONSTRUCTOPX_WEB_BIND`), so the proxy is the only way in. If you change `CONSTRUCTOPX_SUBNET`, set it to the `.1`
-    of the new subnet. A proxy in another container or on another machine: set it to that proxy's address, and set
-    `CONSTRUCTOPX_WEB_BIND=0.0.0.0` only if the proxy is on another machine. With the wrong value every person looks like one address:
+  * nginx trusts those headers only from the proxy's address, `CONSTRUCTOPX_UPSTREAM_PROXY`. Compose defaults it to the stack's own
+    private network (`CONSTRUCTOPX_SUBNET`), because a proxy on the same host connects from that network's gateway; the web port is
+    published on `127.0.0.1` only (`CONSTRUCTOPX_WEB_BIND`), so the proxy is the only way in. A proxy in another container or on
+    another machine: set it to that proxy's address, and set `CONSTRUCTOPX_WEB_BIND=0.0.0.0` only if the proxy is on another machine.
+    Never publish the port beyond this host while the default is in place: set `CONSTRUCTOPX_UPSTREAM_PROXY=127.0.0.1` first, or
+    anyone who can reach the port could state any address as their own. With the wrong value every person looks like one address:
     they share one sign-in allowance, and `/health/ready` and `/health/version` answer the internet. `scripts/smoke-compose.sh` checks it.
   * The API trusts forwarded headers only from the networks listed in `Proxy__TrustedNetworks` (comma separated; compose sets it to the
     private subnet `CONSTRUCTOPX_SUBNET`, default `172.30.84.0/24`, where the web container lives). It honours one hop only. With the list
@@ -57,7 +58,7 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 5. Decide which paid features to offer. A new company starts with the core tools (projects, budget and costs, dashboard, workers,
    tasks, documents, administration). Purchasing, Stock, Payroll, Billing, Subcontracts, Planning, Shop and Cash stay closed, and the
    subscription page shows "Price pending", until the operator sets a monthly price and payment instructions: copy
-   `deploy/api.env.example` to `deploy/api.env`, fill it in and restart the API. A company then requests a plan on Administration >
+   `deploy/api.env.example` to `deploy/api.env`, fill it in and restart the API. (The optional file needs Docker Compose 2.24 or later.) A company then requests a plan on Administration >
    Subscription, and the operator confirms the payment with `confirm-plan`
    ([subscriptions runbook](modular-subscriptions.md#confirm-an-offline-payment)). Nothing is charged or switched on automatically.
 

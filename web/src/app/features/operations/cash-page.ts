@@ -33,8 +33,11 @@ export class CashPage extends Desk {
   }
   load(date: string) {
     return this.run(async () => {
-      this.info.set(await this.api.day('cash', date));
+      const info = await this.api.day('cash', date);
+      this.info.set(info);
       this.date.set(date);
+      // A closed day shows no count form, so nothing typed is left to protect.
+      if (info.closedThrough && date <= info.closedThrough) this.unsaved.set(false);
     });
   }
   async refresh() {

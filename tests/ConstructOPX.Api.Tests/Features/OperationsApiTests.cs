@@ -66,6 +66,11 @@ public sealed class OperationsApiTests(ConstructOpxApiFactory factory) : IClassF
         var closedByRole = await viewer.GetAsync("/api/shop/jobs");
         Assert.Equal(HttpStatusCode.Forbidden, closedByRole.StatusCode);
         Assert.Equal("forbidden", (await ApiClient.ProblemAsync(closedByRole)).GetProperty("code").GetString());
+        // Closed by the plan and by the role together is still a role refusal: adding the feature would not open it for this person.
+        using var officer = await ClientAsync(Module.None, AccessRole.HrOfficer);
+        var closedByBoth = await officer.GetAsync("/api/timeclock/devices");
+        Assert.Equal(HttpStatusCode.Forbidden, closedByBoth.StatusCode);
+        Assert.Equal("forbidden", (await ApiClient.ProblemAsync(closedByBoth)).GetProperty("code").GetString());
         Assert.Equal(HttpStatusCode.Forbidden, (await viewer.GetAsync("/api/subscription")).StatusCode);
     }
 

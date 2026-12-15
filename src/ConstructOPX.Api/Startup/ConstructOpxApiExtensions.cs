@@ -130,14 +130,18 @@ public static class ConstructOpxApiExtensions
         return services;
     }
 
-    /// <summary>True when the refused route asks for a permission the person's role holds, so it is the company's plan that closes it.</summary>
+    /// <summary>
+    /// True when the person's role holds every permission the refused route asks for, so only the company's plan closes it. A route
+    /// the role is refused on stays an ordinary refusal even when the plan closes it too: adding the feature would not open it.
+    /// </summary>
     private static bool ClosedByPlan(HttpContext http)
     {
         if (!int.TryParse(http.User.FindFirst(ClaimNames.Roles)?.Value, out var roles)) return false;
         var grants = HttpCurrentUser.Active(http);
-        return http.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>()
-            .Select(data => data.Policy)
-            .Any(policy => policy is not null && Permissions.All.Contains(policy) && Permissions.IsAllowed((AccessRole)roles, policy) && !grants.Allows(policy)) == true;
+        var asked = (http.GetEndpoint()?.Metadata.GetOrderedMetadata<IAuthorizeData>() ?? [])
+            .Select(data => data.Policy).OfType<string>().Where(Permissions.All.Contains).ToList();
+        return asked.Count > 0 && asked.All(policy => Permissions.IsAllowed((AccessRole)roles, policy)) &&
+            asked.Any(policy => !grants.Allows(policy));
     }
 
     public static WebApplication UseConstructOpxPipeline(this WebApplication app)

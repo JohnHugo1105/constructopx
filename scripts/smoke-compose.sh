@@ -67,9 +67,14 @@ case "$csrf_http" in 204|400) pass "/api/identity/csrf over plain http answers $
 
 # The proxy in front of this container says who the person is. nginx must believe it (or every person shares one sign-in allowance and
 # one address in the activity log), and an address from outside must not read the readiness detail.
-outside="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Forwarded-For: 198.51.100.7' "$BASE/health/ready" || true)"
-[ "$outside" = "403" ] && pass "a caller the proxy reports as outside is refused /health/ready" ||
-  fail "/health/ready answered $outside to a caller the proxy reports as 198.51.100.7; set CONSTRUCTOPX_UPSTREAM_PROXY to the address this proxy connects from (docs/operations/deployment.md, Topology)"
+# A deployment with no proxy in front sets CONSTRUCTOPX_UPSTREAM_PROXY=127.0.0.1 (believe nobody); there is nothing to check then.
+if [ "${CONSTRUCTOPX_UPSTREAM_PROXY:-}" = "127.0.0.1" ]; then
+  pass "no proxy is trusted (CONSTRUCTOPX_UPSTREAM_PROXY=127.0.0.1), so the forwarded-address check is skipped"
+else
+  outside="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -H 'X-Forwarded-For: 198.51.100.7' "$BASE/health/ready" || true)"
+  [ "$outside" = "403" ] && pass "a caller the proxy reports as outside is refused /health/ready" ||
+    fail "/health/ready answered $outside to a caller the proxy reports as 198.51.100.7; set CONSTRUCTOPX_UPSTREAM_PROXY to the address this proxy connects from, or run this check with CONSTRUCTOPX_UPSTREAM_PROXY=127.0.0.1 if no proxy is in front (docs/operations/deployment.md, Topology)"
+fi
 
 code="$(status "$BASE/api/projects")"
 type="$(content_type "$BASE/api/projects")"

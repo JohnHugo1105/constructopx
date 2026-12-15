@@ -66,6 +66,8 @@ export class ShopPage extends Desk {
     this.selected.set([]);
     this.query.set(q);
     this.jobs.set(null);
+    // Reloading the list closes any reason or payment being typed on a row.
+    this.unsaved.set(false);
     this.jobs.set(await this.api.jobs(q));
   }
   load(q: Query, keep = false) {

@@ -2,6 +2,8 @@
 // .agents/references/ui-ux-design-standards.md section 3). A 1px structural divider is fine. A genuine exception (the
 // active tab underline, a glyph drawn with borders, a data mark inside a chart) carries the marker
 // "allow-one-side-border: <reason>" on the same line or the line above.
+// It reads declared border widths only. An edge strip drawn with a pseudo-element, an inset box-shadow or a background is not
+// caught here and is checked by eye in the UI audit.
 import { readdir, readFile } from 'node:fs/promises';
 import { dirname, extname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +17,11 @@ const failures = [];
 
 /** True when the declared width is more than a 1px hairline. */
 function thick(value) {
-  const width = value.trim().split(/\s+/)[0].toLowerCase();
+  // The width may come in any position of the shorthand ("solid 3px red"), so every part is looked at.
+  return value.trim().toLowerCase().split(/\s+/).some(thickPart);
+}
+
+function thickPart(width) {
   if (width === 'medium' || width === 'thick') return true;
   const pixels = /^(\d*\.?\d+)px$/.exec(width);
   if (pixels) return Number(pixels[1]) > 1;

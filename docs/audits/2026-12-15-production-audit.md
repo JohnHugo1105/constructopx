@@ -146,7 +146,8 @@ application itself never deletes from them.
 ### P-5 · Medium · Defect: the default deployment merges every person into one address (S-2)
 
 Security finding in the default proxy setting; the consequence is operational too (a shared sign-in allowance for the whole company).
-**Fixed here**; `scripts/smoke-compose.sh` now checks it. Detail in the private report.
+**Fixed here**; `scripts/smoke-compose.sh` now checks it. Detail in the private report. Still open (Low): the web container does not refuse to
+start when its port is published beyond this host while a proxy is trusted; the deployment guide warns against it.
 
 ### P-6 · Low · Defect: `scripts/verify-restore.sh` names its temporary file with a literal `$`
 
@@ -272,6 +273,8 @@ seconds and locked again at expiry, with the records kept. Renewal starts at the
 scripted caller with the cash permission can.
 
 **Fix (here):** a counted balance has the same ceiling as every other shop amount (₱999,999,999.99) and is refused above it. API test.
+The reproduction was in a throwaway audit database. The fix stops new rows; a day already closed with such a value would need its
+row corrected by a database administrator.
 
 **Evidence:** `src/ConstructOPX.Domain/Features/Shop/DayClose.cs`, `src/ConstructOPX.Infrastructure/Features/Shop/ShopReader.cs`.
 **Status:** reproduced live.
@@ -313,7 +316,7 @@ required before production**, for S-1 and S-2. The application's own controls he
 | S-2 | Medium | **Fixed here** (default deployment setting, runbook and smoke check) |
 | S-3 | Medium | Open. Owner action in the repository settings (OPS-4 of 12 Dec) |
 | S-4 | Low | Open |
-| S-5 | Low | Open: owner decision between a helpful message and a stricter one |
+| S-5 | Low | Open: owner decision |
 | S-6 | Low | Open |
 | S-7 | Low | **Fixed here** (the same change as P-4) |
 | S-8 | Low | Runbook corrected here; the code change is an owner decision |
