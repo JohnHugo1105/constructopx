@@ -2,7 +2,7 @@
 
 ## Claude Code notes
 
-- Skills live in `.claude/skills/` (`ui-presentation-audit`, `ui-ux-pro`). Subagents live in `.claude/agents/`.
+- Skills live in `.claude/skills/` (`ui-presentation-audit`, `ui-ux-pro`, `pr-review-fix`) and `.agents/skills/` (cross-IDE canonical skills, including `pr-review-fix`). Subagents live in `.claude/agents/`.
 - Delivery follows the one-pass flow in `AGENTS.md`: start from the current base branch, implement the whole scope,
   build once, run the minimum affected tests once, fix and re-run in the same pass, audit user-facing changes before
   committing, then report once with the failure log and a one-line `Performance:` result. Do not use `AskUserQuestion`

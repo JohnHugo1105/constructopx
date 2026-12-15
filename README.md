@@ -65,7 +65,7 @@ web/                    Angular 22 client (core, shared, features)
 tests/                  domain, API, integration, architecture tests
 docs/                   business rules, architecture, development guides, operations runbooks
 deploy/  scripts/       compose and nginx files; backup, restore-check and source-guard scripts
-.agents/ .claude/       DriveOPX engineering references, subagents and UI audit skills (see CLAUDE.md)
+.agents/ .claude/       DriveOPX engineering references, subagents and engineering/UI skills (see CLAUDE.md)
 ```
 
 ## Testing
