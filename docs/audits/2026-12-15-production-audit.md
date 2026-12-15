@@ -124,7 +124,7 @@ quote answered "A price is unavailable. Ask the service operator for a rate.", b
 that the compose file does not pass to the API and that `deployment.md` and `.env.example` do not name. The README still described
 all areas as simply present.
 
-**Fix (here):** compose passes an optional `deploy/.env.api` to the API (`deploy/.env.api.example` lists the settings);
+**Fix (here):** compose passes an optional `deploy/api.env` to the API (`deploy/api.env.example` lists the settings);
 `deployment.md` gains a first-install step and a configuration entry; the README says which areas are added features and that the
 operator sets prices and confirms payments by hand. **Owner decision still needed:** the actual prices and payment instructions. No
 rate card ships, on purpose.

@@ -56,9 +56,9 @@ services:
     depends_on:
       db-init:
         condition: service_completed_successfully
-    # Optional API-only settings, such as the prices of the paid features (deploy/.env.api.example). Absent means none are set.
+    # Optional API-only settings, such as the prices of the paid features (deploy/api.env.example). Absent means none are set.
     env_file:
-      - path: .env.api
+      - path: api.env
         required: false
     environment:
       ASPNETCORE_ENVIRONMENT: Production

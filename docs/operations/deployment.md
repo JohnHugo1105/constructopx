@@ -57,7 +57,7 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 5. Decide which paid features to offer. A new company starts with the core tools (projects, budget and costs, dashboard, workers,
    tasks, documents, administration). Purchasing, Stock, Payroll, Billing, Subcontracts, Planning, Shop and Cash stay closed, and the
    subscription page shows "Price pending", until the operator sets a monthly price and payment instructions: copy
-   `deploy/.env.api.example` to `deploy/.env.api`, fill it in and restart the API. A company then requests a plan on Administration >
+   `deploy/api.env.example` to `deploy/api.env`, fill it in and restart the API. A company then requests a plan on Administration >
    Subscription, and the operator confirms the payment with `confirm-plan`
    ([subscriptions runbook](modular-subscriptions.md#confirm-an-offline-payment)). Nothing is charged or switched on automatically.
 
@@ -109,7 +109,7 @@ and a new version), which accept up to 26 MB so that the default 25 MB file fits
 `client_max_body_size` on that upload location to the new limit plus 1 MB**, or nginx refuses a large file with its own error page before the
 API can explain. A load balancer in front of the web container may have its own request-size limit that needs the same change.
 `Subscriptions__MonthlyMinor__<feature>`, `Subscriptions__Instructions` and `Subscriptions__Bundles__*` (the prices and payment
-instructions of the paid features; set them in `deploy/.env.api`, which compose passes to the API when it exists. With none set, no
+instructions of the paid features; set them in `deploy/api.env`, which compose passes to the API when it exists. With none set, no
 company can add a paid feature. See [the subscriptions runbook](modular-subscriptions.md#configure-the-operator-service)).
 First-time setup: set `CONSTRUCTOPX_BOOTSTRAP_ENABLED=true` and `CONSTRUCTOPX_BOOTSTRAP_TOKEN`, start, open the site, enter the setup code, create the
 company and first administrator, then set the first back to `false`, clear the code and restart.
