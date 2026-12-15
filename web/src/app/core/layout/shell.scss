@@ -111,19 +111,10 @@
   }
 }
 
+// The current section is shown by a tonal fill and the brand colour, the same way as the side list on a wide screen.
 .bottom-nav__item--active {
+  background: var(--color-brand-soft);
   color: var(--color-brand-text);
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 25%;
-    right: 25%;
-    height: 3px;
-    border-radius: 0 0 3px 3px;
-    background: var(--color-brand);
-  }
 }
 
 // A small heading over a run of entries (Money, People, Site), in the side list and the phone "More" sheet.

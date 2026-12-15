@@ -338,6 +338,13 @@ Judge against the job from step 1, not against what the system can display.
 
 Judge labels, headings, helper text, empty states, errors, and button names.
 
+Run the **five-second clarity and truthful-claims check** from
+`.agents/references/ui-ux-design-standards.md` section 2: read the feature
+name and its first visible sentence together and say whether a first-time
+person can tell what it does and what happens when they act. Confirm that any
+price, consequence, or "who sees this" is visible before the decision. Quote
+the original text and the proposed replacement in the finding.
+
 - **Clear:** first-time user of this role understands and knows what to do.
 - **Too vague:** wording does not say what happened, what it means, or what to
   do next ("OK", "Submit", "Invalid input", "No data").
@@ -360,7 +367,14 @@ another.
 
 ### 4. How is the design of the UI presented in terms of visually, does the elements, components are grouped and visually leads the user naturally making sense of what's the intent of the UI
 
-Judge visual hierarchy, grouping, **and layout fit**—not color taste.
+Judge visual hierarchy, grouping, **and layout fit**—not color taste. Apply
+`.agents/references/ui-control-layout.md` to the rendered states.
+
+Flag any **one-side accent border or edge strip** (a thicker or coloured border,
+or a pseudo-element bar, along one edge of a card, panel, notice, banner, or
+row). State is shown with a uniform 1px border, a tonal fill, words, an icon,
+or a status chip. `npm run check:no-accent-borders` finds the border form;
+check pseudo-element strips by eye.
 
 Check, on the rendered screen:
 
@@ -404,7 +418,9 @@ grouping is.
 ### 5. Are there redundant controls, text, or values that do not add sense or value?
 
 Judge every visible control, label, helper, badge, status, and repeated value
-against the job from step 1. Flag items that:
+against the job from step 1. Apply the obvious, defensive and redundant copy
+sweep from `.agents/references/ui-ux-design-standards.md` section 2, and never
+strip a disclosure the person needs before a decision. Flag items that:
 
 - duplicate the same fact, status, or action in a way that adds no new meaning
 - repeat a label and a nearby value that say the same thing
@@ -518,8 +534,8 @@ and releases. One person or agent may hold both roles.
 
 ### 5.1 Lock the build
 
-- Audit one named dev-local release (the current dev-local release if none is
-  named). Confirm its release id at `/health/version` before capturing.
+- Audit one named local build (the commit that is checked out if none is
+  named). Confirm its commit at `/health/version` before capturing.
 - Use a fresh browser profile/context per test account. Start every session
   from `/` and confirm the loaded scripts and stylesheets carry the release
   token. If they do not, **stop**: a cached copy gives false passes and false
@@ -533,8 +549,8 @@ and releases. One person or agent may hold both roles.
 - Long state-specific labels (Next action and step buttons) and long names
   (project, sub-project, supplier, worker).
 - A state that cannot be reached for lack of data is recorded as **"not
-  verified, no data"** and is never assumed to pass. Ask the engineer for a
-  dev-local-only, write-nothing test screen (see 5.9) to cover it.
+  verified, no data"** and is never assumed to pass. Ask the engineer for
+  seeded demo data that reaches it (see 5.9).
 
 ### 5.3 Widths and engines
 
@@ -618,20 +634,20 @@ required before the first verify.
 
 ### 5.9 Fix and release (step 8½)
 
-- Fix the whole numbered list in one go, directly on `main` with no pull
-  requests or branches unless asked, and get the API and web builds passing.
+- Fix the whole numbered list in one go on the task's branch (never directly
+  on `main`; open or merge a pull request only when asked), then build once
+  and run the affected specs once (`.agents/rules/build-and-test-once.md`).
 - Measure each fix at the width and engine where it failed before calling it
   fixed. Phone fixes must also pass in WebKit. If a failure cannot be
   reproduced, say so instead of guessing.
-- For states that cannot be reached without changing shared data, build a
-  dev-local-only test screen that only displays the state and writes nothing
-  (the gated `/dev/ui-audit` catalogue). That moves items out of "not verified,
-  no data".
-- Restart dev-local on the new commit and confirm `/health/version` returns
-  HTTP 200 on **both** the local and the public dev-local addresses, with the
-  new release id.
-- Post the release id with what is in it and what is not. The re-check (5.10)
-  audits that exact release.
+- For states that cannot be reached with the current demo data, extend the
+  Development demo seed so the state exists on a throwaway local database.
+  That moves items out of "not verified, no data". This repository has no
+  audit catalogue page and no shared hosted environment.
+- Restart the local API and web app on the new commit and confirm
+  `/health/version` returns HTTP 200 with that commit.
+- State the commit with what is in it and what is not. The re-check (5.10)
+  audits that exact commit.
 
 ### 5.10 Re-check loop (step 9)
 

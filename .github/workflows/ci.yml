@@ -84,6 +84,7 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --prefix web
       - run: node scripts/check-no-gradients.mjs
+      - run: node scripts/check-no-accent-borders.mjs
       - run: node scripts/check-server-backed-interactions.mjs
       - run: node scripts/check-secret-hygiene.mjs
       - name: Fail on a high or critical npm advisory

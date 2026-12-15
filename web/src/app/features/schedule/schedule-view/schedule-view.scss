@@ -105,5 +105,6 @@
   top: 0;
   bottom: 0;
   width: 0;
+  // allow-one-side-border: the "today" line is a data mark inside the chart, not an edge of a card or row.
   border-left: 2px dashed var(--color-text);
 }

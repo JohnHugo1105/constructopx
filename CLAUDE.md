@@ -19,7 +19,17 @@
 - Money is minor units (`long`) plus a currency code, quantities are `decimal`, financial records are voided and never
   deleted, and every query is tenant-scoped (`AGENTS.md` sections 6, 7 and 9). Treat a change to any of these as
   Complex-tier work.
+- Keep built features usable (`.agents/rules/graceful-availability.md`): do not leave already-built functionality
+  switched off or locked out, especially in Production, out of unnecessary strictness. Use narrow safeguards and a
+  graceful fallback at the point of use, and keep the money, automatic-effect, security and tenant gates strict.
+- Build and test once (`.agents/rules/build-and-test-once.md`): write the whole change, build once, run one focused test
+  pass, and rerun only what failed by name. Subagents do not each build; the lead builds once after their work is
+  merged. Do not dispatch or rerun a GitHub Actions workflow unless the owner asks in the current request.
+- No one-side accent borders or edge strips on cards, panels, notices or rows (`AGENTS.md` section 10;
+  `npm run check:no-accent-borders`).
 - Run no background or wide test commands, and tell subagents the same.
+- Codex reads only the first 32 KiB of `AGENTS.md` unless `project_doc_max_bytes` is raised (`.codex/config.toml` sets
+  65536). Put a new standing rule in `.agents/rules/` and link it from a short `AGENTS.md` section.
 
 ## Model routing
 

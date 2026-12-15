@@ -9,9 +9,10 @@
     "build": "dotnet build ConstructOPX.sln --configuration Release && npm run build --prefix web",
     "test": "dotnet test ConstructOPX.sln --configuration Release && npm test --prefix web -- --watch=false",
     "check:no-gradients": "node scripts/check-no-gradients.mjs",
+    "check:no-accent-borders": "node scripts/check-no-accent-borders.mjs",
     "check:server-backed-interactions": "node scripts/check-server-backed-interactions.mjs",
     "check:secret-hygiene": "node scripts/check-secret-hygiene.mjs",
     "check:architecture": "dotnet test tests/ConstructOPX.ArchitectureTests/ConstructOPX.ArchitectureTests.csproj --configuration Release",
-    "validate": "npm run check:no-gradients && npm run check:server-backed-interactions && npm run check:secret-hygiene && npm run build && npm run test"
+    "validate": "npm run check:no-gradients && npm run check:no-accent-borders &&npm run check:server-backed-interactions && npm run check:secret-hygiene && npm run build && npm run test"
   }
 }

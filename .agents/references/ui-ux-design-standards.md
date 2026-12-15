@@ -67,6 +67,42 @@ skill. Keep the wording verbatim:
 Text is part of the interface. Every label, heading, instruction, help message, empty state, validation message and
 error must satisfy the following.
 
+**Required five-second clarity and truthful-claims check (owner standard, 2026-11-18)**
+
+- Review the feature **name and first visible sentence together**. Can a first-time person tell in about five seconds
+  what it does, why it helps, and what happens when they act or switch it on? Replace vague names and developer phrases
+  with specific, familiar terms.
+- Put the main benefit and essential behavior first, normally in one or two short sentences. Remove repeated
+  reassurance and long default paragraphs. Put optional mechanics, examples and long lists behind a descriptive,
+  keyboard-accessible disclosure.
+- Keep any **material decision information visible before the action**: prices and fees, what a paid term includes and
+  when it ends, who sees pay or personal data, permissions, financial consequences, limits and risks. Progressive
+  disclosure must not hide a meaningful condition.
+- For **data handling and privacy copy**, verify the actual request, the default state, what is logged and what is
+  stored before writing a promise. "Not sent in this request", "not saved by this product" and "not kept by the
+  provider" are different claims. Do not write an absolute "never", "only when you ask" or "does not save" without
+  evidence; investigate or qualify it.
+- Review the rendered **off and on, loading, disabled, error and permission** states at phone width and with their
+  accessible names. In audit findings, quote the original text and the proposed replacement.
+
+**Obvious, defensive and redundant copy (owner standing rule, 2026-12-02)**
+
+Remove or fold copy that uses up the person's attention without helping a real decision:
+
+- **Obvious disclaimers.** Don't explain what the screen itself makes plain (Bad: "This page lists your projects" above
+  a list of projects).
+- **Defensive tail qualifiers.** Don't append system reminders to a plain action (Bad: "You record each payment when it
+  reaches you; nothing is marked paid until you do." Good: "Record payments as the client pays.").
+- **Always-visible format hints.** Keep a field's format help until validation fails, or use a short placeholder.
+- **Stacked intros.** Lead a form or page with one purpose line so the first fields and the primary action stay on the
+  first screen at 375 x 812.
+- **Passive cross-references.** Never write "Pay rules are managed in Payroll" as static text; make it a link that says
+  where it goes ("Open pay rules").
+- **Duplicate badge and status lines.** Don't print "Approved", "Approved on 3 Dec 2026" and "This payroll is approved"
+  for the same record when the chip already answers the state.
+- **Boundary.** Never strip a material disclosure needed before a decision (a price, who sees the data, an
+  irreversible or financial consequence, a required recovery step).
+
 - Write for a first-time user with no technical knowledge. Short sentences, familiar words, roughly a grade 6 to 8
   reading level.
 - Make the purpose clear from the label and first sentence. Defer optional detail, but show costs, data sharing,
@@ -100,6 +136,19 @@ error must satisfy the following.
   through the shared money formatter (`web/src/app/shared/presentation/money.ts`), never hand-formatted.
 
 ## 3. Forms, fields and controls
+
+Apply the [control layout review](ui-control-layout.md) for spacing, overlap, placement, alignment and proportions in
+rendered layouts.
+
+**No one-side accent borders or decorative edge strips (owner standing rule, 2026-11-23; restated 2026-12-15).** Never
+place a thicker or coloured border, or a pseudo-element bar, along a single edge (top, bottom, left or right) of a
+card, panel, notice, banner, alert or list row (for example `border-left: 4px solid ...`, `border-top: 3px solid ...`,
+or a coloured `::before` or `::after` edge strip). Show identity and state with a uniform `1px` border on all four
+sides, a tonal surface fill, words, an icon, typography and the shared status chips. Still allowed: `1px` structural
+dividers between list rows, table rows, headers, footers and sidebars; the active tab underline; keyboard focus rings;
+and data marks inside a chart (a "today" line on a schedule). Prefer flat `1px` borders over resting shadows on ordinary
+cards and keep elevation for dialogs, menus and other raised layers. `npm run check:no-accent-borders` enforces the
+border part in the Angular source.
 
 Forms
 
@@ -179,7 +228,9 @@ Data display
 
 - Mobile-first: design the narrowest viewport first, then add columns and density as space allows.
 - Verify at least at 375 x 812 (mobile), 768 x 1024 (tablet) and 1440 x 900 (desktop). Content must reflow; no
-  horizontal page scroll. Add 375 x 667 for fixed-height layouts, dialogs, drawers and sticky footers.
+  horizontal page scroll. Add 375 x 667 for fixed-height layouts, dialogs, drawers and sticky footers. Add 1280 x 720
+  whenever the desktop layout has several panes side by side: common laptop widths squeeze the middle pane before the
+  tablet rules take over. Deep or pre-release audits also cover 390 x 844, 412 x 915 and 430 x 932.
 - Fluid layouts with relative units, flexible grids, and `min`/`max` widths.
 - Touch: larger targets and spacing, tap equivalents for hover-only interactions, primary actions within thumb reach.
 - Navigation adapts (bottom navigation or drawer on mobile, side or top navigation on desktop) with the same
@@ -246,9 +297,10 @@ Match the depth to the change. For any user-facing change, confirm:
 - copy reads correctly from the target user's perspective;
 - interactive states, keyboard navigation and focus visibility work;
 - contrast meets AA, including browser-styled parts;
-- controls have consistent spacing, alignment and proportions. Check for collisions and awkward wrapping in
-  compact, expanded, loading and error states. Use text, icons and tonal fills for state. Avoid decorative
-  one-sided accent strips on cards, notices and rows;
+- controls have consistent spacing, alignment and proportions ([control layout review](ui-control-layout.md)). Check
+  for collisions and awkward wrapping in compact, expanded, loading and error states. Use text, icons and tonal fills
+  for state, and no one-side accent border or edge strip on cards, notices and rows (section 3);
+- the feature name and first sentence pass the five-second clarity check, and redundant copy is removed (section 2);
 - the layout holds at the reference viewports, and every section 6 rule holds after each state change;
 - the primary content stream leads, and chrome and secondary panels stay quieter;
 - errors, empty states and loading states are handled; and
