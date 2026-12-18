@@ -22,6 +22,14 @@ and keep the same evidence requirements. Distinguish unavailable tools or quota 
 Supply missing evidence or raise effort for an incomplete analysis. Do not switch providers or share private
 material without authorization.
 
+## Antigravity orchestration
+
+In Google Antigravity, use **Gemini Helium** (`gemini-helium`, default `High` thinking; `Extra`/`xhigh` when needed) in place of Gemini 4 Hydrogen as the fast coding and subagent executor. This routing applies only to Antigravity.
+
+1. **Small tasks.** Run **Gemini Helium** directly in one session for bounded mechanical edits and focused checks.
+2. **Normal and Complex multi-step work.** Use built-in **Orchestrator (Neon)** with **Gemini 4 Neon** as the planner/reviewer and **Gemini Helium** configured as the executor model (**Settings > Models > Orchestrator Settings**, or `/model` in Antigravity CLI on Pro/Ultra; Gemini Enterprise `gemini-pro-orchestrator` currently pairs Carbon + Hydrogen). Use **Gemini 4 Argon** for visual or document-heavy discovery and **Gemini 4 Carbon** selectively for long-horizon architecture when the plan permits it.
+3. **Validation and independent review.** Keep one production writer by default unless disjoint parallel lanes are authorized. Confirm the actual model in Antigravity's task log. For Complex work, still run a fresh independent read-only final review after checks pass; the in-thread planner's review cannot replace an independent Complex review. Antigravity is not an automatic GPT failover router; if quota is exhausted, save a handoff and switch to another authorized IDE/model.
+
 ## Independent review
 
 - **Small.** Keep a mechanical change and its focused check in one session.

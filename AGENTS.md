@@ -5,6 +5,7 @@
 Follow the [orchestration and review rules](.agents/rules/model-orchestration.md) before delegating. Keep small edits in the current session. Use one writer. Complex work requires a read-only plan, focused checks and a fresh independent review after validation.
 
 - **Codex.** GPT-6.3 Astra leads from the user’s intended outcome through final validation. It sets acceptance criteria, directs the latest supported Sol and other workers, resolves trade-offs and checks the result against the evidence.
+- **Antigravity.** Follow [Antigravity orchestration](.agents/rules/model-orchestration.md#antigravity-orchestration): use built-in **Orchestrator (Neon)** with **Gemini 4 Neon** planning/reviewing and **Gemini Helium** (`gemini-helium`, replacing Gemini 4 Hydrogen) executing edits and tests on multi-step work; use **Gemini Helium** alone for Small tasks and a fresh independent reviewer for Complex final review. Use Argon for visual/document discovery and Carbon selectively for long-horizon plans. No automatic GPT failover.
 - **Final review.** In GPT workflows use GPT-6.3 Astra when available. For independent review in Codex, use a fresh read-only `dev_lead_reviewer`. The lead’s own validation cannot count as independent review. Native workflows keep their configured reviewers.
 - **Claude Code:** use the model and effort in the checked-in agent definitions and follow [Claude UX routing](CLAUDE.md#ux-journey-routing-in-claude-code).
 - **Cursor:** use the session allowlist and the [Cursor phase chains](.cursor/rules/model-selection.mdc).
