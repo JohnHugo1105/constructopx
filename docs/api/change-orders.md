@@ -86,7 +86,8 @@ Statuses: `Draft`, `Submitted`, `Approved`, `Rejected`, `Voided` (with `voidedFr
   made at the same moment as an issue is `409 concurrency_conflict` for the second one.
 
 `ChangeOrderDto`: `id`, `projectId`, `number`, `title`, `description`, `reason`, `status`, `voidedFromStatus`,
-`contractPriceDeltaMinor`, `budgetEffectNetMinor`, `budgetEffectVatMinor`, `budgetEffectGrossMinor` (signed; an estimate until
+`contractPriceDeltaMinor`, `marginEffectMinor` (the change of the price minus the change of the budget with VAT; negative means the client
+pays less than it costs), `budgetEffectNetMinor`, `budgetEffectVatMinor`, `budgetEffectGrossMinor` (signed; an estimate until
 approved), who and when for each step (`createdBy`, `submittedBy`, `decidedBy`, `voidedBy` and their `...AtUtc`), `decisionReason`,
 `voidReason`, `voidBlockedBy` (the number to void first, for an approved order), `lines`, `version`, and `governmentLimit`
 (read-only, advisory: `applies` for a government client, set in the project's billing terms, with a locked baseline; `limitMinor` is 10%

@@ -54,6 +54,7 @@ public sealed class PurchasingApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(["PO-0002", "PO-0001"], (await client.GetAsync<PagedResult<PurchaseOrderListItemDto>>("/api/purchase-orders")).Items.Select(item => item.Number));
         var item = (await client.GetAsync<PagedResult<PurchaseOrderListItemDto>>($"/api/purchase-orders?projectId={project.Id}&supplierId={firm.Id}&status=draft&search=quote")).Items.Single();
         Assert.Equal(("PO-0001", 2, 533_597L), (item.Number, item.LineCount, item.GrossMinor));
+        Assert.Equal("Rebar 16 mm", item.FirstLine);
         Assert.Equal(["PO-0001"], (await client.GetAsync<PagedResult<PurchaseOrderListItemDto>>("/api/purchase-orders?search=visayas%20steel&status=Draft&pageSize=1&page=2")).Items.Select(row => row.Number));
         Assert.Empty((await client.GetAsync<PagedResult<PurchaseOrderListItemDto>>("/api/purchase-orders?search=100%25")).Items);
         Assert.Empty((await client.GetAsync<PagedResult<PurchaseOrderListItemDto>>("/api/purchase-orders?status=Approved")).Items);
@@ -480,7 +481,11 @@ public sealed class PurchasingApiTests : IClassFixture<ConstructOpxApiFactory>
         var dashboard = await client.GetAsync<DashboardDto>("/api/reports/dashboard");
         Assert.Equal(expected, dashboard.Projects.Single(row => row.Id == projectId).Commitments);
         Assert.Equal(expected, dashboard.Totals.Commitments);
-        Assert.Equal(expected, (await SummaryAsync(client, projectId)).Commitments);
+        var summary = await SummaryAsync(client, projectId);
+        Assert.Equal(expected, summary.Commitments);
+        // Split by division and by work item, the same money adds up again.
+        Assert.Equal(expected?.CommittedMinor ?? 0, summary.ByDivision.Sum(row => row.CommittedMinor));
+        Assert.Equal(expected?.CommittedMinor ?? 0, summary.ByDivision.SelectMany(row => row.Wbs).Sum(row => row.CommittedMinor));
     }
 
     private static Dictionary<string, object?> Edit(CostEntryDto entry, Guid? lineId, string? description = null, bool clear = false) => new()
@@ -589,6 +594,168 @@ public sealed class PurchasingApiTests : IClassFixture<ConstructOpxApiFactory>
         await ChangeOrganizationAsync(client, varianceBasis: "ExcludingVat");
         Assert.Equal(50_000, (await DashboardRowAsync(client, project.Id)).Commitments!.CommittedMinor);
         Assert.Equal(50_000, (await SummaryAsync(client, project.Id)).Commitments!.CommittedMinor);
+    }
+
+    [SqlServerFact]
+    public async Task What_is_ordered_is_shown_beside_the_budget_of_the_work_it_is_for()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await CreateProjectAsync(client);
+        var firm = await CreateFirmAsync(client);
+        await BudgetAsync(client, project.Id, 1_000_000); // under 3200
+
+        // 600,000 of rebar, 50,000 of formwork nobody planned, and 20,000 of loose material in no division.
+        var order = await ApprovedAsync(client, project, firm, OrderLine("Rebar", 1m, 600_000), OrderLine("Forms", 1m, 50_000, wbsCode: "3100"),
+            OrderLine("Loose material", 1m, 20_000, wbsCode: null, division: null));
+        await InvoiceAsync(client, project.Id, order.Lines[0].Id, 100_000);
+
+        var summary = await SummaryAsync(client, project.Id);
+
+        Assert.Equal(570_000, summary.Commitments!.CommittedMinor);
+        var concrete = summary.ByDivision.Single(row => row.Division == 3);
+        // The bill of 100,000 has no work item of its own, so it is spent in no division; the order it belongs to has 500,000 left.
+        Assert.Equal((550_000L, 450_000L, "OnTrack"), (concrete.CommittedMinor, concrete.ForecastRemainingMinor, concrete.ForecastHealth));
+        Assert.Equal([("3100", 0L, 50_000L, "Unbudgeted"), ("3200", 1_000_000L, 500_000L, "OnTrack")],
+            concrete.Wbs.OrderBy(row => row.WbsCode).Select(row => (row.WbsCode!, row.BudgetMinor, row.CommittedMinor, row.ForecastHealth)));
+        Assert.Equal((20_000L, 100_000L), (summary.ByDivision[^1].CommittedMinor, summary.ByDivision[^1].ActualMinor));
+    }
+
+    // ---- A draft against the budget ---------------------------------------------------------------------------------------------
+
+    private static Task<OrderFitDto> FitAsync(ApiClient client, PurchaseOrderDto order) => client.GetAsync<OrderFitDto>($"/api/purchase-orders/{order.Id}/budget-fit");
+
+    [SqlServerFact]
+    public async Task A_draft_order_is_shown_against_the_budget_as_the_project_page_has_it_and_approving_it_moves_the_same_figure()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await CreateProjectAsync(client);
+        var firm = await CreateFirmAsync(client);
+        await BudgetAsync(client, project.Id, 1_000_000);
+        await client.PostAsync<CostEntryDto>($"/api/projects/{project.Id}/cost-entries", Cost("Rebar", unitCostMinor: 300_000, wbsCode: "3200"));
+        await ApprovedAsync(client, project, firm, OrderLine("Rebar", 1m, 200_000));
+
+        var draft = await DraftAsync(client, project, firm, OrderLine("Rebar", 1m, 450_000));
+        var before = await SummaryAsync(client, project.Id);
+        var fit = await FitAsync(client, draft);
+
+        // 1,000,000 planned, 300,000 spent, 200,000 ordered, 450,000 on this order: 50,000 left and near the limit.
+        Assert.Equal("IncludingVat", fit.Basis);
+        Assert.Equal(new OrderBudgetFitDto(3, "Concrete", 1_000_000, 300_000, 200_000, 450_000, 50_000, "NearLimit"), Assert.Single(fit.Divisions));
+        Assert.Equal(("Whole project", 450_000L, 50_000L, "NearLimit"), (fit.Project.Name, fit.Project.OrderMinor, fit.Project.LeftMinor, fit.Project.Health));
+
+        // Looking changes nothing, and approving the order leaves exactly what was announced.
+        Assert.Equal(before.Position, (await SummaryAsync(client, project.Id)).Position);
+        Assert.Equal("Draft", (await GetOrderAsync(client, draft.Id)).Status);
+        var approved = await ApproveAsync(client, draft);
+        Assert.Equal(new CommitmentPositionDto(650_000, 950_000, 50_000, "NearLimit"), (await SummaryAsync(client, project.Id)).Commitments);
+
+        // It counts in the budget now, so the question makes no sense any more.
+        var late = await client.GetAsync($"/api/purchase-orders/{approved.Id}/budget-fit");
+        Assert.Equal(HttpStatusCode.Conflict, late.StatusCode);
+        Assert.Equal("This order is already counted in the project's budget.", await DetailAsync(late));
+
+        // A cancelled one never counts, so it is not said to.
+        var dropped = await DraftAsync(client, project, firm);
+        await client.PostAsync<PurchaseOrderDto>($"/api/purchase-orders/{dropped.Id}/cancel", new { reason = "Not needed", version = dropped.Version });
+        var cancelled = await client.GetAsync($"/api/purchase-orders/{dropped.Id}/budget-fit");
+        Assert.Equal(HttpStatusCode.Conflict, cancelled.StatusCode);
+        Assert.Equal("This order was cancelled, so there is nothing to check against the budget.", await DetailAsync(cancelled));
+    }
+
+    [SqlServerFact]
+    public async Task An_orders_items_are_compared_with_the_plan_counting_each_piece_bought_once()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await CreateProjectAsync(client);
+        var other = await CreateProjectAsync(client);
+        var firm = await CreateFirmAsync(client);
+        Task<BudgetLineDto> PlanAsync(Guid projectId, string item, decimal quantity, long price, string unit = "pc") =>
+            client.PostAsync<BudgetLineDto>($"/api/projects/{projectId}/budget-lines", Line(item, "Material", quantity, unit, price, wbsCode: "3200"));
+        await PlanAsync(project.Id, "Rebar 16 mm", 600m, 30_000);
+        await PlanAsync(project.Id, "Rebar 16 mm", 400m, 30_000);
+        await PlanAsync(project.Id, "Rebar 20 mm", 100m, 45_000);
+        await PlanAsync(project.Id, "Rebar 20 mm", 100m, 47_000);
+        var removed = await PlanAsync(project.Id, "Rebar 16 mm", 5_000m, 30_000);
+        await client.PostAsync<BudgetLineDto>($"/api/budget-lines/{removed.Id}/remove", new { reason = "Superseded", version = removed.Version });
+        await PlanAsync(other.Id, "Rebar 16 mm", 9_000m, 30_000);
+
+        Task<CostEntryDto> BuyAsync(Guid projectId, decimal quantity, Guid? lineId = null) =>
+            client.PostAsync<CostEntryDto>($"/api/projects/{projectId}/cost-entries",
+                Cost("rebar 16 MM", "Material", quantity, "PC", 30_000, wbsCode: "3200").With("purchaseOrderLineId", lineId));
+        await BuyAsync(project.Id, 100m);                                     // bought without an order
+        var open = await ApprovedAsync(client, project, firm, OrderLine("Rebar 16 mm", 300m, 30_000));
+        await BuyAsync(project.Id, 120m, open.Lines[0].Id);                   // 120 of the 300 ordered are billed already
+        await DraftAsync(client, project, firm, OrderLine("Rebar 16 mm", 50m, 30_000)); // another draft buys nothing yet
+        var voided = await BuyAsync(project.Id, 70m);
+        await client.PostAsync<CostEntryDto>($"/api/cost-entries/{voided.Id}/void", new { reason = "Entered twice", version = voided.Version });
+        await BuyAsync(other.Id, 900m);
+
+        var draft = await DraftAsync(client, project, firm, OrderLine("Rebar 16 mm", 700m, 34_500), OrderLine("Rebar 20 mm", 10m, 46_000), OrderLine("Tie wire", 5m, 9_000));
+        var items = (await FitAsync(client, draft)).Items;
+
+        // Planned 1,000 (600 + 400). Bought 100 + 120 on bills and 180 still open on the order: 400, not 520. With this order 1,100.
+        Assert.Equal(new OrderItemFitDto(1, "Rebar 16 mm", "pc", 34_500, 30_000, 4_500, 1_500, 3_150_000, 1_000m, 400m, 1_100m), items[0]);
+        // Two planned prices: the quantity is compared, the price is not. The tie wire was never planned, so it is left out.
+        Assert.Equal((2, 200m, 0m, 10m, (long?)null, (long?)null), (items[1].LineNumber, items[1].PlannedQuantity, items[1].BoughtQuantity, items[1].QuantityAfterOrder,
+            items[1].PlannedUnitCostMinor, items[1].UnitDifferenceMinor));
+        Assert.Equal(2, items.Count);
+    }
+
+    [SqlServerFact]
+    public async Task The_check_against_the_budget_is_for_people_who_may_read_orders_and_costs_of_their_own_company()
+    {
+        var (admin, user) = await SignedInAsync(_factory);
+        using var _a = admin;
+        var draft = await DraftAsync(admin, await CreateProjectAsync(admin), await CreateFirmAsync(admin));
+        var url = $"/api/purchase-orders/{draft.Id}/budget-fit";
+
+        foreach (var role in new[] { AccessRole.ProjectManager, AccessRole.CostEngineer, AccessRole.Accountant, AccessRole.Viewer })
+        {
+            var (reader, _) = await SignedInAsync(_factory, role, user.TenantId);
+            using var _r = reader;
+            Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(url)).StatusCode);
+        }
+        foreach (var role in new[] { AccessRole.WarehouseKeeper, AccessRole.HrOfficer })
+        {
+            var (outsider, _) = await SignedInAsync(_factory, role, user.TenantId);
+            using var _o = outsider;
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.GetAsync(url)).StatusCode);
+        }
+
+        var (theirs, _) = await SignedInAsync(_factory);
+        using var _t = theirs;
+        Assert.Equal(HttpStatusCode.NotFound, (await theirs.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/purchase-orders/{Guid.NewGuid()}/budget-fit")).StatusCode);
+    }
+
+    [SqlServerFact]
+    public async Task The_check_against_the_budget_costs_the_same_statements_for_one_line_as_for_a_long_order_on_a_big_budget()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await CreateProjectAsync(client);
+        var firm = await CreateFirmAsync(client);
+        async Task<int> MeasureAsync(PurchaseOrderDto order) =>
+            await StatementsAsync(_factory, async () => Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/purchase-orders/{order.Id}/budget-fit")).StatusCode));
+        await client.PostAsync<BudgetLineDto>($"/api/projects/{project.Id}/budget-lines", Line("Item 0", "Material", 10m, "pc", 1_000, wbsCode: "3200"));
+        var small = await MeasureAsync(await DraftAsync(client, project, firm, OrderLine("Item 0", 1m, 1_000)));
+
+        for (var index = 1; index <= 25; index++)
+        {
+            await client.PostAsync<BudgetLineDto>($"/api/projects/{project.Id}/budget-lines", Line($"Item {index}", "Material", 10m, "pc", 1_000, wbsCode: index % 2 == 0 ? "3200" : "4200"));
+            await client.PostAsync<CostEntryDto>($"/api/projects/{project.Id}/cost-entries", Cost($"Item {index}", "Material", 2m, "pc", 1_000, wbsCode: "3200"));
+        }
+        for (var index = 0; index < 4; index++) await ApprovedAsync(client, project, firm, OrderLine($"Item {index}", 3m, 1_000), OrderLine("Other", 1m, 500));
+        var large = await MeasureAsync(await DraftAsync(client, project, firm,
+            Enumerable.Range(0, 20).Select(index => OrderLine($"Item {index}", 1m, 1_000, wbsCode: index % 2 == 0 ? "3200" : "4200", division: index % 2 == 0 ? 3 : 4)).ToArray()));
+
+        Assert.Equal(small, large);
+        // The order as its page reads it (7), the project's cost summary (9 and one for each commitment source), and three grouped statements for the
+        // planned items: the plan, what is on bills and what is still open on approved orders.
+        Assert.Equal(7 + 9 + _factory.CommitmentSourceCount() + 3, large);
     }
 
     [SqlServerFact]

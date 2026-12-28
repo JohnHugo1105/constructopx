@@ -12,6 +12,7 @@ header, like every other write.
 | --- | --- |
 | `GET /api/purchase-orders?projectId&supplierId&status&search&page&pageSize` | `purchasing.read` |
 | `GET /api/purchase-orders/{id}` | `purchasing.read` |
+| `GET /api/purchase-orders/{id}/budget-fit` | `purchasing.read` and `costs.read` |
 | `POST /api/purchase-orders` | `purchasing.manage` |
 | `PUT /api/purchase-orders/{id}` | `purchasing.manage` |
 | `POST /api/purchase-orders/{id}/approve` | `purchasing.approve` |
@@ -52,10 +53,31 @@ Each line: `id`, `lineNumber`, the classification (`division?`, `mainScope?`, `s
 ## List
 
 Returns `{ items, total, page, pageSize }`, newest order date first. An item has `id`, `number`, `supplierId`, `supplierName`, `projectId`,
-`projectName`, `orderDate`, `expectedDate?`, `status`, `lineCount`, `netMinor`, `vatMinor`, `grossMinor`, `deliveryState?` (for an
+`projectName`, `orderDate`, `expectedDate?`, `status`, `lineCount`, `firstLine?` (the description of the first line, so a list can say
+what was ordered), `netMinor`, `vatMinor`, `grossMinor`, `deliveryState?` (for an
 **approved** order only: `NotReceived`, `PartlyReceived` or `FullyReceived`; null for every other status). Filters: `projectId`,
 `supplierId`, `status` (a name, any letter case), `search` (the number, the supplier's reference or the firm's name; `%` and `_` are
 literal). An unknown `status` is a `422` field error. Page size is at most 100.
+
+## A draft against the budget
+
+`GET /api/purchase-orders/{id}/budget-fit` answers what the person who approves has to know: does this order fit the budget it would be
+spent from, and are its prices and quantities the planned ones? It informs and never decides: an order that does not fit can still be
+approved. Only a **draft** can be asked about; any other order is `409 rule_violation` ("This order is already counted in the project's
+budget.", or for a cancelled one "This order was cancelled, so there is nothing to check against the budget.").
+`{ basis, project, divisions[], items[] }`:
+
+* `project` and each of `divisions[]` (the divisions the order buys for, the least left first): `division?`, `name`, `budgetMinor`,
+  `actualMinor`, `committedMinor` (ordered already, this order not included), `orderMinor` (this order's lines there), `leftMinor`
+  (budget minus all three; negative means it does not fit) and `health` (`OnTrack`, `NearLimit`, `OverBudget` or `Unbudgeted`, by the rule
+  every budget is judged by, see [costing](costing.md)). The figures are the project's cost summary with this order added, on the
+  company's comparison basis.
+* `items[]`: the lines whose item the budget planned, which is the same work item code, description and unit (spaces around them and
+  letter case do not matter). `lineNumber`, `description`, `unit`, `unitCostMinor`, `plannedUnitCostMinor?`, `unitDifferenceMinor?` and
+  `differenceBps?` (positive is dearer than planned, held at the largest 32-bit whole number), `lineDifferenceMinor?`, `plannedQuantity`, `boughtQuantity` and
+  `quantityAfterOrder`. A price is compared only when the plan has the item at one price with the same VAT treatment; otherwise the four
+  price fields are null. `boughtQuantity` is what recorded costs say was bought plus what approved orders still have to be billed for, so
+  nothing is counted twice. Two lines for one item count together in `quantityAfterOrder`.
 
 ## Writing
 
@@ -141,5 +163,6 @@ forecastRemainingMinor, forecastHealth }` on the comparison basis the company ch
 
 Statement counts (checked by tests, constant however many rows exist): the list is 2 (its page carries each order's delivery state), one
 order is 7 (before deliveries it was 4: the order, its lines, what each line is invoiced, the newest invoices, what each line has
-received, the newest deliveries and their lines), the choice list is 3. The dashboard
+received, the newest deliveries and their lines), the choice list is 3. The check against the budget reads the order, the project's cost
+summary and three grouped statements for the planned items, however long the order or the budget is. The dashboard
 and the project cost summary each gain one grouped statement for every commitment source.

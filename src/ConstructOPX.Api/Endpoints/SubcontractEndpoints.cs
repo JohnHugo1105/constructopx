@@ -17,8 +17,8 @@ public sealed class SubcontractEndpoints : IEndpointModule
         var group = api.MapFeature("/subcontracts", "Subcontracts");
 
         group.MapGet("", async ([FromQuery] Guid? projectId, [FromQuery] Guid? subcontractorId, [FromQuery] string? status, [FromQuery] string? search,
-                [AsParameters] PageQuery page, SubcontractService subcontracts, CancellationToken ct) =>
-            Results.Ok(await subcontracts.ListAsync(new SubcontractListQuery(projectId, subcontractorId, status, search), page.ToRequest(), ct)))
+                [FromQuery] bool? toPay, [AsParameters] PageQuery page, SubcontractService subcontracts, CancellationToken ct) =>
+            Results.Ok(await subcontracts.ListAsync(new SubcontractListQuery(projectId, subcontractorId, status, search, toPay ?? false), page.ToRequest(), ct)))
             .RequirePermission(Permissions.SubcontractsRead);
 
         group.MapGet("/{id:guid}", async (Guid id, SubcontractService subcontracts, CancellationToken ct) =>

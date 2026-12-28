@@ -34,7 +34,9 @@ company is `404`.
 progress bills, VAT included), `percentBilledBps` and `remainingToBillMinor` (null without a price), `retentionWithheldMinor`,
 `retentionReleasedMinor`, `retentionHeldMinor` (withheld less released), `collectedMinor` (payments not voided), `outstandingMinor`
 (what issued bills still ask for), `overdueMinor` and `overdueCount` (issued bills past their due date with something outstanding),
-`canReleaseRetention` (the project is Completed and retention is held), the down payment (`advanceBilledMinor`: the issued down
+`taxWithheldMinor` (the tax the client kept back on issued bills: creditable withholding and withheld VAT; collected, outstanding, held
+retention and this tax add up to the work billed plus `advanceToRecoverMinor`), `canReleaseRetention` (the
+project is Completed and retention is held), the down payment (`advanceBilledMinor`: the issued down
 payment, `advanceRecoveredMinor`: what issued progress bills recovered of it, `advanceToRecoverMinor`: the rest, `advanceBillId`: the
 down payment bill that is not void, draft or issued, and `advanceToBillMinor`: what a down payment bill would ask for now, null unless
 the terms take one, none exists, no progress bill is issued and there is a contract price), `terms` (`retentionBps`,
@@ -56,7 +58,8 @@ price and terms now: save it again before issuing), `canOnlyBeDiscarded` (a down
 only be discarded), who prepared, issued and voided it and when, `voidReason`, and its
 `payments` (`amountMinor`, `paidOn`, `method`, `reference`, `note`, who recorded it, `isVoided`, `voidReason`; at most 100).
 
-**Receivables** returns the company totals `outstandingMinor`, `overdueMinor`, `retentionHeldMinor` and `rows` (paged): one per project
+**Receivables** returns the company totals `outstandingMinor`, `overdueMinor`, `retentionHeldMinor`, `collectedMinor` (what clients have
+paid on issued bills over every project, also the ones that owe nothing now) and `rows` (paged): one per project
 with money outstanding or retention held (`billedToDateMinor`, `collectedMinor`, `outstandingMinor`, `overdueMinor`,
 `retentionHeldMinor`), most overdue first.
 

@@ -22,7 +22,9 @@ Dates are `"2026-11-02"`. Writes need the anti-forgery header, like every other 
 | `PUT /api/cost-entries/{id}` | `costs.write` |
 | `POST /api/cost-entries/{id}/void` | `costs.write` |
 | `GET /api/costing/reference` | `costs.read` |
-| `GET /api/reports/dashboard?includeArchived=false&page=1&pageSize=20` | `costs.read` |
+| `GET /api/reports/dashboard?includeArchived=false&search=&status=&page=1&pageSize=20` | `costs.read` |
+| `GET /api/reports/outlook` | `costs.read` |
+| `GET /api/projects/{id}/outlook` | `costs.read` |
 | `GET /api/costing/line-total?quantity=&unitCostMinor=` | `costs.read` |
 | `GET /api/projects/{id}/cost-summary` | `costs.read` |
 | `GET /api/projects/{id}/cost-summary/export` | `costs.read` |
@@ -32,8 +34,10 @@ Keeper have no access. A project, line or entry of another company is `404`, nev
 
 ## Lists
 
-Both lists return `{ items, total, page, pageSize, totals: { netMinor, vatMinor, grossMinor } }`. `totals` add up the **whole
-filtered set**, not the page, and never include removed lines or voided entries (even when those are listed). Page size is at most 100.
+Both lists return `{ items, total, page, pageSize, totals: { netMinor, vatMinor, grossMinor }, voidedCount }`. `totals` add up the **whole
+filtered set**, not the page, and never include removed lines or voided entries (even when those are listed). `voidedCount` says how many
+removed lines or voided entries match the same filters, whether they are listed or not, so a page offers them only where there are any.
+Page size is at most 100.
 
 Budget line filters: `subProjectId`, `division` (1 to 16), `itemType`, `search` (description, scopes, work-breakdown code),
 `includeRemoved`. Order: work-breakdown order, unclassified last.
@@ -106,10 +110,14 @@ and carry `projectCount` and the exclusive `healthCounts { overBudget, forecastO
 `overBudget` counts projects already over on actual cost. `forecastOverBudget` counts projects that are still within budget on actual cost
 and forecast over from either or both sources. Projects without activity are outside these counts. A row is `{ id, name, status,
 contractPriceMinor, budgetMinor, actualMinor, remainingMinor, usedBps, health, marginAfterActualMinor, budgetMarginMinor, commitments,
-progressForecast, healthSignal }`. `totals`
+progressForecast, healthSignal, forecastMarginMinor, client, location, startDate, targetEndDate }`. `forecastMarginMinor` is the contract
+price minus the forecast with VAT, the figure the Progress tab shows, and `null` without a contract price or a progress forecast. `totals`
 adds budget, actual and remaining over every listed project; `contractPriceMinor` and the two margins add up only projects that have a
 contract price (`null` when none has). `totals.forecastOverBudgetCount` remains the number of projects with an over-budget progress
 forecast, including projects already over on actual cost. Archived projects are listed only with `includeArchived=true`.
+`search` keeps projects whose name or client contains the text (literally, in any case, its first 100 characters) and `status` keeps one
+status by its name (`Planning`, `Active`, `OnHold`, `Completed`, or `Archived` for the archived ones alone); a status that does not exist is
+ignored. The totals and the counts follow what is listed.
 
 **Cost summary** `{ projectId, projectName, projectStatus, basis, contractPriceMinor, position { budgetMinor, actualMinor,
 remainingMinor, usedBps, health }, marginAfterActualMinor, budgetMarginMinor, byDivision[], bySubProject[], byItemType[], commitments, progressForecast }`.
@@ -118,6 +126,27 @@ remainingMinor, usedBps, health }, marginAfterActualMinor, budgetMarginMinor, by
 "Whole project" for the rest). `byItemType[]` rows are `{ itemType, label, <figures> }`. `<figures>` are `budgetMinor`, `actualMinor`,
 `remainingMinor`, `usedBps`, `health`. Inside every breakdown rows run from the biggest overrun (smallest `remainingMinor`) to the most
 money left; a row with actual cost and no budget is `Unbudgeted`.
+
+A division and a work item also say what is **ordered** for them: `committedMinor` (approved orders not invoiced yet and awarded
+subcontracts not certified yet, an order's lines by their own work item and a subcontract by its code), `forecastRemainingMinor` (budget
+minus actual minus committed: what is still free) and `forecastHealth` (the health once the orders are counted). They add up to the
+project's `commitments.committedMinor`, so work with nothing but an order in it gets a row of its own. These two breakdowns are ordered
+by `forecastRemainingMinor`.
+
+**Outlook** `GET /api/projects/{id}/outlook` is what a project's page leads with: where it will finish and which part of the work stands
+behind it. It calculates nothing of its own. It sets the cost summary and today's progress report side by side: `{ projectId, projectName,
+projectStatus, basis, contractPriceMinor, position, commitments, forecast, healthSignal, marginAfterActualMinor, budgetMarginMinor,
+forecastMarginMinor, earnedMinor, percentCompleteBps, plannedPercentBps, progressUpdatedOn, divisions[] }`. `forecast` is the
+`progressForecast` below, and `earnedMinor` is what all the recorded work is worth. A division is `{ division, name, budgetMinor, actualMinor, earnedMinor, aheadMinor, percentBps, lineCount, notUpdatedCount }`:
+`aheadMinor` is spent minus the worth of the work recorded, and `notUpdatedCount` says how many of its lines nobody has recorded progress
+on, because that alone can make spending look ahead. Only divisions with a budget or a cost are listed, the one furthest ahead first. In a
+company whose plan has no progress, `earnedMinor`, `aheadMinor`, `forecast` and the percentages are `null`, and `lineCount` and
+`notUpdatedCount` are 0.
+
+`GET /api/reports/outlook` answers `{ projectCount, attentionCount, project }` for the home page. An open project here is one that is neither
+completed nor archived: `projectCount` counts them, `attentionCount` says how many of them are over budget, forecast over, unbudgeted or
+near the limit, and `project` is the outlook of the first of them in the dashboard's order. When every project is completed, `project` is
+the first of those; it is `null` when there is no project at all.
 
 **Forecast over budget** `progressForecast { estimateAtCompletionMinor, overBudgetMinor, percentCompleteBps }` is on every dashboard row
 and on the cost summary: the project's Progress tab forecast at completion (`docs/api/progress.md`), the same figure from the same
@@ -130,7 +159,8 @@ Progress tab does with no `asOf`. It needs the same `costs.read` as the rest of 
 **Health signal** `healthSignal { health, source, overBudgetMinor }` is on every dashboard row, on `totals` and on the cost summary. The
 server uses the worst of money spent against the budget (`Spent`), the forecast with committed orders (`Committed`) and the forecast from
 the work done (`Forecast`). Severity runs OverBudget, Unbudgeted, NearLimit, OnTrack, then the rest. For equal health, spent takes priority.
-Between two forecasts that are both over budget, the larger overrun wins. Commitments take priority on a remaining tie.
+Between two forecasts that are both over budget, the larger overrun wins. Commitments take priority on a remaining tie. A completed or
+archived project has nothing left to forecast, so `Forecast` is not a signal for it (its `progressForecast` is still sent).
 `overBudgetMinor` is the winning overrun, or zero while within budget. The raw `health` field reflects actual cost against budget.
 
 **Line total** `GET /api/costing/line-total?quantity=&unitCostMinor=` answers `{ totalMinor }`: quantity times unit cost rounded to a whole minor unit,
@@ -140,12 +170,15 @@ come from the server's response.
 
 Statement counts (SQL Server, measured by the API tests), whatever the number of projects, lines or progress entries: lists 3; dashboard
 4 plus one per commitment source, plus 1 for the forecast (2 once any project has progress); cost summary 8 plus one per commitment source,
-plus 1 for the forecast (2 once the project has progress). The cost summary export does not read the forecast.
+plus 1 for the forecast (2 once the project has progress). The cost summary export does not read the forecast. A project's outlook is
+the cost summary, the company and the progress report (18 today), and the company outlook adds the dashboard to that (26), however many
+projects, lines or costs there are.
 
 ## CSV exports
 
 `GET .../budget-lines/export` and `.../cost-entries/export` take the same filters as the list (all matching rows, not one page).
-`.../cost-summary/export` is the variance by work-breakdown code (division and code order, unclassified last).
+`.../cost-summary/export` is the variance by work-breakdown code (division and code order, unclassified last). Its last three columns,
+"Ordered", "Left after orders" and "Status with orders", are the `committedMinor`, `forecastRemainingMinor` and `forecastHealth` of the same row.
 
 UTF-8 with a byte-order mark, invariant culture, amounts as plain decimals with two places (`125050` is `1250.50`), ISO dates, CRLF
 rows. A text cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe (formula-injection

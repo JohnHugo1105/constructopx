@@ -36,7 +36,7 @@ are `422` problem details with `errors`; a rule that refuses the change is `409`
 This is the contract for a machine integrator (a gateway in front of a dedicated time clock) and for the kiosk page.
 
 **Authentication.** Send the device key in the `X-Device-Key` header. The key is 43 characters of URL-safe base64 (256 random bits). An
-administrator registers the machine under Administration, Time clocks, and sees the key once; it is stored only as a SHA-256 hash. The
+administrator registers the machine under Company, Time clocks, and sees the key once; it is stored only as a SHA-256 hash. The
 request belongs to the company that registered the device and to nothing else: the body never names a company, a project or a worker id.
 The scans count for the project the device was registered for.
 

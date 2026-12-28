@@ -1,4 +1,5 @@
 using ConstructOPX.Application.Common;
+using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Purchasing;
 
 namespace ConstructOPX.Application.Features.Purchasing;
@@ -51,6 +52,25 @@ public interface IPurchaseOrderReader
     Task<IReadOnlyList<OpenPurchaseOrderLineDto>> ListOpenLinesAsync(Guid projectId, CancellationToken cancellationToken);
 }
 
+/// <summary>What a project's budget plans for the items of an order, and how much of each is bought already.</summary>
+public interface IPlannedItemReader
+{
+    /// <summary>The planned items under these work item codes. The same item is the same code, description and unit.</summary>
+    Task<IReadOnlyList<PlannedItem>> ListAsync(Guid projectId, IReadOnlyCollection<string> wbsCodes, CancellationToken cancellationToken);
+}
+
+/// <param name="UnitCostMinor">The planned unit price; null when the budget has the item at more than one price or VAT treatment.</param>
+/// <param name="VatTreatment">What the planned unit price includes, null with it.</param>
+/// <param name="BoughtQuantity">In recorded costs, or on approved orders and not billed yet.</param>
+public sealed record PlannedItem(string WbsCode, string Description, string Unit, decimal Quantity, long? UnitCostMinor, VatTreatment? VatTreatment,
+    decimal BoughtQuantity)
+{
+    public bool Is(string? wbsCode, string description, string unit) =>
+        Same(WbsCode, wbsCode) && Same(Description, description) && Same(Unit, unit);
+
+    private static bool Same(string left, string? right) => string.Equals(left.Trim(), right?.Trim(), StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>Finds one order line and the order it belongs to. Cost entries use it to match an invoice to an order.</summary>
 public interface IPurchaseOrderLineLookup
 {
@@ -68,8 +88,10 @@ public sealed record PurchaseOrderFilter(Guid? ProjectId, Guid? SupplierId, Purc
 // ---- DTOs -------------------------------------------------------------------------------------------------------------------
 
 /// <param name="DeliveryState">NotReceived, PartlyReceived or FullyReceived for an approved order; null for every other status (nothing is expected of a draft, a closed or a cancelled order).</param>
+/// <param name="FirstLine">The description of the first line, so a list can say what was ordered and not only a number.</param>
 public sealed record PurchaseOrderListItemDto(Guid Id, string Number, Guid SupplierId, string SupplierName, Guid ProjectId, string ProjectName,
-    DateOnly OrderDate, DateOnly? ExpectedDate, string Status, int LineCount, long NetMinor, long VatMinor, long GrossMinor, string? DeliveryState);
+    DateOnly OrderDate, DateOnly? ExpectedDate, string Status, int LineCount, long NetMinor, long VatMinor, long GrossMinor, string? DeliveryState,
+    string? FirstLine = null);
 
 /// <param name="InvoicedNetMinor">The posted supplier invoices matched to this line, before VAT.</param>
 /// <param name="RemainingGrossMinor">What has not been invoiced yet: the line amount minus the invoices, never below zero.</param>
@@ -109,6 +131,29 @@ public sealed record PurchaseOrderDto(Guid Id, string Number, string Status, Gui
     string? ApprovedByName, DateTimeOffset? ApprovedAtUtc, string? ClosedByName, DateTimeOffset? ClosedAtUtc, string? CloseReason, string? CancelledByName,
     DateTimeOffset? CancelledAtUtc, string? CancelReason, bool CanEdit, bool CanApprove, bool CanCancel, bool CanClose, string DeliveryState,
     IReadOnlyList<GoodsReceiptDto> Receipts, int ReceiptCount, bool CanReceive, int Version);
+
+/// <summary>What a draft order would do to the budget of one division it buys for, on the company's comparison basis.</summary>
+/// <param name="CommittedMinor">Already promised in approved orders and awarded subcontracts, this order not included.</param>
+/// <param name="OrderMinor">This order's lines in the division.</param>
+/// <param name="LeftMinor">Budget minus spent, promised and this order; negative means the order does not fit.</param>
+/// <param name="Health">How the budget would stand with this order, by the rule every budget is judged by: OnTrack, NearLimit, OverBudget or Unbudgeted.</param>
+public sealed record OrderBudgetFitDto(int? Division, string Name, long BudgetMinor, long ActualMinor, long CommittedMinor, long OrderMinor, long LeftMinor,
+    string Health);
+
+/// <summary>One line of a draft order beside what the budget planned for the same item.</summary>
+/// <param name="PlannedUnitCostMinor">The budgeted unit price; null when the two can't be compared (several planned prices, or another VAT treatment).</param>
+/// <param name="UnitDifferenceMinor">The order's unit price minus the planned one: positive means dearer than planned.</param>
+/// <param name="DifferenceBps">The same as a share of the planned price.</param>
+/// <param name="LineDifferenceMinor">The same over the whole line.</param>
+/// <param name="BoughtQuantity">Bought or on approved orders already, this order not included.</param>
+/// <param name="QuantityAfterOrder">With this order: more than <paramref name="PlannedQuantity"/> means more than the budget planned.</param>
+public sealed record OrderItemFitDto(int LineNumber, string Description, string Unit, long UnitCostMinor, long? PlannedUnitCostMinor,
+    long? UnitDifferenceMinor, int? DifferenceBps, long? LineDifferenceMinor, decimal PlannedQuantity, decimal BoughtQuantity, decimal QuantityAfterOrder);
+
+/// <param name="Project">The same figures for the project as a whole.</param>
+/// <param name="Divisions">The divisions the order buys for, the one with the least left first.</param>
+/// <param name="Items">The lines whose item the budget planned, in the order of the lines. A line for something else is left out.</param>
+public sealed record OrderFitDto(string Basis, OrderBudgetFitDto Project, IReadOnlyList<OrderBudgetFitDto> Divisions, IReadOnlyList<OrderItemFitDto> Items);
 
 /// <summary>A line of an approved order a supplier invoice can be matched to.</summary>
 public sealed record OpenPurchaseOrderLineDto(Guid LineId, Guid OrderId, string OrderNumber, int LineNumber, string SupplierName, string Description,

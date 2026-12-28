@@ -44,7 +44,7 @@ public sealed class SubcontractService(ISubcontractRepository subcontracts, ISub
 
         var search = string.IsNullOrWhiteSpace(query.Search) ? null : query.Search.Trim();
         if (search is { Length: > 100 }) search = search[..100];
-        return await reader.ListAsync(new SubcontractListFilter(query.ProjectId, query.SubcontractorId, status, search), page, cancellationToken);
+        return await reader.ListAsync(new SubcontractListFilter(query.ProjectId, query.SubcontractorId, status, search, query.ToPay), page, cancellationToken);
     }
 
     public Task<SubcontractDto> GetAsync(Guid id, CancellationToken cancellationToken) => ReadAsync(id, cancellationToken);

@@ -14,24 +14,24 @@ internal sealed class CostEntryReader(ConstructOpxDbContext db) : ICostEntryRead
 {
     public async Task<TotaledPage<CostEntryDto>> ListAsync(Guid projectId, CostEntryFilter filter, PageRequest page, CancellationToken cancellationToken)
     {
-        var entries = Filtered(projectId, filter);
-
-        // One statement counts the rows of the whole filtered set and adds up their money. Voided entries (when they are listed) are counted
-        // as rows but add nothing to the totals.
-        var summary = await entries
+        // One statement counts the rows of the whole filtered set and adds up their money. Voided entries are counted by themselves, listed or not,
+        // and add nothing to the totals.
+        var summary = await Matching(projectId, filter)
             .GroupBy(_ => 1)
             .Select(group => new
             {
-                Count = group.Count(),
+                Posted = group.Count(entry => entry.Status == CostEntryStatus.Posted),
+                Voided = group.Count(entry => entry.Status == CostEntryStatus.Voided),
                 Net = group.Sum(entry => entry.Status == CostEntryStatus.Posted ? entry.NetMinor : 0L),
                 Vat = group.Sum(entry => entry.Status == CostEntryStatus.Posted ? entry.VatMinor : 0L),
                 Gross = group.Sum(entry => entry.Status == CostEntryStatus.Posted ? entry.GrossMinor : 0L)
             })
             .SingleOrDefaultAsync(cancellationToken);
-        if (summary is null) return TotaledPage<CostEntryDto>.Of([], 0, page, MoneyTotalsDto.Zero);
+        var total = summary is null ? 0 : summary.Posted + (filter.IncludeVoided ? summary.Voided : 0);
+        if (summary is null || total == 0) return TotaledPage<CostEntryDto>.Of([], 0, page, MoneyTotalsDto.Zero, summary?.Voided ?? 0);
 
-        var items = await ToDtos(Ordered(entries).Skip(page.Skip).Take(page.SafePageSize)).ToListAsync(cancellationToken);
-        return TotaledPage<CostEntryDto>.Of(items, summary.Count, page, new MoneyTotalsDto(summary.Net, summary.Vat, summary.Gross));
+        var items = await ToDtos(Ordered(Filtered(projectId, filter)).Skip(page.Skip).Take(page.SafePageSize)).ToListAsync(cancellationToken);
+        return TotaledPage<CostEntryDto>.Of(items, total, page, new MoneyTotalsDto(summary.Net, summary.Vat, summary.Gross), summary.Voided);
     }
 
     public async IAsyncEnumerable<CostEntryDto> StreamAsync(Guid projectId, CostEntryFilter filter,
@@ -41,10 +41,13 @@ internal sealed class CostEntryReader(ConstructOpxDbContext db) : ICostEntryRead
         await foreach (var row in rows) yield return row;
     }
 
-    private IQueryable<CostEntry> Filtered(Guid projectId, CostEntryFilter filter)
+    /// <summary>The entries a list shows: the ones that match, without the voided ones unless they were asked for.</summary>
+    private IQueryable<CostEntry> Filtered(Guid projectId, CostEntryFilter filter) =>
+        filter.IncludeVoided ? Matching(projectId, filter) : Matching(projectId, filter).Where(entry => entry.Status == CostEntryStatus.Posted);
+
+    private IQueryable<CostEntry> Matching(Guid projectId, CostEntryFilter filter)
     {
         var entries = db.Set<CostEntry>().AsNoTracking().Where(entry => entry.ProjectId == projectId);
-        if (!filter.IncludeVoided) entries = entries.Where(entry => entry.Status == CostEntryStatus.Posted);
         if (filter.SubProjectId is { } subProjectId) entries = entries.Where(entry => entry.SubProjectId == subProjectId);
         if (filter.Division is { } division) entries = entries.Where(entry => entry.Division == division);
         if (filter.ItemType is { } itemType) entries = entries.Where(entry => entry.ItemType == itemType);

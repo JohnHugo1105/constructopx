@@ -9,7 +9,7 @@ header, like every other write. **Every write answers with the whole `Subcontrac
 
 | Method and route | Permission |
 | --- | --- |
-| `GET /api/subcontracts?projectId=&subcontractorId=&status=&search=&page=&pageSize=` | `subcontracts.read` |
+| `GET /api/subcontracts?projectId=&subcontractorId=&status=&toPay=&search=&page=&pageSize=` | `subcontracts.read` |
 | `GET /api/subcontracts/{id}` | `subcontracts.read` |
 | `POST /api/subcontracts` (201) | `subcontracts.manage` |
 | `PUT /api/subcontracts/{id}` (draft only) | `subcontracts.manage` |
@@ -81,7 +81,8 @@ access. A subcontract, claim, payment, project or firm of another company is `40
 `SubcontractListItemDto` (list, newest first, `PagedResult`; it also carries `basis` (the company's comparison setting, `IncludingVat` or `ExcludingVat`) and `revisedSumNetMinor`, `revisedSumGrossMinor`, `certifiedNetMinor`, `certifiedGrossMinor`, so a screen can show one VAT basis down a column): `id`, `number`, `title`, `subcontractorId`, `subcontractorName`,
 `projectId`, `projectName`, `subProjectName`, `status` (Draft, Active, Completed, Cancelled), `vatTreatment`, `revisedSumMinor`,
 `certifiedWorkMinor`, `percentCertifiedBps` (null when the revised sum is 0), `retentionHeldMinor` (still held), `paidMinor` (claims and
-retention), `outstandingMinor`, `version`. An unknown `status` filter is `422`. Search matches number, scope and firm name, literally.
+retention), `outstandingMinor`, `version`. An unknown `status` filter is `422`. `toPay=true` keeps only the subcontracts whose certified
+work is not fully paid, the largest amount first. Search matches number, scope and firm name, literally.
 
 `SubcontractDto`: the terms (`number`, `title`, `notes`, firm, project, sub-project, `projectArchived`, `status`, `vatTreatment`,
 `vatRateBps`, `retentionBps`, `withholdingBps`), the money position (`contractSumMinor`, `variationsMinor`, `revisedSumMinor`,

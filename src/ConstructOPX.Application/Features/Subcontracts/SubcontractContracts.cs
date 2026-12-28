@@ -30,9 +30,10 @@ public interface ISubcontractReader
     Task<SubcontractDto?> GetAsync(Guid id, CancellationToken cancellationToken);
 }
 
-public sealed record SubcontractListQuery(Guid? ProjectId, Guid? SubcontractorId, string? Status, string? Search);
+/// <param name="ToPay">Only subcontracts with certified work not fully paid, the largest amount first.</param>
+public sealed record SubcontractListQuery(Guid? ProjectId, Guid? SubcontractorId, string? Status, string? Search, bool ToPay = false);
 
-public sealed record SubcontractListFilter(Guid? ProjectId, Guid? SubcontractorId, SubcontractStatus? Status, string? Search);
+public sealed record SubcontractListFilter(Guid? ProjectId, Guid? SubcontractorId, SubcontractStatus? Status, string? Search, bool ToPay = false);
 
 /// <summary>
 /// One row of the list. <c>RevisedSumMinor</c> is on the subcontract's own VAT treatment; the net and gross pairs give the same revised sum and

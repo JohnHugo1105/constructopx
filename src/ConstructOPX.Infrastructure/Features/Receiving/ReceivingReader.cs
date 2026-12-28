@@ -34,12 +34,15 @@ internal sealed class ReceivingReader(ConstructOpxDbContext db) : IReceivingRead
                 SubProjectName = db.Set<SubProject>().Where(sub => sub.Id == order.SubProjectId).Select(sub => sub.Name).FirstOrDefault(),
                 order.ExpectedDate,
                 AnyReceived = db.Set<GoodsReceipt>().Any(receipt => receipt.PurchaseOrderId == order.Id && receipt.Status == GoodsReceiptStatus.Posted),
-                order.Version
+                order.Version,
+                FirstLine = order.Lines.OrderBy(line => line.LineNumber).Select(line => line.Description).FirstOrDefault(),
+                LineCount = order.Lines.Count
             })
             .ToListAsync(cancellationToken);
 
         var items = rows.Select(row => new ReceivingOrderListItemDto(row.Id, row.Number, row.SupplierName ?? "", row.ProjectName ?? "", row.SubProjectName,
-            row.ExpectedDate, (row.AnyReceived ? DeliveryState.PartlyReceived : DeliveryState.NotReceived).ToString(), row.Version)).ToArray();
+            row.ExpectedDate, (row.AnyReceived ? DeliveryState.PartlyReceived : DeliveryState.NotReceived).ToString(), row.Version,
+            row.FirstLine, row.LineCount)).ToArray();
         return new ReceivingOrderPageDto(items, total, page.SafePage, page.SafePageSize);
     }
 

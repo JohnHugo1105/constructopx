@@ -95,8 +95,8 @@ public static class ProgressReportBuilder
     {
         var budget = lines.Sum(line => line.BudgetMinor);
         var earned = lines.Sum(line => line.EarnedMinor);
-        var name = division is null ? CostReportBuilder.UnclassifiedName : WbsCatalog.MainScopeOf(division.Value) ?? $"Division {division}";
-        return new ProgressDivisionDto(division, name, budget, earned, budget == 0 ? null : Share(earned, budget), includeLines ? lines : [], lines.Count);
+        return new ProgressDivisionDto(division, CostReportBuilder.DivisionName(division), budget, earned, budget == 0 ? null : Share(earned, budget),
+            includeLines ? lines : [], lines.Count, lines.Count(line => line.LastUpdatedOn is null));
     }
 
     private static long BudgetOn(ProgressLineRow row, VarianceBasis basis) => basis == VarianceBasis.ExcludingVat ? row.NetMinor : row.GrossMinor;

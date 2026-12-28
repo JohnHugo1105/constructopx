@@ -46,6 +46,7 @@ internal sealed class PurchaseOrderReader(ConstructOpxDbContext db) : IPurchaseO
                 order.ProjectId,
                 ProjectName = db.Set<Project>().Where(project => project.Id == order.ProjectId).Select(project => project.Name).FirstOrDefault(),
                 order.OrderDate, order.ExpectedDate, order.Status, LineCount = order.Lines.Count, order.NetMinor, order.VatMinor, order.GrossMinor,
+                FirstLine = order.Lines.OrderBy(line => line.LineNumber).Select(line => line.Description).FirstOrDefault(),
                 // Only an approved order has a delivery state to show: has anything arrived, and is any line still short.
                 AnyReceived = db.Set<GoodsReceipt>().Any(receipt => receipt.PurchaseOrderId == order.Id && receipt.Status == GoodsReceiptStatus.Posted),
                 AnyShort = order.Lines.Any(line =>
@@ -57,7 +58,8 @@ internal sealed class PurchaseOrderReader(ConstructOpxDbContext db) : IPurchaseO
 
         var items = rows.Select(row => new PurchaseOrderListItemDto(row.Id, row.Number, row.SupplierId, row.SupplierName ?? "", row.ProjectId,
             row.ProjectName ?? "", row.OrderDate, row.ExpectedDate, row.Status.ToString(), row.LineCount, row.NetMinor, row.VatMinor, row.GrossMinor,
-            row.Status != PurchaseOrderStatus.Approved ? null : (!row.AnyReceived ? DeliveryState.NotReceived : row.AnyShort ? DeliveryState.PartlyReceived : DeliveryState.FullyReceived).ToString())).ToArray();
+            row.Status != PurchaseOrderStatus.Approved ? null : (!row.AnyReceived ? DeliveryState.NotReceived : row.AnyShort ? DeliveryState.PartlyReceived : DeliveryState.FullyReceived).ToString(),
+            row.FirstLine)).ToArray();
         return PagedResult<PurchaseOrderListItemDto>.Of(items, total, page);
     }
 

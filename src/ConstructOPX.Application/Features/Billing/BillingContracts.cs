@@ -76,13 +76,15 @@ public sealed record ClientInvoiceListItemDto(Guid Id, string? Number, Guid Proj
 /// <c>AdvanceRecoveredMinor</c> what issued progress bills recovered of it and <c>AdvanceToRecoverMinor</c> the rest.
 /// <c>AdvanceBillId</c> is the project's down payment bill that is not void (draft or issued), and <c>AdvanceToBillMinor</c> what a down
 /// payment bill would ask for now: present only while one can be prepared (the terms take one, none exists, no progress bill is
-/// issued and the project has a contract price).
+/// issued and the project has a contract price). <c>TaxWithheldMinor</c> is the tax the client kept back on issued bills (creditable
+/// withholding and withheld VAT): with what is collected, still owed and held as retention it makes up what was billed. A down payment
+/// belongs to none of the work billed yet, so while one is being recovered the four come to <c>AdvanceToRecoverMinor</c> more.
 /// </summary>
 public sealed record ProjectBillingDto(Guid ProjectId, string ProjectName, string ProjectStatus, long? ContractPriceMinor, long BilledToDateMinor,
     int? PercentBilledBps, long? RemainingToBillMinor, long RetentionWithheldMinor, long RetentionReleasedMinor, long RetentionHeldMinor, long CollectedMinor,
     long OutstandingMinor, long OverdueMinor, int OverdueCount, bool CanReleaseRetention, long AdvanceBilledMinor, long AdvanceRecoveredMinor,
     long AdvanceToRecoverMinor, Guid? AdvanceBillId, long? AdvanceToBillMinor, BillingTermsDto Terms, int VatRateBps,
-    PagedResult<ClientInvoiceListItemDto> Bills);
+    PagedResult<ClientInvoiceListItemDto> Bills, long TaxWithheldMinor = 0);
 
 public sealed record ClientPaymentDto(Guid Id, long AmountMinor, DateOnly PaidOn, string Method, string? Reference, string? Note, string? RecordedByName,
     DateTimeOffset RecordedAtUtc, bool IsVoided, string? VoidedByName, DateTimeOffset? VoidedAtUtc, string? VoidReason);
@@ -112,7 +114,9 @@ public sealed record ReceivableRowDto(Guid ProjectId, string ProjectName, string
     long OutstandingMinor, long OverdueMinor, long RetentionHeldMinor);
 
 /// <summary>Every project with money still to collect or retention held, overdue first, and the company's totals.</summary>
-public sealed record ReceivablesDto(long OutstandingMinor, long OverdueMinor, long RetentionHeldMinor, PagedResult<ReceivableRowDto> Rows);
+/// <param name="CollectedMinor">What clients have paid on issued bills so far, over every project (also the ones that owe nothing now).</param>
+public sealed record ReceivablesDto(long OutstandingMinor, long OverdueMinor, long RetentionHeldMinor, PagedResult<ReceivableRowDto> Rows,
+    long CollectedMinor = 0);
 
 /// <param name="AdvanceBps">The down payment as a share of the contract price; left out, it keeps what is saved (none by default).</param>
 /// <param name="VatWithholdingBps">The VAT the client withholds, as a share of the amount before VAT; left out, it keeps what is saved.</param>

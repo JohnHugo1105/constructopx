@@ -77,6 +77,9 @@ public sealed class ReceivingApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal((sooner.Number, "Visayas Steel Corp.", project.Name, null, new DateOnly(2026, 3, 5), "NotReceived"),
             (row.Number, row.SupplierName, row.ProjectName, row.SubProjectName, row.ExpectedDate, row.DeliveryState));
         Assert.Equal(sooner.Version, row.Version);
+        // The first line and how many there are, so the list says what is coming and not only a number.
+        Assert.Equal(("Rebar 16 mm", 2), (row.FirstLine, row.LineCount));
+        Assert.Equal(("Rebar 16 mm", 1), (list.Items[2].FirstLine, list.Items[2].LineCount));
         Assert.Equal([sooner.Id], (await keeper.GetAsync<ReceivingOrderPageDto>("/api/receiving/orders?search=" + sooner.Number)).Items.Select(item => item.Id));
         Assert.Empty((await keeper.GetAsync<ReceivingOrderPageDto>("/api/receiving/orders?search=nothing-like-this")).Items);
         Assert.Equal(2, (await keeper.GetAsync<ReceivingOrderPageDto>("/api/receiving/orders?pageSize=2")).Items.Count);
@@ -325,6 +328,7 @@ public sealed class ReceivingApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal(new SortedSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "items", "orderCount", "page", "pageSize", "id", "number", "supplierName", "projectName", "subProjectName", "expectedDate", "deliveryState",
+            "firstLine", "lineCount",
             "version", "status", "supplierReference", "canRecord", "lines", "deliveries", "deliveryCount", "lineNumber", "description", "unit",
             "orderedQuantity", "receivedQuantity", "remainingQuantity", "orderLineId", "quantity", "receivedDate", "deliveryReceiptNumber", "note",
             "recordedByName", "recordedAtUtc", "voidedByName", "voidedAtUtc", "canVoid"

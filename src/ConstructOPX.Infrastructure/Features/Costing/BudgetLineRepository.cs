@@ -25,24 +25,24 @@ internal sealed class BudgetLineReader(ConstructOpxDbContext db) : IBudgetLineRe
 {
     public async Task<TotaledPage<BudgetLineDto>> ListAsync(Guid projectId, BudgetLineFilter filter, PageRequest page, CancellationToken cancellationToken)
     {
-        var lines = Filtered(projectId, filter);
-
-        // One statement counts the rows of the whole filtered set and adds up their money. Removed lines (when they are listed) are counted
-        // as rows but add nothing to the totals.
-        var summary = await lines
+        // One statement counts the rows of the whole filtered set and adds up their money. Removed lines are counted by themselves, listed or not,
+        // and add nothing to the totals.
+        var summary = await Matching(projectId, filter)
             .GroupBy(_ => 1)
             .Select(group => new
             {
-                Count = group.Count(),
+                Active = group.Count(line => line.Status == BudgetLineStatus.Active),
+                Removed = group.Count(line => line.Status == BudgetLineStatus.Removed),
                 Net = group.Sum(line => line.Status == BudgetLineStatus.Active ? line.NetMinor : 0L),
                 Vat = group.Sum(line => line.Status == BudgetLineStatus.Active ? line.VatMinor : 0L),
                 Gross = group.Sum(line => line.Status == BudgetLineStatus.Active ? line.GrossMinor : 0L)
             })
             .SingleOrDefaultAsync(cancellationToken);
-        if (summary is null) return TotaledPage<BudgetLineDto>.Of([], 0, page, MoneyTotalsDto.Zero);
+        var total = summary is null ? 0 : summary.Active + (filter.IncludeRemoved ? summary.Removed : 0);
+        if (summary is null || total == 0) return TotaledPage<BudgetLineDto>.Of([], 0, page, MoneyTotalsDto.Zero, summary?.Removed ?? 0);
 
-        var items = await ToDtos(Ordered(lines).Skip(page.Skip).Take(page.SafePageSize)).ToListAsync(cancellationToken);
-        return TotaledPage<BudgetLineDto>.Of(items, summary.Count, page, new MoneyTotalsDto(summary.Net, summary.Vat, summary.Gross));
+        var items = await ToDtos(Ordered(Filtered(projectId, filter)).Skip(page.Skip).Take(page.SafePageSize)).ToListAsync(cancellationToken);
+        return TotaledPage<BudgetLineDto>.Of(items, total, page, new MoneyTotalsDto(summary.Net, summary.Vat, summary.Gross), summary.Removed);
     }
 
     public async IAsyncEnumerable<BudgetLineDto> StreamAsync(Guid projectId, BudgetLineFilter filter,
@@ -52,10 +52,13 @@ internal sealed class BudgetLineReader(ConstructOpxDbContext db) : IBudgetLineRe
         await foreach (var row in rows) yield return row;
     }
 
-    private IQueryable<BudgetLine> Filtered(Guid projectId, BudgetLineFilter filter)
+    /// <summary>The lines a list shows: the ones that match, without the removed ones unless they were asked for.</summary>
+    private IQueryable<BudgetLine> Filtered(Guid projectId, BudgetLineFilter filter) =>
+        filter.IncludeRemoved ? Matching(projectId, filter) : Matching(projectId, filter).Where(line => line.Status == BudgetLineStatus.Active);
+
+    private IQueryable<BudgetLine> Matching(Guid projectId, BudgetLineFilter filter)
     {
         var lines = db.Set<BudgetLine>().AsNoTracking().Where(line => line.ProjectId == projectId);
-        if (!filter.IncludeRemoved) lines = lines.Where(line => line.Status == BudgetLineStatus.Active);
         if (filter.SubProjectId is { } subProjectId) lines = lines.Where(line => line.SubProjectId == subProjectId);
         if (filter.Division is { } division) lines = lines.Where(line => line.Division == division);
         if (filter.ItemType is { } itemType) lines = lines.Where(line => line.ItemType == itemType);

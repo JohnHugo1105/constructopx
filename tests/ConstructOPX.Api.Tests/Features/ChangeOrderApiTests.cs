@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using ConstructOPX.Api.Tests.Infrastructure;
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Billing;
@@ -203,6 +204,9 @@ public sealed class ChangeOrderApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal("CO-001", order.Number);
         Assert.Equal("Submitted", order.Status);
         Assert.Equal((78_570L, 21_429L, 99_999L), (order.BudgetEffectNetMinor, order.BudgetEffectVatMinor, order.BudgetEffectGrossMinor));
+        // The client pays 1,500.00 more and the work costs 999.99 more, with VAT: 500.01 for the margin. Read as sent, the page does no sum of its own.
+        var sent = await fixture.Client.GetAsync<JsonElement>($"/api/change-orders/{order.Id}");
+        Assert.Equal(150_000 - 99_999, sent.GetProperty("marginEffectMinor").GetInt64());
         Assert.Equal(["Add", "Revise", "Omit"], order.Lines.Select(line => line.Kind));
         Assert.Equal([1, 2, 3], order.Lines.Select(line => line.LineNumber));
 

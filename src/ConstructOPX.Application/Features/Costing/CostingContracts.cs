@@ -44,10 +44,11 @@ public sealed record MoneyTotalsDto(long NetMinor, long VatMinor, long GrossMino
 }
 
 /// <summary>The usual paged shape plus the money totals of the whole filtered set, not only of this page.</summary>
-public sealed record TotaledPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize, MoneyTotalsDto Totals)
+/// <param name="VoidedCount">How many voided rows match the same filters, whether they are listed or not, so a list can say that there are some.</param>
+public sealed record TotaledPage<T>(IReadOnlyList<T> Items, int Total, int Page, int PageSize, MoneyTotalsDto Totals, int VoidedCount = 0)
 {
-    public static TotaledPage<T> Of(IReadOnlyList<T> items, int total, PageRequest request, MoneyTotalsDto totals) =>
-        new(items, total, request.SafePage, request.SafePageSize, totals);
+    public static TotaledPage<T> Of(IReadOnlyList<T> items, int total, PageRequest request, MoneyTotalsDto totals, int voidedCount) =>
+        new(items, total, request.SafePage, request.SafePageSize, totals, voidedCount);
 }
 
 /// <summary>A downloadable file produced by an export.</summary>

@@ -23,6 +23,10 @@ public sealed class PurchaseOrderEndpoints : IEndpointModule
         orders.MapGet("/{id:guid}", async (Guid id, PurchaseOrderService service, CancellationToken ct) => Results.Ok(await service.GetAsync(id, ct)))
             .RequirePermission(Permissions.PurchasingRead);
 
+        // What approving a draft would leave of the budget. It shows the project's figures, so it needs costs.read as well.
+        orders.MapGet("/{id:guid}/budget-fit", async (Guid id, OrderFitService service, CancellationToken ct) => Results.Ok(await service.GetAsync(id, ct)))
+            .RequirePermission(Permissions.PurchasingRead).RequirePermission(Permissions.CostsRead);
+
         orders.MapPost("", async (CreatePurchaseOrderRequest request, PurchaseOrderService service, CancellationToken ct) =>
         {
             var created = await service.CreateAsync(request, ct);

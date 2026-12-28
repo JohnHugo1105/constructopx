@@ -528,7 +528,7 @@ public sealed class DocumentCapabilityApiTests(DocumentsApiFixture fixture) : IC
         Assert.Equal("Files are stored and offered only as downloads; they are not scanned for viruses.", ready.Items[1].Message);
         Assert.Equal("Notifications appear in the app; email is not set up.", ready.Items[2].Message);
         // No time clock is registered in this company, so it needs setup and attendance by hand still works.
-        Assert.Equal("Record attendance by hand on the project's Team tab.", ready.Items[3].Fallback);
+        Assert.Equal("Record attendance by hand in the project, under Site, Crew.", ready.Items[3].Fallback);
         Assert.Null(ready.Items[0].Fallback);
 
         var notSet = await unset.GetAsync<Application.Features.Capabilities.CapabilitiesDto>("/api/capabilities");

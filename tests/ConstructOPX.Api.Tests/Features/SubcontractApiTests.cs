@@ -208,6 +208,54 @@ public sealed class SubcontractApiTests : IClassFixture<ConstructOpxApiFactory>
     }
 
     [SqlServerFact]
+    public async Task What_is_left_of_a_subcontract_is_shown_under_the_work_it_is_for()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await CreateProjectAsync(client);
+        var firm = await SubcontractorAsync(client);
+        await client.PostAsync<BudgetLineDto>($"/api/projects/{project.Id}/budget-lines", Line("Slabs", "Subcontract", unitCostMinor: 1_000_000_00, wbsCode: "3300"));
+        var coded = NewSubcontract(project.Id, firm, 800_000_00, "Exempt");
+        coded["wbsCode"] = "3300";
+        var slabs = await AwardAsync(client, await client.PostAsync<SubcontractDto>("/api/subcontracts", coded));
+        await AwardAsync(client, await CreateAsync(client, project.Id, firm, 50_000_00, "Exempt"));
+        await CertifiedAsync(client, slabs, 300_000_00);
+
+        var summary = await client.GetAsync<CostSummaryDto>($"/api/projects/{project.Id}/cost-summary");
+
+        // Slabs: 1,000,000.00 planned, 300,000.00 certified, 500,000.00 still to come. The other subcontract names no work item.
+        var concrete = summary.ByDivision.Single(row => row.Division == 3);
+        Assert.Equal((300_000_00L, 500_000_00L, 200_000_00L, "OnTrack"), (concrete.ActualMinor, concrete.CommittedMinor, concrete.ForecastRemainingMinor, concrete.ForecastHealth));
+        Assert.Equal(("3300", 500_000_00L), (concrete.Wbs.Single().WbsCode, concrete.Wbs.Single().CommittedMinor));
+        Assert.Equal(((int?)null, 50_000_00L), (summary.ByDivision[^1].Division, summary.ByDivision[^1].CommittedMinor));
+        Assert.Equal(summary.Commitments!.CommittedMinor, summary.ByDivision.Sum(row => row.CommittedMinor));
+    }
+
+    [SqlServerFact]
+    public async Task The_list_can_be_kept_to_subcontracts_that_are_still_owed_money_the_largest_first()
+    {
+        var (client, _) = await SignedInAsync(_factory);
+        using var _c = client;
+        var project = await CreateProjectAsync(client);
+        var small = await CertifiedAsync(client, await AwardedAsync(client, project.Id, vat: "Exempt"), 100_000_00);
+        var large = await CertifiedAsync(client, await AwardedAsync(client, project.Id, vat: "Exempt"), 400_000_00);
+        await AwardedAsync(client, project.Id); // nothing certified yet, so nothing to pay
+        var settled = await CertifiedAsync(client, await AwardedAsync(client, project.Id, vat: "Exempt"), 200_000_00);
+        Task<PagedResult<SubcontractListItemDto>> ListAsync(string query) => client.GetAsync<PagedResult<SubcontractListItemDto>>($"/api/subcontracts?{query}");
+        var owed = (await ListAsync("toPay=true")).Items.Single(row => row.Id == settled.Id).OutstandingMinor;
+        await client.ReadAsync<SubcontractDto>(await PayAsync(client, settled, ClaimNumbered(settled, 1).Id, owed));
+
+        var toPay = await ListAsync("toPay=true");
+
+        Assert.Equal([large.Id, small.Id], toPay.Items.Select(row => row.Id));
+        Assert.Equal(2, toPay.Total);
+        Assert.All(toPay.Items, row => Assert.True(row.OutstandingMinor > 0));
+        // Together with the other filters, and off by default.
+        Assert.Equal([small.Id], (await ListAsync($"toPay=true&search={small.Number}")).Items.Select(row => row.Id));
+        Assert.Equal(4, (await ListAsync($"projectId={project.Id}")).Total);
+    }
+
+    [SqlServerFact]
     public async Task Claims_are_refused_over_the_sum_on_a_stale_chain_out_of_order_and_with_payments()
     {
         var (client, _) = await SignedInAsync(_factory);

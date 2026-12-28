@@ -84,7 +84,7 @@ internal sealed class TimeClockCapabilityCheck(ConstructOpxDbContext db) : ICapa
         return connected
             ? new CapabilityStatus(Key, Name, CapabilityState.Available, "Workers can scan their badge to time in and out, and a supervisor confirms each day.", null)
             : new CapabilityStatus(Key, Name, CapabilityState.NeedsSetup,
-                "No time clock has connected yet, so badge scans can't come in. Register one under Administration, Time clocks, then enter its key on the machine.",
-                "Record attendance by hand on the project's Team tab.");
+                "No time clock has connected yet, so badge scans can't come in. Register one under Company, Time clocks, then enter its key on the machine.",
+                "Record attendance by hand in the project, under Site, Crew.");
     }
 }

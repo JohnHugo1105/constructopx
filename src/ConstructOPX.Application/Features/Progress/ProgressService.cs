@@ -38,6 +38,31 @@ public sealed class ProgressService(IProgressRepository progress, IProgressReade
     }
 
     /// <summary>
+    /// What the project's earned value would be with these percentages, from the same calculation as the report. Nothing is recorded, so a
+    /// person can see what an update does to the forecast before saving it. A line that is no longer in the budget changes nothing.
+    /// </summary>
+    public async Task<EarnedValueDto> PreviewAsync(Guid projectId, PreviewProgressRequest request, CancellationToken cancellationToken)
+    {
+        var requested = request.Lines ?? [];
+        if (requested.Count > ProgressRecorder.MaximumLinesPerBatch)
+            throw new ValidationFailedException("lines", $"Change up to {ProgressRecorder.MaximumLinesPerBatch} lines at a time.");
+        if (requested.Any(line => line.PercentBps is not (>= 0 and <= 10_000)))
+            throw new ValidationFailedException("lines", "Enter a percent from 0 to 100.");
+
+        var project = await LoadProject(projectId, cancellationToken);
+        var organization = await organizations.GetCurrentAsync(cancellationToken);
+        if (request.AsOfDate > organization.TodayLocal(clock.UtcNow)) throw new ValidationFailedException("asOfDate", "Choose today or an earlier date.");
+
+        var percents = requested.GroupBy(line => line.BudgetLineId).ToDictionary(group => group.Key, group => group.Last().PercentBps);
+        var rows = (await reader.ListLinesAsync(projectId, request.AsOfDate, cancellationToken))
+            .Select(row => percents.TryGetValue(row.BudgetLineId, out var percent) ? row with { PercentBps = percent, LastUpdatedOn = request.AsOfDate } : row)
+            .ToArray();
+        var actual = await reader.SumActualAsync(projectId, request.AsOfDate, cancellationToken);
+        var activities = await schedule.ListAsync(projectId, cancellationToken);
+        return ProgressReportBuilder.Build(project, organization.VarianceBasis, request.AsOfDate, rows, actual, activities, includeLines: false).EarnedValue;
+    }
+
+    /// <summary>
     /// One page of the lines of one division, as the report's totals count them. <paramref name="division"/> is the division number, or "none" for
     /// the lines with no classification. Only that page is read, so the cost does not grow with the number of lines in the project.
     /// </summary>

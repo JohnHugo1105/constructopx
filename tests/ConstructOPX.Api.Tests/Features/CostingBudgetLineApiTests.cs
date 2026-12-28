@@ -350,6 +350,9 @@ public sealed class CostingBudgetLineApiTests : IClassFixture<ConstructOpxApiFac
         Assert.Contains(withRemoved.Items, item => item.Status == "Removed");
         Assert.Equal(new MoneyTotalsDto(110_000, 1_200, 111_200), withRemoved.Totals);
 
+        // Either way the list says how many removed lines match it, so they can be offered.
+        Assert.Equal((1, 1), (afterRemove.VoidedCount, withRemoved.VoidedCount));
+
         // An empty result has zero totals.
         var none = await client.GetAsync<TotaledPage<BudgetLineDto>>($"{url}?search=nothing-matches-this");
         Assert.Equal(0, none.Total);

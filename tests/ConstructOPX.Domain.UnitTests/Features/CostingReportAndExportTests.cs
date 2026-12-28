@@ -4,6 +4,7 @@ using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Costing;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Organizations;
+using ConstructOPX.Domain.Features.Projects;
 
 namespace ConstructOPX.Domain.UnitTests.Features;
 
@@ -129,6 +130,28 @@ public sealed class CsvExportTests
         Assert.Equal("Tower-A-variance-2026-01-05.csv", CsvExport.FileName("Tower A", "variance", new DateOnly(2026, 1, 5)));
 }
 
+public sealed class DashboardFilterTests
+{
+    [Theory]
+    [InlineData("active", ProjectStatus.Active)]
+    [InlineData(" OnHold ", ProjectStatus.OnHold)]
+    [InlineData("1", null)]                  // a number is not a status, even one that stands for one
+    [InlineData("Active,Completed", null)]   // neither is a list
+    [InlineData("Finished", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void A_status_is_known_by_its_name_alone(string? typed, ProjectStatus? expected) =>
+        Assert.Equal(expected, DashboardFilter.From(null, null, typed).Status);
+
+    [Fact]
+    public void A_search_is_trimmed_and_held_to_a_hundred_characters()
+    {
+        Assert.Equal("tower", DashboardFilter.From(null, "  tower ", null).Search);
+        Assert.Null(DashboardFilter.From(null, "   ", null).Search);
+        Assert.Equal(new string('a', 100), DashboardFilter.From(null, new string('a', 5_000), null).Search);
+    }
+}
+
 public sealed class CostReportBuilderTests
 {
     private static readonly Guid PhaseId = Guid.Parse("33333333-3333-3333-3333-333333333333");
@@ -182,7 +205,7 @@ public sealed class CostReportBuilderTests
 
         var summary = CostReportBuilder.BuildSummary(project, new Dictionary<Guid, string>(), VarianceBasis.IncludingVat,
             new GroupedSums([], [], [Type(ItemType.Material, 80_000, 100_000)]), new GroupedSums([], [], [Type(ItemType.Material, 56_000, 70_000)]),
-            new MeasuredAmounts(20_000, 25_000));
+            [new WorkItemAmounts(3, "3300", 20_000, 25_000)]);
         Assert.Equal(dashboard.Projects[0].Commitments, summary.Commitments);
     }
 
@@ -192,7 +215,7 @@ public sealed class CostReportBuilderTests
         var project = new ProjectHeader(Guid.NewGuid(), "Tower", "Active", null);
         var summary = CostReportBuilder.BuildSummary(project, new Dictionary<Guid, string>(), VarianceBasis.ExcludingVat,
             new GroupedSums([], [], [Type(ItemType.Material, 80_000, 100_000)]), new GroupedSums([], [], [Type(ItemType.Material, 56_000, 70_000)]),
-            new MeasuredAmounts(30_000, 37_500));
+            [new WorkItemAmounts(3, "3300", 30_000, 37_500)]);
 
         // Without VAT: actual 56,000 + committed 30,000 = 86,000 against 80,000, so over budget by 6,000.
         Assert.Equal(new CommitmentPositionDto(30_000, 86_000, -6_000, "OverBudget"), summary.Commitments);

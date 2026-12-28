@@ -22,6 +22,10 @@ public sealed class ProgressEndpoints : IEndpointModule
                 ProgressService progress, CancellationToken ct) => Results.Ok(await progress.LinesAsync(projectId, division, asOf, page.ToRequest(), ct)))
             .RequirePermission(Permissions.ProgressRead);
 
+        // Reads only: a POST because up to 200 percentages do not fit in an address.
+        inProject.MapPost("/preview", async (Guid projectId, PreviewProgressRequest request, ProgressService progress, CancellationToken ct) =>
+            Results.Ok(await progress.PreviewAsync(projectId, request, ct))).RequirePermission(Permissions.ProgressRead);
+
         inProject.MapPost("", async (Guid projectId, RecordProgressRequest request, ProgressService progress, CancellationToken ct) =>
         {
             var recorded = await progress.RecordAsync(projectId, request, ct);
