@@ -12,8 +12,6 @@ import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
 import { Icon } from '../../../shared/ui/icon/icon';
 import { Pager } from '../../../shared/ui/pager/pager';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
-import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../../shared/ui/viewport/viewport';
 import { ProjectContext } from '../../projects/project-context';
 import { InventoryApi } from '../inventory-api';
 import { CATEGORY, quantityWithUnit } from '../inventory-presentation';
@@ -38,7 +36,6 @@ import { ProjectStockState } from './project-stock-state';
     Icon,
     Pager,
     Skeleton,
-    StatusChip,
     MoveStockDialog,
   ],
   providers: [ProjectStockState, StockPlaces],
@@ -49,7 +46,6 @@ import { ProjectStockState } from './project-stock-state';
 export class ProjectStockTab {
   protected readonly context = inject(ProjectContext);
   protected readonly state = inject(ProjectStockState);
-  protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
   private readonly api = inject(InventoryApi);
   private readonly toast = inject(ToastService);
@@ -65,10 +61,13 @@ export class ProjectStockTab {
   protected readonly rows = computed(() =>
     this.state.items().map((stock) => ({
       stock,
-      category: CATEGORY[stock.category],
-      about: [stock.brand, stock.serialNumber ? `Serial ${stock.serialNumber}` : null]
+      about: [
+        CATEGORY[stock.category].label,
+        stock.brand,
+        stock.serialNumber ? `serial ${stock.serialNumber}` : null,
+      ]
         .filter(Boolean)
-        .join(' · '),
+        .join(', '),
       quantity: quantityWithUnit(stock.quantity, stock.unit),
     })),
   );

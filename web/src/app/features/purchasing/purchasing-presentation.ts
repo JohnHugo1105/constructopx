@@ -1,5 +1,11 @@
 import { formatQuantity } from '../../shared/presentation/quantity';
 import { formatDate } from '../../shared/presentation/business-time';
+import {
+  DeliveryLook,
+  daysLate,
+  expectedWords,
+  presentDelivery,
+} from '../../shared/presentation/delivery';
 import { formatMoney } from '../../shared/presentation/money';
 import { IconName } from '../../shared/ui/icon/icon';
 import { ChipTone } from '../../shared/ui/status-chip/status-chip';
@@ -24,25 +30,25 @@ export const ORDER_STATUS: Record<PurchaseOrderStatus, StatusPresentation> = {
     label: 'Draft',
     tone: 'neutral',
     icon: 'pencil',
-    meaning: 'Not approved yet, so nothing is committed.',
+    meaning: 'Not approved yet, so it does not count in the project.',
   },
   Approved: {
     label: 'Approved',
     tone: 'info',
     icon: 'check-circle',
-    meaning: 'What has not been invoiced yet counts as committed cost.',
+    meaning: 'What the supplier has not billed yet counts as ordered.',
   },
   Closed: {
     label: 'Closed',
     tone: 'neutral',
     icon: 'lock',
-    meaning: 'Closed early. What was not invoiced is no longer committed.',
+    meaning: 'Closed early. What was not billed no longer counts.',
   },
   Cancelled: {
     label: 'Cancelled',
     tone: 'warning',
     icon: 'minus-circle',
-    meaning: 'Called off. Nothing is committed.',
+    meaning: 'Called off. It does not count in the project.',
   },
 };
 
@@ -62,13 +68,13 @@ export function openLineLabel(line: OpenPurchaseOrderLine, currencyCode: string)
   const remaining =
     line.remainingGrossMinor > 0
       ? `${formatMoney(line.remainingGrossMinor, currencyCode)} remaining`
-      : 'fully invoiced';
+      : 'fully billed';
   return `${line.orderNumber} line ${line.lineNumber}, ${line.description}, ${remaining}`;
 }
 
 /**
- * What a line's invoices come to against what was ordered, in plain words. On a closed order what was not invoiced was released,
- * so it is not "remaining" any more.
+ * What a line's bills come to against what was ordered, in plain words. On a closed order nothing more is billed, so what was not
+ * is no longer "not billed yet".
  */
 export function invoicedSummary(
   line: { invoicedGrossMinor: number; remainingGrossMinor: number; overByGrossMinor: number },
@@ -79,66 +85,48 @@ export function invoicedSummary(
     return `Over by ${formatMoney(line.overByGrossMinor, currencyCode)}`;
   if (closed) {
     return line.remainingGrossMinor > 0
-      ? `${formatMoney(line.remainingGrossMinor, currencyCode)} released`
-      : 'Fully invoiced';
+      ? `${formatMoney(line.remainingGrossMinor, currencyCode)} not billed`
+      : 'Fully billed';
   }
-  if (line.invoicedGrossMinor === 0) return 'Not invoiced yet';
+  if (line.invoicedGrossMinor === 0) return 'Not billed yet';
   return line.remainingGrossMinor === 0
-    ? 'Fully invoiced'
-    : `${formatMoney(line.remainingGrossMinor, currencyCode)} remaining`;
+    ? 'Fully billed'
+    : `${formatMoney(line.remainingGrossMinor, currencyCode)} not billed yet`;
 }
 
 // ---- Deliveries ------------------------------------------------------------------------------------------------------------
 
-export interface DeliveryPresentation {
-  readonly label: string;
-  readonly tone: ChipTone;
-  readonly icon: IconName;
-}
-
-/** How an order's delivery state reads, in one place: the list, the project tab and the order page always agree. */
-export const DELIVERY_STATE: Record<DeliveryState, DeliveryPresentation> = {
-  NotReceived: { label: 'Nothing delivered yet', tone: 'neutral', icon: 'clock' },
-  PartlyReceived: { label: 'Partly delivered', tone: 'info', icon: 'clock' },
-  FullyReceived: { label: 'Delivered in full', tone: 'success', icon: 'check-circle' },
-};
-
-/** The word for a delivery state this client does not know, so a new one never breaks a page. */
-export function presentDelivery(state: string): DeliveryPresentation {
-  return Object.hasOwn(DELIVERY_STATE, state)
-    ? DELIVERY_STATE[state as DeliveryState]
-    : { label: state, tone: 'neutral', icon: 'info' };
-}
-
 /**
  * The delivery chip an orders list shows, or null when none applies. Only an approved order has one, and only once something has
- * arrived or the order says when it is expected: a draft, a closed order or an order nobody is waiting on shows nothing.
+ * arrived or the order says when it is expected: a draft, a closed order or an order nobody is waiting on shows nothing. One that
+ * should have been here by `today` says so first.
  */
-export function listDeliveryChip(order: {
-  status: PurchaseOrderStatus;
-  deliveryState: DeliveryState | null;
-  expectedDate: string | null;
-}): DeliveryPresentation | null {
+export function listDeliveryChip(
+  order: {
+    status: PurchaseOrderStatus;
+    deliveryState: DeliveryState | null;
+    expectedDate: string | null;
+  },
+  today: string,
+): DeliveryLook | null {
   if (order.status !== 'Approved' || order.deliveryState === null) return null;
-  if (order.deliveryState !== 'NotReceived') return presentDelivery(order.deliveryState);
-  return order.expectedDate
-    ? { label: `Expected ${formatDate(order.expectedDate)}`, tone: 'neutral', icon: 'clock' }
-    : null;
+  const late = daysLate(order, today);
+  if (order.deliveryState !== 'NotReceived') return presentDelivery(order.deliveryState, late);
+  if (order.expectedDate === null) return null;
+  return late > 0
+    ? { label: `Late, expected ${formatDate(order.expectedDate)}`, tone: 'danger', icon: 'clock' }
+    : { label: expectedWords(order.expectedDate), tone: 'neutral', icon: 'clock' };
 }
 
 // One quantity format for the whole client (shared/presentation/quantity.ts); re-exported here so the purchasing screens keep one import.
 export { formatQuantity };
 
-/** "Ordered 10 pc · Received 4 pc · Invoiced ₱2,000.00": the three honest numbers of one line. */
+/** "4 of 10 pc delivered, ₱2,000.00 billed": how far one line is. */
 export function lineFlow(
   line: Pick<PurchaseOrderLine, 'quantity' | 'unit' | 'receivedQuantity' | 'invoicedGrossMinor'>,
   currencyCode: string,
 ): string {
-  return [
-    `Ordered ${formatQuantity(line.quantity)} ${line.unit}`,
-    `Received ${formatQuantity(line.receivedQuantity)} ${line.unit}`,
-    `Invoiced ${formatMoney(line.invoicedGrossMinor, currencyCode)}`,
-  ].join(' · ');
+  return `${formatQuantity(line.receivedQuantity)} of ${formatQuantity(line.quantity)} ${line.unit} delivered, ${formatMoney(line.invoicedGrossMinor, currencyCode)} billed`;
 }
 
 /** The advisory on a line invoiced for more than what has arrived is worth, or null when it does not apply. */
@@ -150,7 +138,7 @@ export function aheadOfDeliveryNote(
   currencyCode: string,
 ): string | null {
   if (!line.invoicedAheadOfDelivery) return null;
-  return `Invoiced ahead of delivery: ${formatMoney(line.invoicedGrossMinor, currencyCode)} invoiced, ${formatMoney(line.receivedValueGrossMinor, currencyCode)} delivered so far. The invoice stands.`;
+  return `Billed ahead of delivery: ${formatMoney(line.invoicedGrossMinor, currencyCode)} billed for ${formatMoney(line.receivedValueGrossMinor, currencyCode)} delivered so far. The bill stands.`;
 }
 
 /** The firm's kind in words: "Supplier", "Subcontractor" or "Supplier and subcontractor". */

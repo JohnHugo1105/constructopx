@@ -27,7 +27,7 @@ async function open(
       ? throwError(() => new ApiError({ status: 500, title: 'Something went wrong', detail: 'Try again in a moment.' }))
       : of({
           items: options.items ?? [
-            listItem(),
+            listItem({ firstLine: 'Rebar 16 mm', lineCount: 2 }),
             listItem({
               id: 'order-2',
               number: 'PO-0002',
@@ -64,30 +64,51 @@ async function open(
   return { harness, root: harness.fixture.nativeElement as HTMLElement, listOrders };
 }
 
+// The words count days ("8 days late"), so the day is held still. Timers stay real.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-02T04:00:00Z') });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe('ReceivingPage', () => {
-  it('shows one card per order awaiting delivery: who, where, when, and one way in', async () => {
+  it('lists what is on its way: from whom, for which project and when, and leads to receiving it', async () => {
     const { root } = await open();
 
-    const cards = root.querySelectorAll('.row-card');
-    expect(cards).toHaveLength(2);
-    expect(text(cards[0]!, '.row-card__title')).toBe('Visayas Steel Trading');
-    expect(text(cards[0]!, '.chip')).toBe('Nothing delivered yet');
-    expect(cards[0]!.textContent).toContain('PO-0001 · Riverside Residences');
-    expect(cards[0]!.textContent).toContain('Expected 5 Nov 2026');
-    expect(texts(cards[0]!, 'a, button')).toEqual(['Open']);
-    expect(cards[0]!.querySelector('a')!.getAttribute('href')).toBe('/receiving/order-1');
+    const rows = root.querySelectorAll('[aria-labelledby="on-the-way"] a.list-row');
+    expect(rows).toHaveLength(2);
+    // An order is known by what is on it; its number is one line below.
+    expect(text(rows[0]!, '.list-row__title')).toBe('Rebar 16 mm and 1 more');
+    expect(texts(rows[0]!, '.list-row__sub')).toEqual([
+      'PO-0001, Visayas Steel Trading',
+      'Expected 5 Nov 2026, for Riverside Residences',
+    ]);
+    expect(text(rows[0]!, '.list-row__tag')).toBe('Nothing delivered yet');
+    expect(text(rows[0]!, '.list-row__act')).toBe('Receive');
+    expect(rows[0]!.getAttribute('href')).toBe('/receiving/order-1');
 
-    expect(text(cards[1]!, '.chip')).toBe('Partly delivered');
-    expect(cards[1]!.textContent).toContain('PO-0002 · Harbor Warehouse, Block B');
-    expect(cards[1]!.textContent).toContain('No date given');
+    // Without the first line, which an older server does not send, the number names it.
+    expect(text(rows[1]!, '.list-row__title')).toBe('PO-0002');
+    expect(text(rows[1]!, '.list-row__tag')).toBe('Partly delivered');
+    expect(texts(rows[1]!, '.list-row__sub')[1]).toBe('No date given, for Harbor Warehouse, Block B');
   });
 
-  it('gives each Open link a name that says which order it opens', async () => {
-    const { root } = await open();
+  it('says which deliveries are late, and by how much', async () => {
+    const { root } = await open({
+      items: [
+        listItem({ expectedDate: '2026-10-30' }),
+        listItem({ id: 'order-2', expectedDate: '2026-11-01', deliveryState: 'PartlyReceived' }),
+        listItem({ id: 'order-3', expectedDate: '2026-11-02' }),
+      ],
+    });
 
-    expect(root.querySelector('.row-card a')!.getAttribute('aria-label')).toBe(
-      'Open PO-0001 from Visayas Steel Trading',
-    );
+    expect(texts(root, '.list-row__tag')).toEqual(['Late', 'Late, partly delivered', 'Nothing delivered yet']);
+    expect(texts(root, '.list-row__sub').filter((line) => line.includes('xpected'))).toEqual([
+      '3 days late, expected 30 Oct 2026, for Riverside Residences',
+      '1 day late, expected 1 Nov 2026, for Riverside Residences',
+      'Expected 2 Nov 2026, for Riverside Residences',
+    ]);
   });
 
   it('shows no amount of money anywhere on the page', async () => {
@@ -120,7 +141,7 @@ describe('ReceivingPage', () => {
       'once the office approves it, and stays until everything on it has arrived',
     );
     expect(root.querySelector('app-search-box')).toBeNull();
-    expect(root.querySelector('.row-card')).toBeNull();
+    expect(root.querySelector('.list-row')).toBeNull();
   });
 
   it('says no delivery matches a search and offers a way back to every delivery', async () => {

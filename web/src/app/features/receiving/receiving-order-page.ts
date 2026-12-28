@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,7 +14,9 @@ import { firstValueFrom } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { SessionState } from '../../core/session/session-state';
-import { formatDate, formatDateTime } from '../../shared/presentation/business-time';
+import { formatDate, formatDateTime, todayIn } from '../../shared/presentation/business-time';
+import { daysLate, expectedWords, presentDelivery } from '../../shared/presentation/delivery';
+import { orderContents } from '../../shared/presentation/order-contents';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
@@ -21,27 +24,24 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
+import { Ruler } from '../../shared/ui/ruler/ruler';
+import { Viewport } from '../../shared/ui/viewport/viewport';
 import { ReceiveDeliveryDialog } from './receive-delivery-dialog';
 import { ReceivingApi } from './receiving-api';
-import {
-  expectedOn,
-  formatQuantity,
-  notOpenMessage,
-  placeOf,
-  presentDelivery,
-} from './receiving-presentation';
+import { formatQuantity, notOpenMessage, placeOf, stillToCome } from './receiving-presentation';
 import { ReceivingDelivery, ReceivingOrder } from './receiving.models';
 
 type Dialog = 'receive' | 'voidDelivery';
 
 /**
- * One order to receive against: where it is going, what was ordered and how much of each item has come, and the deliveries recorded
- * so far. The one primary action is Record delivery, shown only while there is something left to receive. A delivery entered by
- * mistake can be voided, with a reason. Quantities only: no amount appears on this page.
+ * One order to receive against, named by what is on it: what is still to come and where it is going, how much of each item is here, and
+ * the deliveries recorded so far. The one primary action is Record delivery, shown only while there is something left to receive. A
+ * delivery entered by mistake can be voided, with a reason. Quantities only: no amount appears on this page.
  */
 @Component({
   selector: 'app-receiving-order-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     PageHeader,
     Button,
@@ -49,6 +49,7 @@ type Dialog = 'receive' | 'voidDelivery';
     ApiErrorAlert,
     Skeleton,
     StatusChip,
+    Ruler,
     ReasonDialog,
     ReceiveDeliveryDialog,
   ],
@@ -60,6 +61,7 @@ export class ReceivingOrderPage {
   /** Bound from the route. */
   readonly id = input.required<string>();
 
+  protected readonly viewport = inject(Viewport);
   private readonly api = inject(ReceivingApi);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
@@ -76,11 +78,19 @@ export class ReceivingOrderPage {
     if (!order) return null;
     const timeZone = this.session.timeZoneId();
     const anyLeft = order.lines.some((line) => line.remainingQuantity > 0);
+    const late = order.status === 'Approved' ? daysLate(order, todayIn(timeZone)) : 0;
     return {
+      what: orderContents({
+        number: order.number,
+        firstLine: order.lines[0]?.description,
+        lineCount: order.lines.length,
+      }),
+      from: `${order.number}, ${order.supplierName}`,
+      toCome: stillToCome(order.lines),
       place: placeOf(order),
-      expected: expectedOn(order.expectedDate),
+      expected: expectedWords(order.expectedDate, late),
       supplierReference: order.supplierReference,
-      delivery: presentDelivery(order.deliveryState),
+      delivery: presentDelivery(order.deliveryState, late),
       showDelivery: order.status === 'Approved',
       // An order that can't take a delivery says why, in words. An approved order with items still to come that still can't take one
       // belongs to an archived project.
@@ -88,21 +98,30 @@ export class ReceivingOrderPage {
       archived: order.status === 'Approved' && anyLeft && !order.canRecord,
       lines: order.lines.map((line) => ({
         id: line.id,
-        number: line.lineNumber,
         description: line.description,
-        standing: `Ordered ${formatQuantity(line.orderedQuantity)} ${line.unit}`,
-        received: `Received ${formatQuantity(line.receivedQuantity)} ${line.unit}`,
+        received: `${formatQuantity(line.receivedQuantity)} of ${formatQuantity(line.orderedQuantity)} ${line.unit} here`,
         left:
           line.remainingQuantity > 0
-            ? `${formatQuantity(line.remainingQuantity)} ${line.unit} still to come`
-            : 'All received',
+            ? `${formatQuantity(line.remainingQuantity)} ${line.unit} to come`
+            : 'All here',
         complete: line.remainingQuantity <= 0,
+        label: `${line.description}: ${formatQuantity(line.receivedQuantity)} ${line.unit} here, ${formatQuantity(line.remainingQuantity)} ${line.unit} still to come.`,
+        max: line.orderedQuantity,
+        parts: [
+          { fill: 'solid' as const, length: line.receivedQuantity, name: 'Already here', text: '' },
+          {
+            fill: 'open' as const,
+            length: line.remainingQuantity,
+            name: 'Still to come',
+            text: '',
+          },
+        ],
       })),
       deliveries: order.deliveries.map((delivery) => ({
         id: delivery.id,
         void: delivery.status === 'Void',
         title: delivery.deliveryReceiptNumber
-          ? `${formatDate(delivery.receivedDate)} · ${delivery.deliveryReceiptNumber}`
+          ? `${formatDate(delivery.receivedDate)}, receipt ${delivery.deliveryReceiptNumber}`
           : formatDate(delivery.receivedDate),
         items: delivery.lines
           .map((line) => `${formatQuantity(line.quantity)} ${line.unit} ${line.description}`)

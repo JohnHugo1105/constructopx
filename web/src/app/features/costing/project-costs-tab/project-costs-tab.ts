@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { whenAskedToRecord } from '../../../core/navigation/start-recording';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
-import { formatMoney } from '../../../shared/presentation/money';
 import { ApiErrorAlert } from '../../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../../shared/ui/button/button';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
@@ -19,6 +19,7 @@ import { costEntriesExportUrl } from '../costing-exports';
 import { CostingReferenceState } from '../costing-reference';
 import { CostEntry } from '../costing.models';
 import { COST_ORIGINS } from '../list-fields';
+import { SEARCH_FROM, describeTotals, voidedSwitch } from '../list-totals';
 import { presentOrigin } from '../costing-labels';
 import { FilterToggle } from '../ui/filter-toggle';
 import { ExistingInvoice, LineDialog } from '../ui/line-dialog';
@@ -27,6 +28,8 @@ import { CostEntriesList } from './cost-entries-list';
 import { CostsState } from './costs-state';
 
 type DialogState = { readonly kind: 'add'; readonly forOrderId?: string } | { readonly kind: 'edit'; readonly entry: CostEntry };
+
+const COSTS = { one: 'cost', many: 'costs' };
 
 /**
  * A project's Costs tab: what the project has actually spent, with filters and the totals of everything that matches. Entries
@@ -53,7 +56,7 @@ type DialogState = { readonly kind: 'add'; readonly forOrderId?: string } | { re
   providers: [CostsState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './project-costs-tab.html',
-  styleUrls: ['../ui/list-chrome.scss', './project-costs-tab.scss'],
+  styleUrl: '../ui/list-chrome.scss',
 })
 export class ProjectCostsTab {
   protected readonly state = inject(CostsState);
@@ -90,37 +93,37 @@ export class ProjectCostsTab {
       !this.state.error() &&
       this.state.result() !== undefined &&
       this.state.total() === 0 &&
-      !this.state.query.isFiltered(),
+      this.state.voidedCount() === 0 &&
+      !this.state.narrowed(),
   );
 
-  protected readonly totalsLabel = computed(() =>
-    this.state.query.isFiltered() ? 'Matching total with VAT' : 'Total spent with VAT',
+  protected readonly showTools = computed(
+    () => this.state.total() >= SEARCH_FROM || this.state.narrowed(),
   );
-  protected readonly totalsView = computed(() => {
-    const totals = this.state.totals();
-    if (!totals) return null;
-    const currency = this.session.currencyCode();
-    return {
-      gross: formatMoney(totals.grossMinor, currency),
-      net: formatMoney(totals.netMinor, currency),
-      vat: formatMoney(totals.vatMinor, currency),
-    };
-  });
+  protected readonly totals = computed(() =>
+    describeTotals(this.state.result(), this.session.currencyCode(), {
+      ...COSTS,
+      filtered: this.state.narrowed(),
+      withVoided: this.state.showsVoided(),
+    }),
+  );
+  protected readonly voidedSwitch = computed(() =>
+    voidedSwitch(this.state.voidedCount(), this.state.showsVoided(), COSTS),
+  );
 
   protected readonly costsCsv = computed(() => {
     const id = this.context.projectId();
     return id ? costEntriesExportUrl(id, this.state.filters()) : '';
   });
 
-  protected readonly anyVoidedShown = computed(() =>
-    this.state.entries().some((entry) => entry.status === 'Voided'),
-  );
-
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
   constructor() {
     void this.referenceState.load();
+    whenAskedToRecord(() => {
+      if (this.canWrite()) this.openAdd();
+    });
     // "Record invoice" on a purchase order lands here with the order named: open Record a cost already matched to it, then drop the
     // address's query so a reload or the back button does not open it again.
     const orderId = this.route.snapshot.queryParamMap.get('recordInvoiceFor');

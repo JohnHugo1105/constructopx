@@ -3,6 +3,8 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { PagedResult } from '../../core/api/paged-result';
 import {
+  EarnedValue,
+  PreviewProgressRequest,
   Progress,
   ProgressLine,
   ProgressHistoryPage,
@@ -49,6 +51,11 @@ export class ProgressApi {
     return this.http.get<ProgressHistoryPage>(`/api/budget-lines/${budgetLineId}/progress`, {
       params,
     });
+  }
+
+  /** What the figures would be with these percentages. Nothing is recorded. */
+  preview(projectId: string, request: PreviewProgressRequest): Observable<EarnedValue> {
+    return this.http.post<EarnedValue>(`/api/projects/${projectId}/progress/preview`, request);
   }
 
   record(projectId: string, request: RecordProgressRequest): Observable<RecordProgressResult> {

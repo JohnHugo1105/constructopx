@@ -1,4 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  signal,
+  effect,
+  untracked,
+} from '@angular/core';
+import { whenAskedToRecord } from '../../../core/navigation/start-recording';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
@@ -38,9 +47,16 @@ import { DiaryEntry } from '../site-diary.models';
   providers: [SiteDiaryListState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <section class="diary" aria-labelledby="diary-heading">
-      <div class="diary__head">
-        <h2 id="diary-heading" class="diary__title">Site diary</h2>
+    <section class="panel" aria-labelledby="diary-heading">
+      <div class="panel__head">
+        <div>
+          <h2 id="diary-heading" class="panel__title">Site reports</h2>
+          @if (archivedNote()) {
+            <p class="text-muted">
+              This project is archived, so its reports can be read but not written or changed.
+            </p>
+          }
+        </div>
         @if (showWriteToday()) {
           <button appButton variant="primary" type="button" (click)="write(state.today())">
             <app-icon name="plus" [size]="18" />
@@ -49,21 +65,17 @@ import { DiaryEntry } from '../site-diary.models';
         }
       </div>
 
-      @if (archivedNote()) {
-        <p class="text-small text-muted">
-          This project is archived, so its reports can be read but not written or changed.
-        </p>
-      }
-
       @if (state.error(); as problem) {
-        <app-api-error-alert
-          [error]="problem"
-          [allowRetry]="true"
-          reloadLabel="Try again"
-          (reload)="state.reload()"
-        />
+        <div class="panel__body">
+          <app-api-error-alert
+            [error]="problem"
+            [allowRetry]="true"
+            reloadLabel="Try again"
+            (reload)="state.reload()"
+          />
+        </div>
       } @else if (state.loadingFirst()) {
-        <app-skeleton [lines]="4" />
+        <div class="panel__body"><app-skeleton [lines]="4" label="Loading site reports" /></div>
       } @else if (state.isEmpty()) {
         <app-empty-state
           icon="contract"
@@ -78,36 +90,37 @@ import { DiaryEntry } from '../site-diary.models';
           }
         </app-empty-state>
       } @else {
-        <ul class="card-list" [class.diary__list--busy]="state.refreshing()">
+        <ul class="rows" [class.refreshing]="state.refreshing()">
           @for (item of state.items(); track item.id) {
             <li>
-              <button type="button" class="row-card diary-row" (click)="viewing.set(item.reportDate)">
-                <span class="diary-row__top">
-                  <span class="diary-row__date">{{ dayLabel(item.reportDate) }}</span>
-                  <span class="chip">{{ weather(item.weather) }}</span>
+              <button type="button" class="list-row list-row--plain" (click)="viewing.set(item.reportDate)">
+                <span class="list-row__text">
+                  <span class="list-row__title">{{ dayLabel(item.reportDate) }}</span>
+                  <span class="list-row__sub"
+                    >{{ weather(item.weather) }}, {{ crew(item.workersOnSite, item.subcontractorWorkers) }}</span
+                  >
+                  <span class="work">{{ item.workDoneFirstLine }}</span>
                 </span>
-                <span class="diary-row__crew">{{ crew(item.workersOnSite, item.subcontractorWorkers) }}</span>
-                <span class="diary-row__work">{{ item.workDoneFirstLine }}</span>
               </button>
             </li>
           }
         </ul>
-        <app-pager
-          [page]="state.page()"
-          [pageSize]="state.pageSize"
-          [total]="state.total()"
-          noun="reports"
-          (pageChange)="state.query.setPage($event)"
-        />
-        @if (canWrite() && !state.isEmpty()) {
-          <p>
-            <button appButton variant="ghost" type="button" (click)="write(earlierDay())">
+        @if (canWrite()) {
+          <div class="panel__foot">
+            <button type="button" class="text-link" (click)="write(earlierDay())">
               Write a report for an earlier day
             </button>
-          </p>
+          </div>
         }
       }
     </section>
+    <app-pager
+      [page]="state.page()"
+      [pageSize]="state.pageSize"
+      [total]="state.total()"
+      noun="reports"
+      (pageChange)="state.query.setPage($event)"
+    />
 
     @if (viewing(); as date) {
       <app-diary-entry-dialog
@@ -154,66 +167,16 @@ import { DiaryEntry } from '../site-diary.models';
       display: block;
     }
 
-    .diary {
-      display: grid;
-      gap: var(--space-4);
-    }
-
-    .diary__head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2) var(--space-3);
-    }
-
-    .diary__title {
-      font-size: var(--text-lg);
-    }
-
-    .diary__list--busy {
+    .refreshing {
       opacity: 0.6;
     }
 
-    .diary-row {
-      width: 100%;
-      min-height: var(--touch-target);
-      text-align: left;
-      font: inherit;
-      color: inherit;
-      cursor: pointer;
-    }
-
-    .diary-row:hover {
-      border-color: var(--color-border-strong);
-    }
-
-    .diary-row:focus-visible {
-      outline: var(--focus-ring-width) solid var(--color-focus);
-      outline-offset: 2px;
-    }
-
-    .diary-row__top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-3);
-    }
-
-    .diary-row__date {
-      font-weight: 650;
-    }
-
-    .diary-row__crew {
-      font-size: var(--text-sm);
-      color: var(--color-text-muted);
-    }
-
-    .diary-row__work {
+    .work {
       display: -webkit-box;
       -webkit-line-clamp: 2;
       line-clamp: 2;
       -webkit-box-orient: vertical;
+      margin-top: 4px;
       overflow: hidden;
       overflow-wrap: anywhere;
     }
@@ -244,7 +207,9 @@ export class ProjectDiaryTab {
   protected readonly emptyMessage = computed(() =>
     this.canWrite()
       ? 'A report records the weather, the work done and who was on site, one day at a time. Attendance and deliveries are filled in for you.'
-      : 'Reports for this project will appear here once someone writes them.',
+      : this.context.isArchived()
+        ? 'None were written before this project was archived.'
+        : 'Reports for this project will appear here once someone writes them.',
   );
 
   protected readonly earlierDay = computed(() => dayBefore(this.state.today()));
@@ -257,6 +222,18 @@ export class ProjectDiaryTab {
   protected readonly dayLabel = reportDayLabel;
   protected readonly weather = weatherLabel;
   protected readonly crew = headcountLine;
+
+  /** The Record button sent the person here to write: today's report opens once the list says there is none yet. */
+  private readonly askedToWrite = signal(false);
+
+  constructor() {
+    whenAskedToRecord(() => this.askedToWrite.set(true));
+    effect(() => {
+      if (!this.askedToWrite() || this.state.result() === undefined) return;
+      this.askedToWrite.set(false);
+      if (untracked(() => this.canWrite() && !this.state.hasToday())) this.write(this.state.today());
+    });
+  }
 
   protected write(date: string): void {
     this.writing.set(date);

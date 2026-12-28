@@ -23,7 +23,7 @@ import { latestValue } from '../../costing/resource-helpers';
 import { ProjectContext } from '../../projects/project-context';
 import { ChangeOrderFormDialog } from '../change-order-form-dialog';
 import { ChangeOrderPage } from '../change-order-page';
-import { baselineView, effectParts, statusLook } from '../change-order-presentation';
+import { REASON_LABELS, baselineView, effectParts, statusLook } from '../change-order-presentation';
 import { PagedResult } from '../../../core/api/paged-result';
 import { ChangeOrdersApi } from '../change-orders-api';
 import { BudgetBaseline, ChangeOrder, ChangeOrderListItem } from '../change-orders.models';
@@ -122,9 +122,16 @@ export class ProjectChangesTab {
     return (this.orders()?.items ?? []).map((item) => ({
       item,
       status: statusLook(item.status, item.voidedFromStatus),
-      label: item.number ?? 'Draft',
+      // Turned down or called off: it changes nothing in the budget.
+      dropped: item.status === 'Rejected' || item.status === 'Voided',
+      about: [
+        item.number,
+        REASON_LABELS[item.reason],
+        formatDateTime(item.decidedAtUtc ?? item.submittedAtUtc ?? item.createdAtUtc, zone),
+      ]
+        .filter(Boolean)
+        .join(', '),
       effect: effectParts(item.budgetEffectGrossMinor, item.contractPriceDeltaMinor, currency),
-      when: formatDateTime(item.decidedAtUtc ?? item.submittedAtUtc ?? item.createdAtUtc, zone),
     }));
   });
 

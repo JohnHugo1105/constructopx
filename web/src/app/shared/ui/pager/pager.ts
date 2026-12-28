@@ -13,6 +13,7 @@ function singular(noun: string): string {
  */
 @Component({
   selector: 'app-pager',
+  host: { '[class.pager--idle]': 'pageCount() <= 1' },
   imports: [Button, Icon],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -50,6 +51,10 @@ function singular(noun: string): string {
     }
   `,
   styles: `
+    /* Only its announcement is left: out of the way of the space between a page's parts. */
+    :host(.pager--idle) {
+      position: absolute;
+    }
     .pager {
       display: flex;
       flex-wrap: wrap;

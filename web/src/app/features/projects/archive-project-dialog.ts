@@ -75,13 +75,13 @@ function noteRequiredForOther(control: AbstractControl): ValidationErrors | null
           >
             <div class="choice-list">
               <label class="choice">
-                <input type="radio" formControlName="reason" value="Finished" />
+                <input type="radio" name="reason" formControlName="reason" value="Finished" />
                 <span class="choice__text"
                   ><span class="choice__label">Finished project</span></span
                 >
               </label>
               <label class="choice">
-                <input type="radio" formControlName="reason" value="Other" />
+                <input type="radio" name="reason" formControlName="reason" value="Other" />
                 <span class="choice__text"><span class="choice__label">Other</span></span>
               </label>
             </div>

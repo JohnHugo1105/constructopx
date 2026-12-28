@@ -64,7 +64,7 @@ import { PaymentMethod, Subcontract, SubcontractClaim } from './subcontracts.mod
             <div class="choice-list methods">
               @for (method of methods; track method.value) {
                 <label class="choice">
-                  <input type="radio" formControlName="method" [value]="method.value" />
+                  <input type="radio" name="method" formControlName="method" [value]="method.value" />
                   <span class="choice__text"><span class="choice__label">{{ method.label }}</span></span>
                 </label>
               }

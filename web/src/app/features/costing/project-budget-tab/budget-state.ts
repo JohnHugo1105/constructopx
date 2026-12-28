@@ -50,16 +50,16 @@ export class BudgetState {
   readonly filters = computed(() => toBudgetFilters(this.query.values()));
   readonly pageSize = DEFAULT_PAGE_SIZE;
 
-  /** Filters in use besides the search box (which is always on screen): how many, for the "Filters (2)" button. */
+  /** Filters in use besides the search box: how many, for the "Filters (2)" button. Listing the voided lines hides nothing, so it is not one. */
   readonly activeFilterCount = computed(() => {
     const filters = this.filters();
-    return [
-      filters.subProjectId !== '',
-      filters.division > 0,
-      filters.itemType !== '',
-      filters.includeRemoved,
-    ].filter(Boolean).length;
+    return [filters.subProjectId !== '', filters.division > 0, filters.itemType !== ''].filter(
+      Boolean,
+    ).length;
   });
+  /** The search or a filter leaves some lines out. */
+  readonly narrowed = computed(() => this.filters().search !== '' || this.activeFilterCount() > 0);
+  readonly showsVoided = computed(() => this.filters().includeRemoved);
 
   private readonly linesResource = rxResource({
     params: () => {
@@ -83,7 +83,8 @@ export class BudgetState {
   readonly result = latestValue<TotaledPage<BudgetLine>>(this.linesResource);
   readonly lines = computed(() => this.result()?.items ?? []);
   readonly total = computed(() => this.result()?.total ?? 0);
-  readonly totals = computed(() => this.result()?.totals ?? null);
+  /** Voided lines that match, listed or not. */
+  readonly voidedCount = computed(() => this.result()?.voidedCount ?? 0);
   readonly loadingFirst = computed(
     () => this.linesResource.isLoading() && this.result() === undefined,
   );
@@ -104,6 +105,11 @@ export class BudgetState {
     return failure ? asApiError(failure) : null;
   });
 
+  /** Neither the position nor the lines ever arrived: one message says so, not one for each. */
+  readonly nothingLoaded = computed(
+    () => this.summaryError() !== null && this.error() !== null && this.result() === undefined,
+  );
+
   /** Fetches the lines and the position again, after a line was added, changed or removed. */
   reload(): void {
     this.linesResource.reload();
@@ -120,6 +126,10 @@ export class BudgetState {
 
   /** Back to every line: the filters are cleared, the search the person typed is kept. */
   clearFilters(): void {
-    this.query.set({ subProject: '', division: 0, itemType: '', removed: false });
+    this.query.set({ subProject: '', division: 0, itemType: '' });
+  }
+
+  toggleVoided(): void {
+    this.query.set({ removed: !this.showsVoided() });
   }
 }

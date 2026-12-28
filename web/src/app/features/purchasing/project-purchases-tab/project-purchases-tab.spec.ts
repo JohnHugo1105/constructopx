@@ -43,9 +43,14 @@ describe('ProjectPurchasesTab', () => {
     const { root, listOrders, projectId } = await open();
 
     expect(listOrders.mock.calls[0]![0]).toMatchObject({ projectId, page: 1 });
-    expect(root.querySelectorAll('.row-card')).toHaveLength(2);
-    expect(text(root.querySelector('.row-card')!, '.row-card__title')).toBe('PO-0001 · Visayas Steel Trading');
-    expect(root.querySelector('.row-card a')!.getAttribute('href')).toBe('/purchasing/orders/order-1');
+    expect(texts(root, '.list-row__title')).toHaveLength(2);
+    // The project's own page does not repeat the project's name on every row.
+    expect(text(root, '.list-row')).toBe(
+      'PO-0001Visayas Steel Trading, 20 Oct 2026 Approved ₱5,000.00',
+    );
+    expect(root.querySelector('.list-row')!.getAttribute('href')).toBe(
+      '/purchasing/orders/order-1',
+    );
     expect(texts(root, 'app-status-chip')).toEqual(['Approved', 'Draft']);
   });
 
@@ -62,7 +67,7 @@ describe('ProjectPurchasesTab', () => {
 
     const archived = await open({ items: [], archived: true });
     expect(archived.root.textContent).not.toContain('New purchase order');
-    expect(archived.root.textContent).toContain('This project is archived, so no new orders can be raised for it.');
+    expect(archived.root.textContent).toContain('None were raised before this project was archived.');
   });
 
   it('invites the first order when there is none', async () => {
@@ -77,6 +82,6 @@ describe('ProjectPurchasesTab', () => {
       items: [listItem({ deliveryState: 'PartlyReceived' }), listItem({ id: 'order-2', number: 'PO-0002', deliveryState: 'NotReceived' })],
     });
 
-    expect(texts(root, 'app-status-chip')).toEqual(['Approved', 'Partly delivered', 'Approved']);
+    expect(texts(root, 'app-status-chip')).toEqual(['Partly delivered', 'Approved']);
   });
 });

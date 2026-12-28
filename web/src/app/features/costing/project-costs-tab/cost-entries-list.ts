@@ -1,63 +1,79 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OutputEmitterRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { SessionState } from '../../../core/session/session-state';
 import { formatDate } from '../../../shared/presentation/business-time';
 import { formatMoney } from '../../../shared/presentation/money';
-import { Button } from '../../../shared/ui/button/button';
 import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../../shared/ui/viewport/viewport';
 import {
   OriginPresentation,
   describeClassification,
-  itemTypeLabel,
   presentOrigin,
   systemMadeNote,
 } from '../costing-labels';
 import { CostEntry } from '../costing.models';
-import { injectMinWidth } from '../ui/container-width';
-import { ScrollRegion } from '../../../shared/ui/scroll-region/scroll-region';
+import { lineFacts } from '../ui/line-facts';
+import { LinePanel } from '../ui/line-panel';
 
-/** One cost entry with every figure already written the way it is shown. */
+/** One cost as its row says it. */
 export interface CostEntryRow {
   readonly entry: CostEntry;
-  /** "Cebu Plumbing Supply · Invoice CPS-7781". */
+  /** "Cebu Plumbing Supply, invoice CPS-7781". */
   readonly source: string;
-  /** "Equipment · 15200 Process Piping". */
-  readonly about: string;
-  readonly origin: OriginPresentation;
-  readonly net: string;
-  readonly vat: string;
+  /** "19 Dec 2026, Cebu Plumbing Supply". */
+  readonly from: string;
+  /** What a phone leaves to the panel: ", invoice CPS-7781, Tower A, 15200 Process Piping". */
+  readonly more: string;
+  /** Where a system-made cost came from. A cost somebody recorded carries no chip. */
+  readonly origin: OriginPresentation | null;
   readonly gross: string;
-  readonly date: string;
   readonly voided: boolean;
-  /** Where to correct a system-made entry; empty for a manual one. */
-  readonly systemNote: string;
+  /** Where to correct a system-made cost, or why this one was voided. */
+  readonly note: string;
   readonly canEdit: boolean;
   readonly canVoid: boolean;
 }
 
 /**
- * The cost entries of one page: a table on wide screens and cards on phones. An entry made by payroll or stock says where to
- * correct it and has no buttons; a manual one can be edited or voided by people who may write. It reports Edit and Void; the
- * Costs tab owns the data and the dialogs.
+ * The costs of one page, a row each: what it was, when and from whom, and the total. A row opens everything on record about it. A cost made
+ * by payroll, stock or a claim says there where to correct it; one recorded by hand can be edited or voided by people who may write. It
+ * reports Edit and Void; the Costs tab owns the data and the dialogs.
  */
 @Component({
   selector: 'app-cost-entries-list',
-  imports: [Button, StatusChip, ScrollRegion],
+  imports: [StatusChip, LinePanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './cost-entries-list.html',
-  styleUrl: './cost-entries-list.scss',
+  styles: `
+    :host {
+      display: block;
+    }
+    .entry__total {
+      font-weight: 600;
+    }
+    /* A voided cost stays listed (when asked for) but is plainly out of the totals. */
+    .entry--voided :is(.list-row__title, .entry__total) {
+      color: var(--color-text-muted);
+      text-decoration: line-through;
+    }
+  `,
 })
 export class CostEntriesList {
   readonly entries = input.required<readonly CostEntry[]>();
-  /** Show Edit and Void. The tab turns this off for people who cannot write and for archived projects. */
+  /** Offer Edit and Void. The tab turns this off for people who cannot write and for archived projects. */
   readonly canWrite = input(false);
 
   readonly edit = output<CostEntry>();
   readonly voidEntry = output<CostEntry>();
 
-  protected readonly viewport = inject(Viewport);
-  /** A table needs about this much room; with less (a tablet, or a laptop with the side rail) the entries are cards. */
-  protected readonly roomForTable = injectMinWidth(56);
+  protected readonly opened = signal<CostEntryRow | null>(null);
   private readonly session = inject(SessionState);
 
   protected readonly rows = computed<CostEntryRow[]>(() => {
@@ -66,28 +82,41 @@ export class CostEntriesList {
     return this.entries().map((entry) => {
       const voided = entry.status === 'Voided';
       const manual = entry.origin === 'Manual';
+      const invoice = entry.invoiceNumber ? `invoice ${entry.invoiceNumber}` : '';
+      const work = entry.wbsCode === null ? '' : describeClassification(entry);
+      const origin = manual ? null : presentOrigin(entry.origin);
+      const place = entry.subProjectName ?? '';
+      // Its chip already says that a payroll cost comes from Payroll; the sub-project is what tells two of them apart.
+      const dealer = entry.sourceDealer === origin?.label ? '' : entry.sourceDealer;
       return {
         entry,
-        source: [entry.sourceDealer, entry.invoiceNumber ? `Invoice ${entry.invoiceNumber}` : '']
+        source: [entry.sourceDealer, invoice].filter(Boolean).join(', '),
+        from: [formatDate(entry.entryDate), dealer || place].filter(Boolean).join(', '),
+        more: [invoice, dealer ? place : '', work]
           .filter(Boolean)
-          .join(' · '),
-        about: [
-          itemTypeLabel(entry.itemType),
-          describeClassification(entry),
-          entry.subProjectName ?? '',
-        ]
-          .filter(Boolean)
-          .join(' · '),
-        origin: presentOrigin(entry.origin),
-        net: formatMoney(entry.netMinor, currency),
-        vat: formatMoney(entry.vatMinor, currency),
+          .map((part) => `, ${part}`)
+          .join(''),
+        origin,
         gross: formatMoney(entry.grossMinor, currency),
-        date: formatDate(entry.entryDate),
         voided,
-        systemNote: !manual && !voided ? systemMadeNote(entry.origin) : '',
+        note: voided
+          ? `Voided: ${entry.voidReason ?? 'no reason given'}`
+          : manual
+            ? ''
+            : `${systemMadeNote(entry.origin)}.`,
         canEdit: canWrite && entry.canEdit && !voided,
         canVoid: canWrite && manual && !voided,
       };
     });
   });
+
+  protected facts(entry: CostEntry) {
+    return lineFacts(entry, this.session.currencyCode(), [['Order', entry.purchaseOrderNumber]]);
+  }
+
+  /** The panel gives way to what was chosen in it. */
+  protected choose(action: OutputEmitterRef<CostEntry>, entry: CostEntry): void {
+    this.opened.set(null);
+    action.emit(entry);
+  }
 }

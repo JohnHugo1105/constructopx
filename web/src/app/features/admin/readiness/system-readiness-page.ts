@@ -24,7 +24,7 @@ export const STATE_LOOKS: Readonly<Record<CapabilityState, StateLook>> = {
 };
 
 /**
- * Administration > System readiness: what the system depends on that may not be set up (file storage, virus scanning, email), each
+ * Company > Setup check: what the system depends on that may not be set up (file storage, virus scanning, email), each
  * with whether it works, what that means, and what people can do meanwhile. Read-only: the settings live on the server.
  */
 @Component({
@@ -33,7 +33,7 @@ export const STATE_LOOKS: Readonly<Record<CapabilityState, StateLook>> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header
-      title="System readiness"
+      title="Setup check"
       description="What still needs setting up on the server, and what people can do meanwhile."
     />
     @if (error(); as problem) {
@@ -65,6 +65,7 @@ export const STATE_LOOKS: Readonly<Record<CapabilityState, StateLook>> = {
   styles: `
     :host {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-4);
     }
   `,

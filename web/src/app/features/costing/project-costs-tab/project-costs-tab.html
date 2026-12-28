@@ -1,4 +1,4 @@
-<div class="stack stack--loose">
+<div class="stack">
   @if (noCostsYet()) {
     <app-empty-state
       icon="payroll"
@@ -6,7 +6,9 @@
       [message]="
         canWrite()
           ? 'Record the first invoice or receipt to see what this project has spent.'
-          : 'Nothing has been spent on this project yet. A cost engineer can record the first cost.'
+          : context.isArchived()
+            ? 'None were recorded before this project was archived.'
+            : 'Nothing has been spent on this project yet. A cost engineer can record the first cost.'
       "
     >
       @if (canWrite()) {
@@ -14,44 +16,49 @@
           <app-icon name="plus" [size]="18" />
           Record a cost
         </button>
-      } @else if (archivedNote()) {
-        <p class="text-muted">This project is archived, so its costs can't be changed.</p>
       }
     </app-empty-state>
   } @else {
-    <section class="stack" aria-labelledby="costs-heading">
-      <div class="panel-head">
-        <h2 id="costs-heading" class="card__title">Costs</h2>
+    <section class="panel" aria-labelledby="costs-heading">
+      <div class="panel__head">
+        <div>
+          <h2 id="costs-heading" class="panel__title">Costs</h2>
+          <p class="text-muted" role="status">{{ totals()?.sentence }}</p>
+        </div>
         @if (canWrite()) {
           <button appButton variant="primary" type="button" (click)="openAdd()">
             <app-icon name="plus" [size]="18" />
             Record a cost
           </button>
-        } @else if (archivedNote()) {
-          <p class="text-muted text-small">Archived: costs can't be recorded, changed or voided.</p>
-        } @else if (readOnlyNote()) {
-          <p class="text-muted text-small">A cost engineer or an accountant can record costs.</p>
         }
       </div>
 
-      <div class="toolbar">
-        <app-search-box
-          class="toolbar__search"
-          label="Search costs by description, supplier or invoice"
-          placeholder="Search costs"
-          [value]="state.query.values().search"
-          (searched)="state.query.set({ search: $event }, { replace: true })"
-        />
-        <app-filter-toggle
-          controls="cost-filters"
-          [open]="filtersOpen()"
-          [activeCount]="state.activeFilterCount()"
-          (toggled)="filtersOpen.set(!filtersOpen())"
-        />
-      </div>
+      @if (archivedNote()) {
+        <p class="rows__note">Archived: costs can't be recorded, changed or voided.</p>
+      } @else if (readOnlyNote()) {
+        <p class="rows__note">A cost engineer or an accountant can record costs.</p>
+      }
+
+      @if (showTools()) {
+        <div class="toolbar">
+          <app-search-box
+            class="toolbar__search"
+            label="Search costs by description, supplier or invoice"
+            placeholder="Search costs"
+            [value]="state.query.values().search"
+            (searched)="state.query.set({ search: $event }, { replace: true })"
+          />
+          <app-filter-toggle
+            controls="cost-filters"
+            [open]="filtersOpen()"
+            [activeCount]="state.activeFilterCount()"
+            (toggled)="filtersOpen.set(!filtersOpen())"
+          />
+        </div>
+      }
 
       @if (filtersOpen()) {
-        <div id="cost-filters" class="card filters">
+        <div id="cost-filters" class="filters">
           <div class="form__row">
             @if (subProjects().length > 0) {
               <app-form-field label="Sub-project">
@@ -80,7 +87,7 @@
                     [value]="item.number"
                     [selected]="state.query.values().division === item.number"
                   >
-                    {{ item.number }} · {{ item.mainScope }}
+                    {{ item.number }} {{ item.mainScope }}
                   </option>
                 }
               </select>
@@ -136,20 +143,6 @@
               />
             </app-form-field>
           </div>
-          <label class="choice filters__check">
-            <input
-              type="checkbox"
-              #voidedBox
-              [checked]="state.query.values().voided"
-              (change)="state.query.set({ voided: voidedBox.checked })"
-            />
-            <span class="choice__text">
-              <span class="choice__label">Show voided costs</span>
-              <span class="choice__hint"
-                >They stay on record but are not counted in any total.</span
-              >
-            </span>
-          </label>
           @if (state.activeFilterCount() > 0) {
             <div class="filters__clear">
               <button appButton variant="ghost" type="button" (click)="state.clearFilters()">
@@ -162,6 +155,7 @@
 
       @if (state.error(); as problem) {
         <app-api-error-alert
+          class="panel__body"
           [error]="problem"
           [allowRetry]="true"
           reloadLabel="Try again"
@@ -170,47 +164,37 @@
       }
 
       @if (state.loadingFirst()) {
-        <app-skeleton variant="card" [lines]="4" label="Loading costs" />
+        <div class="panel__body">
+          <app-skeleton [lines]="4" label="Loading costs" />
+        </div>
       } @else if (state.entries().length > 0) {
-        <div
-          class="results"
+        <app-cost-entries-list
           [class.results--refreshing]="state.refreshing()"
           [attr.aria-busy]="state.refreshing()"
-        >
-          <app-cost-entries-list
-            [entries]="state.entries()"
-            [canWrite]="canWrite()"
-            (edit)="openEdit($event)"
-            (voidEntry)="voiding.set($event)"
-          />
-
-          @if (totalsView(); as totals) {
-            <div class="totals" role="status" aria-label="Totals of the costs that match">
-              <p class="totals__main">
-                <span>{{ totalsLabel() }}</span>
-                <strong class="money">{{ totals.gross }}</strong>
-              </p>
-              <p class="totals__detail">
-                Before VAT <span class="money">{{ totals.net }}</span> · VAT
-                <span class="money">{{ totals.vat }}</span>
-              </p>
-            </div>
-          }
-        </div>
-
-        @if (anyVoidedShown()) {
-          <p class="text-muted text-small">
-            Voided costs are shown but are not counted in the totals.
-          </p>
-        }
-
-        <app-pager
-          [page]="state.query.values().page"
-          [pageSize]="state.pageSize"
-          [total]="state.total()"
-          noun="costs"
-          (pageChange)="state.query.setPage($event)"
+          [entries]="state.entries()"
+          [canWrite]="canWrite()"
+          (edit)="openEdit($event)"
+          (voidEntry)="voiding.set($event)"
         />
+        <div class="panel__foot">
+          <p class="text-muted text-small">{{ totals()?.detail }}</p>
+          @if (voidedSwitch(); as label) {
+            <button type="button" class="text-link" (click)="state.toggleVoided()">
+              {{ label }}
+            </button>
+          }
+          <a class="text-link" [href]="costsCsv()" download>Download these costs (CSV)</a>
+        </div>
+      } @else if (!state.error() && state.total() === 0 && !state.narrowed()) {
+        <app-empty-state
+          icon="payroll"
+          title="Every cost was voided"
+          message="Voided costs stay on record, but nothing counts them any more."
+        >
+          <button appButton type="button" (click)="state.toggleVoided()">
+            {{ voidedSwitch() }}
+          </button>
+        </app-empty-state>
       } @else if (!state.error()) {
         <app-empty-state
           icon="search"
@@ -218,15 +202,22 @@
           message="Try a different search, or clear the filters."
         >
           <button appButton type="button" (click)="state.query.reset()">Show all costs</button>
+          @if (voidedSwitch(); as label) {
+            <button appButton type="button" (click)="state.toggleVoided()">{{ label }}</button>
+          }
         </app-empty-state>
       }
-
-      @if (state.entries().length > 0) {
-        <div class="downloads">
-          <a appButton [href]="costsCsv()" download>Download costs (CSV)</a>
-        </div>
-      }
     </section>
+
+    @if (state.entries().length > 0) {
+      <app-pager
+        [page]="state.query.values().page"
+        [pageSize]="state.pageSize"
+        [total]="state.total()"
+        noun="costs"
+        (pageChange)="state.query.setPage($event)"
+      />
+    }
   }
 </div>
 

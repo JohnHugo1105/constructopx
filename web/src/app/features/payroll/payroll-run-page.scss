@@ -2,98 +2,53 @@
   display: block;
 }
 
-.head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+.meaning {
+  text-wrap: pretty;
 }
 
-.head__info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-}
-
-.head__workers {
-  color: var(--color-text-muted);
-}
-
-.head__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-left: auto;
-}
-
-.head__history {
-  display: grid;
-  gap: 2px;
-}
-
-// The totals: net pay first, because it is the figure people ask about.
-.totals {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-}
-
-.totals__item {
-  display: grid;
-  gap: 2px;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-
-  dt {
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-  }
-
-  dd {
-    margin: 0;
-    font-size: var(--text-lg);
-    font-weight: 650;
-  }
-}
-
-.totals__item--net {
-  grid-column: 1 / -1;
-
-  dd {
-    font-size: var(--text-2xl);
-  }
-}
-
-@media (min-width: 48rem) {
-  .totals {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .totals__item--net {
-    grid-column: auto;
-    order: 3;
-  }
-}
-
-.lines {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.lines__title {
-  font-size: var(--text-lg);
-}
-
-.cell-action {
+.agency {
   display: block;
-  margin-left: auto;
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+// The worker's name opens the row underneath: how the pay is made up, what is taken off and where it is charged.
+.open-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   min-height: var(--touch-target);
-  padding: 0 var(--space-2);
+  margin: -10px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+
+  app-icon {
+    flex: none;
+    color: var(--color-text-muted);
+    transition: transform var(--duration-fast) ease;
+  }
+
+  &:hover {
+    color: var(--color-brand-text);
+    text-decoration: underline;
+  }
+
+  &[aria-expanded='true'] app-icon {
+    transform: rotate(180deg);
+  }
+}
+
+.edit-line {
+  display: flex;
+  justify-content: flex-end;
+  min-width: 44px;
+  // As tall as a thumb needs without making the row taller: it reaches into the cell's padding, not past it.
+  margin: -8px 0 -11px auto;
   font-size: var(--text-sm);
 }
 
@@ -101,84 +56,10 @@
   background: var(--color-surface-2);
 }
 
-.line__figures {
+.history {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, auto));
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-  margin: 0;
-
-  dt {
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-  }
-
-  dd {
-    margin: 0;
-    font-weight: 600;
-  }
-}
-
-.line__net dd {
-  font-weight: 700;
-}
-
-.line__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-
-  .btn {
-    padding-inline: var(--space-3);
-  }
-}
-
-@media (max-width: 47.99rem) {
-  .head__actions {
-    flex: 1 1 100%;
-  }
-
-  .head__actions .btn--primary {
-    flex: 1 1 auto;
-  }
-}
-
-.setup-line {
-  margin: 0;
-}
-
-.remit__list {
-  display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.remit__row,
-.remit__total {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.remit__row {
-  padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.remit__who {
-  display: grid;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.remit__amount,
-.remit__total {
-  font-weight: 650;
-}
-
-.remit__total {
-  margin-top: var(--space-2);
 }

@@ -152,6 +152,11 @@ describe('Discussion', () => {
     const addComment = stub(() => throwError(() => refusal));
     const { fixture, root } = await open(commentPage([]), { addComment });
 
+    // Passing through the box asks for nothing: nobody has to comment.
+    root.querySelector('textarea')!.dispatchEvent(new Event('blur'));
+    await settle(fixture);
+    expect(root.querySelector('.field__error')).toBeNull();
+
     buttonNamed(root, 'Post comment').click();
     await settle(fixture);
     expect(addComment).not.toHaveBeenCalled();

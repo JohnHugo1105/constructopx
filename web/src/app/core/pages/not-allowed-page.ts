@@ -13,7 +13,7 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
   template: `
     <app-page-header title="Not allowed" />
     <app-empty-state icon="lock" title="You don't have access to this page" [message]="message()">
-      <a appButton variant="primary" routerLink="/projects">Go to projects</a>
+      <a appButton variant="primary" routerLink="/">Go to your start page</a>
       @if (managesPlan()) {
         <a appButton routerLink="/admin/subscription">See the company subscription</a>
       }

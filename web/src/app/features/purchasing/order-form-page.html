@@ -14,7 +14,7 @@
     </div>
   }
 } @else {
-  <div class="stack">
+  <div class="card stack stack--loose form-card">
     @if (error(); as problem) {
       <app-api-error-alert
         [error]="problem"
@@ -31,7 +31,7 @@
     @if (noSuppliers()) {
       <app-alert tone="warning" title="There is no supplier to order from yet">
         Add the supplier first, then come back to raise the order.
-        <a appButton routerLink="/purchasing/suppliers/new">Add a supplier</a>
+        <a appButton alertActions routerLink="/purchasing/suppliers/new">Add a supplier</a>
       </app-alert>
     }
 
@@ -96,10 +96,20 @@
                   <p class="text-muted text-small">{{ row.detail }}</p>
                 </div>
                 <div class="lines__actions">
-                  <button appButton variant="ghost" type="button" (click)="changeLine(row.index)">
+                  <button
+                    type="button"
+                    class="text-link"
+                    [attr.aria-label]="'Change ' + row.description"
+                    (click)="changeLine(row.index)"
+                  >
                     Change
                   </button>
-                  <button appButton variant="ghost" type="button" (click)="removeLine(row.index)">
+                  <button
+                    type="button"
+                    class="text-link"
+                    [attr.aria-label]="'Remove ' + row.description"
+                    (click)="removeLine(row.index)"
+                  >
                     Remove
                   </button>
                 </div>

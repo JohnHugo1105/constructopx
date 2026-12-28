@@ -6,7 +6,6 @@ import { SessionState } from '../../core/session/session-state';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
-import { Control } from '../../shared/ui/form-field/control';
 import { Icon } from '../../shared/ui/icon/icon';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
@@ -34,31 +33,39 @@ import { SubcontractStatus } from './subcontracts.models';
     Skeleton,
     ApiErrorAlert,
     SearchBox,
-    Control,
     SubcontractRows,
   ],
   providers: [SubcontractListState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header title="Subcontracts" />
-    @if (showSuppliers()) {
-      <a appButton class="firms" routerLink="/purchasing/suppliers">Suppliers</a>
-    }
+    <app-page-header title="Subcontracts">
+      @if (canManage() && !empty()) {
+        <a appButton variant="primary" routerLink="/subcontracts/new">
+          <app-icon name="plus" [size]="18" />
+          New subcontract
+        </a>
+      }
+    </app-page-header>
 
-    <div class="stack">
+    <div class="stack stack--flow">
       @if (!empty()) {
-        <div class="toolbar">
-          <app-search-box
-            class="toolbar__search"
-            label="Search subcontracts"
-            placeholder="Number, scope or supplier"
-            [value]="state.query.values().search"
-            (searched)="state.query.set({ search: $event })"
-          />
+        <app-search-box
+          label="Search subcontracts"
+          placeholder="Number, scope or supplier"
+          [value]="state.query.values().search"
+          (searched)="state.query.set({ search: $event })"
+        />
+
+        <div class="filter-chips" role="group" aria-label="Filter subcontracts">
           @if (projects().length > 1) {
-            <label class="toolbar__project">
-              <span class="visually-hidden">Project</span>
-              <select appControl #projectSelect (change)="setProject(projectSelect.value)">
+            <label>
+              <span class="visually-hidden">Filter by project</span>
+              <select
+                #projectSelect
+                class="input filter-pick"
+                [class.filter-pick--on]="state.query.values().project !== ''"
+                (change)="setProject(projectSelect.value)"
+              >
                 <option value="" [selected]="state.query.values().project === ''">
                   All projects
                 </option>
@@ -73,15 +80,14 @@ import { SubcontractStatus } from './subcontracts.models';
               </select>
             </label>
           }
-          @if (canManage()) {
-            <a appButton variant="primary" routerLink="/subcontracts/new">
-              <app-icon name="plus" [size]="18" />
-              New subcontract
-            </a>
-          }
-        </div>
-
-        <div class="filter-chips" role="group" aria-label="Filter by status">
+          <button
+            type="button"
+            class="filter-chip"
+            [attr.aria-pressed]="state.query.values().toPay"
+            (click)="state.query.set({ toPay: !state.query.values().toPay })"
+          >
+            To pay
+          </button>
           @for (filter of filters; track filter.value) {
             <button
               type="button"
@@ -154,40 +160,8 @@ import { SubcontractStatus } from './subcontracts.models';
       display: block;
     }
 
-    .firms {
-      margin-bottom: var(--space-3);
-    }
-    .filter-chips {
-      flex-wrap: wrap;
-    }
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-3);
-      align-items: center;
-    }
-
-    .toolbar__search {
-      flex: 1 1 14rem;
-    }
-
-    .toolbar__project {
-      flex: 1 1 12rem;
-      max-width: 20rem;
-    }
-
     .refreshing {
       opacity: 0.6;
-    }
-
-    @media (max-width: 47.99rem) {
-      .toolbar .btn {
-        flex: 1 1 100%;
-      }
-
-      .toolbar__project {
-        max-width: none;
-      }
     }
   `,
 })
@@ -196,8 +170,6 @@ export class SubcontractsPage {
   private readonly api = inject(SubcontractsApi);
   private readonly session = inject(SessionState);
 
-  protected readonly showSuppliers = () =>
-    this.session.can(Permission.suppliersRead) && !this.session.can(Permission.purchasingRead);
   protected readonly canManage = this.session.permit(Permission.subcontractsManage);
   protected readonly filters = STATUS_FILTERS;
 

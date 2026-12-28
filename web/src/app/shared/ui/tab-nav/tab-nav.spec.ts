@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { TabLink, TabNav, tabsOutOfView } from './tab-nav';
+import { TabLink, TabNav, tabsThatWait } from './tab-nav';
 
 const TABS: readonly TabLink[] = [
   { label: 'Overview', link: ['/p', '1'], exact: true },
@@ -66,20 +66,28 @@ describe('TabNav', () => {
   });
 });
 
-describe('tabsOutOfView', () => {
-  const boxes = [
-    { left: 0, width: 80 },
-    { left: 80, width: 80 },
-    { left: 160, width: 80 },
-    { left: 240, width: 80 },
-  ];
+describe('tabsThatWait', () => {
+  const widths = [80, 80, 80, 80];
 
-  it('lists the tabs that do not fit in the visible stretch, so each is still one tap away', () => {
-    expect(tabsOutOfView(boxes, 0, 200)).toEqual([2, 3]);
-    expect(tabsOutOfView(boxes, 0, 400)).toEqual([]);
+  it('hides nothing while every tab fits, or while nothing can be measured', () => {
+    expect(tabsThatWait(widths, 320, 0)).toEqual([]);
+    expect(tabsThatWait([0, 0, 0], 0, 0)).toEqual([]);
   });
 
-  it('counts a tab cut off at either edge as out of view once the row has scrolled', () => {
-    expect(tabsOutOfView(boxes, 100, 200)).toEqual([0, 1, 3]);
+  it('keeps the first tabs and leaves room for the button that opens the rest', () => {
+    // 300 less the button leaves room for two of the four.
+    expect(tabsThatWait(widths, 300, 0)).toEqual([2, 3]);
+  });
+
+  it('always keeps the open tab in the row, whatever its place', () => {
+    expect(tabsThatWait(widths, 300, 3)).toEqual([1, 2]);
+  });
+
+  it('shows the open tab alone when there is room for only one', () => {
+    expect(tabsThatWait(widths, 180, 2)).toEqual([0, 1, 3]);
+  });
+
+  it('fills the row from the start while no tab is open', () => {
+    expect(tabsThatWait(widths, 300, -1)).toEqual([2, 3]);
   });
 });

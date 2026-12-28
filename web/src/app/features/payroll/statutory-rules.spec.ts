@@ -6,7 +6,7 @@ import {
   rowRange,
   rowShares,
 } from './statutory-rules';
-import { StatutoryRow } from './statutory.models';
+import { StatutoryAgencyStatus, StatutoryRow } from './statutory.models';
 
 // Artificial figures only: nothing here is a legal rate.
 const row = (overrides: Partial<StatutoryRow> = {}): StatutoryRow => ({
@@ -70,10 +70,39 @@ describe('statutory rules', () => {
     ]);
   });
 
+  it('says it once when several agencies need setup, with a name for each', () => {
+    const missing = (agency: StatutoryAgencyStatus['agency'], label: string) =>
+      ({
+        agency,
+        label,
+        state: 'NeedsSetup',
+        message: `${label} was not calculated.`,
+        fallback: 'Enter them as deductions.',
+        scheduleId: null,
+        scheduleName: null,
+        effectiveFrom: null,
+      }) as const;
+    const linesFor = (...agencies: StatutoryAgencyStatus[]) =>
+      needsSetupLines({ today: '2026-11-01', agencies });
+
+    expect(
+      linesFor(missing('Sss', 'SSS'), missing('WithholdingTax', 'Withholding tax')),
+    ).toEqual([
+      'SSS and withholding tax are not worked out, because their tables are not set up. Enter them as deductions, or ask an accountant to set the tables up.',
+    ]);
+    expect(
+      linesFor(
+        missing('Sss', 'SSS'),
+        missing('PhilHealth', 'PhilHealth'),
+        missing('PagIbig', 'Pag-IBIG'),
+      )[0],
+    ).toMatch(/^SSS, PhilHealth and Pag-IBIG are not worked out,/);
+  });
+
   it('words a row’s range and what it takes', () => {
     expect(rowRange(row(), 'PHP')).toBe('₱5,000.00 to under ₱10,000.00');
     expect(rowRange(row({ toMinor: null }), 'PHP')).toBe('₱5,000.00 and above');
-    expect(rowShares(row(), 'Brackets', 'PHP')).toBe('Employee ₱111.00 · employer ₱222.00');
+    expect(rowShares(row(), 'Brackets', 'PHP')).toBe('Employee ₱111.00, employer ₱222.00');
     expect(rowShares(row({ baseTaxMinor: 10000, rateBps: 1500 }), 'TaxBrackets', 'PHP')).toBe(
       '₱100.00 plus 15% of the amount above ₱5,000.00',
     );

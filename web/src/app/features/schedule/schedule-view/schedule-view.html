@@ -1,4 +1,4 @@
-<div class="stack stack--loose">
+<div class="stack">
   @if (state.error(); as problem) {
     <app-api-error-alert
       [error]="problem"
@@ -15,12 +15,27 @@
       <app-api-error-alert [error]="problem" reloadLabel="Reload schedule" (reload)="reload()" />
     }
 
-    @if (noBudget()) {
+    @if (archived() && schedule.activities.length === 0) {
       <app-empty-state
         icon="calendar"
-        title="Add the budget before planning the schedule"
-        message="Each activity is weighted by the budget lines it covers, so the schedule can be planned once the project has budget lines."
+        title="No schedule"
+        message="Nothing was planned before this project was archived."
       />
+    } @else if (noBudget()) {
+      <app-empty-state
+        icon="calendar"
+        title="The budget comes before the schedule"
+        [message]="
+          'Each activity counts for as much as the budget lines it covers.' +
+          (canBudget() || archived() ? '' : ' A cost engineer can add them.')
+        "
+      >
+        @if (canBudget()) {
+          <a appButton variant="primary" [routerLink]="['/projects', projectId(), 'budget']"
+            >Go to the budget</a
+          >
+        }
+      </app-empty-state>
     } @else if (schedule.activities.length === 0) {
       <app-empty-state
         icon="calendar"
@@ -37,91 +52,45 @@
             Add activity
           </button>
         }
-        @if (archivedNote()) {
-          <p class="text-muted">This project is archived, so its schedule can't be changed.</p>
-        }
       </app-empty-state>
     } @else {
-      @if (summary(); as facts) {
-        <section class="card" aria-labelledby="schedule-heading">
-          <div class="panel-head">
-            <h2 id="schedule-heading" class="card__title">Schedule</h2>
-            @if (facts.baseline) {
-              <p class="text-muted text-small">{{ facts.baseline }}</p>
-            }
-          </div>
-          <ul class="facts">
-            @if (facts.planned) {
-              <li class="facts__item">
-                <app-icon class="facts__icon" name="calendar" [size]="18" />
-                <span>{{ facts.planned }}</span>
-              </li>
-            }
-            @if (facts.behind) {
-              <li class="facts__item">
-                <app-icon class="facts__icon facts__icon--warning" name="warning" [size]="18" />
-                <span>{{ facts.behind }}</span>
-              </li>
-            }
-            @if (facts.unplanned) {
-              <li class="facts__item">
-                <app-icon class="facts__icon" name="info" [size]="18" />
-                <span>{{ facts.unplanned }}</span>
-              </li>
-            }
-            @if (facts.notInUse) {
-              <li class="facts__item">
-                <app-icon class="facts__icon" name="info" [size]="18" />
-                <span>{{ facts.notInUse }}</span>
-              </li>
-            }
-          </ul>
-
+      <section class="panel" aria-labelledby="schedule-heading">
+        <div class="panel__head">
+          <h2 id="schedule-heading" class="panel__title">Schedule</h2>
           @if (canWrite()) {
-            <div class="actions">
-              <button appButton variant="primary" type="button" (click)="editing.set('new')">
-                <app-icon name="plus" [size]="18" />
-                Add activity
-              </button>
-              <button appButton type="button" (click)="confirmingBaseline.set(true)">
-                {{ schedule.baselineSetAtUtc ? 'Set the baseline again' : 'Set baseline' }}
-              </button>
-            </div>
-          } @else if (archivedNote()) {
-            <p class="text-muted text-small">
-              This project is archived, so its schedule can't be changed.
-            </p>
+            <button appButton variant="primary" type="button" (click)="editing.set('new')">
+              <app-icon name="plus" [size]="18" />
+              Add activity
+            </button>
           }
-        </section>
-      }
-
-      <section class="stack" aria-labelledby="activities-heading">
-        <h2 id="activities-heading" class="card__title">Activities</h2>
-        <ol class="card-list activities">
+        </div>
+        @if (summary(); as facts) {
+          <div class="panel__body">
+            <ul class="facts">
+              @for (fact of facts; track fact.text) {
+                <li class="facts__item">
+                  <app-icon
+                    [class]="'facts__icon facts__icon--' + fact.tone"
+                    [name]="fact.icon"
+                    [size]="18"
+                  />
+                  <span>{{ fact.text }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+        <ol class="rows activities">
           @for (row of rows(); track row.activity.id) {
-            <li class="row-card activity">
-              <div class="row-card__head">
-                <h3 class="row-card__title">{{ row.activity.name }}</h3>
-                <app-status-chip
-                  [label]="row.status.label"
-                  [tone]="row.status.tone"
-                  [icon]="row.status.icon"
-                />
+            <li class="activity" [class.activity--fixed]="!canWrite()">
+              <div class="activity__text">
+                <h3 class="activity__name">{{ row.activity.name }}</h3>
+                <p>{{ row.dates }}</p>
+                <p [class.activity__note]="row.activity.needsLines">{{ row.about }}</p>
+                @if (row.slip) {
+                  <p [class.activity__late]="(row.activity.slipDays ?? 0) > 0">{{ row.slip }}</p>
+                }
               </div>
-              <p class="row-card__meta">{{ row.meta }}</p>
-
-              @if (row.activity.needsLines) {
-                <p class="activity__note">Link budget lines to include it in the plan.</p>
-              } @else {
-                <p class="text-small text-muted">{{ row.lines }}</p>
-              }
-              @if (row.slip) {
-                <p class="text-small" [class.activity__late]="(row.activity.slipDays ?? 0) > 0">
-                  {{ row.slip }}
-                  <span class="text-muted">· {{ row.baselineDates }}</span>
-                </p>
-              }
-
               @if (row.bar; as bar) {
                 <div class="track" aria-hidden="true">
                   @if (row.baselineBar; as baseline) {
@@ -139,62 +108,97 @@
                   }
                 </div>
               }
-
+              <div class="activity__state">
+                @if (row.done) {
+                  <b>{{ row.done }}</b>
+                }
+                <app-status-chip
+                  [label]="row.status.label"
+                  [tone]="row.status.tone"
+                  [icon]="row.status.icon"
+                />
+              </div>
               @if (canWrite()) {
-                <div class="activity__actions">
-                  <button
-                    appButton
-                    type="button"
-                    [attr.aria-label]="'Change ' + row.activity.name"
-                    (click)="editing.set(row.activity)"
-                  >
-                    <app-icon name="pencil" [size]="18" />
-                    Change
+                <app-menu
+                  class="activity__more"
+                  [iconOnly]="true"
+                  align="end"
+                  variant="ghost"
+                  [ariaLabel]="'Change or remove ' + row.activity.name"
+                >
+                  <app-icon menuTrigger name="more" />
+                  <button type="button" class="menu__item" (click)="editing.set(row.activity)">
+                    Change dates or budget lines
                   </button>
-                  <app-menu
-                    label="More"
-                    [ariaLabel]="'More actions for ' + row.activity.name"
-                    variant="ghost"
+                  <button
+                    type="button"
+                    class="menu__item menu__item--danger"
+                    (click)="removing.set(row.activity)"
                   >
-                    <button
-                      type="button"
-                      class="menu__item menu__item--danger"
-                      (click)="removing.set(row.activity)"
-                    >
-                      Remove activity
-                    </button>
-                  </app-menu>
-                </div>
+                    Remove activity
+                  </button>
+                </app-menu>
               }
             </li>
           }
+          <li
+            class="activity activity--axis"
+            [class.activity--fixed]="!canWrite()"
+            aria-hidden="true"
+          >
+            <ul class="legend">
+              <li><i class="legend__done"></i>Done</li>
+              <li><i class="legend__planned"></i>Planned</li>
+              @if (schedule.baselineSetAtUtc) {
+                <li><i class="legend__baseline"></i>Baseline</li>
+              }
+              @if (todayAt() !== null) {
+                <li><i class="legend__today"></i>Today</li>
+              }
+            </ul>
+            <div class="months">
+              @for (tick of months(); track tick.at) {
+                <span [style.left.%]="tick.at">{{ tick.label }}</span>
+              }
+            </div>
+          </li>
         </ol>
         @if (hiddenCount() > 0) {
-          <button appButton type="button" (click)="showMore()">
+          <button type="button" class="rows__more" (click)="showMore()">
             Show more activities ({{ hiddenCount() }} left)
           </button>
+        }
+        @if (canWrite()) {
+          <div class="panel__foot">
+            <p class="text-muted">{{ baselineNote() }}</p>
+            <button appButton type="button" (click)="confirmingBaseline.set(true)">
+              {{ schedule.baselineSetAtUtc ? 'Set the baseline again' : 'Set baseline' }}
+            </button>
+          </div>
+        } @else if (archivedNote() || schedule.baselineSetAtUtc) {
+          <p class="panel__foot text-muted">
+            {{
+              archivedNote()
+                ? "This project is archived, so its schedule can't be changed."
+                : baselineNote()
+            }}
+          </p>
         }
       </section>
 
       @if (schedule.usesSchedule) {
-        <section class="card" aria-labelledby="curve-heading">
-          <div class="panel-head">
-            <h2 id="curve-heading" class="card__title">Planned against actual</h2>
-            <p class="text-muted text-small">Cumulative, over time</p>
-          </div>
-          @if (state.curveError(); as problem) {
-            <app-api-error-alert
-              [error]="problem"
-              [allowRetry]="true"
-              reloadLabel="Try again"
-              (reload)="reload()"
-            />
-          } @else if (state.curve(); as curve) {
-            <app-s-curve-chart [curve]="curve" [currency]="currency()" />
-          } @else {
-            <app-skeleton [lines]="4" label="Loading the S-curve" />
-          }
-        </section>
+        @if (state.curveError(); as problem) {
+          <app-api-error-alert
+            [error]="problem"
+            [allowRetry]="true"
+            reloadLabel="Try again"
+            (reload)="reload()"
+          />
+        } @else if (state.curve(); as curve) {
+          <app-s-curve-chart [curve]="curve" [currency]="currency()" />
+        } @else {
+          <app-skeleton variant="card" [lines]="4" label="Loading the chart" />
+        }
       }
     }
   }

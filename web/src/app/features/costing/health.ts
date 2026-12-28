@@ -1,7 +1,7 @@
 import { ChipTone, BUDGET_HEALTH } from '../../shared/ui/status-chip/status-chip';
 import { IconName } from '../../shared/ui/icon/icon';
-import { formatMoney } from '../../shared/presentation/money';
-import { Health, HealthSignal } from './costing.models';
+import { formatMoneyShort } from '../../shared/presentation/money';
+import { Figures, Health, HealthSignal, OrderedFigures } from './costing.models';
 
 /** How a health looks and how urgent it is, in one place: the dashboard, the budget breakdown and every chip agree. */
 export interface HealthPresentation {
@@ -65,8 +65,8 @@ export function presentHealth(value: string | null | undefined): HealthPresentat
 
 /**
  * The chip for a project: the server's worst-of-all-signals verdict, worded for what it is about. Money spent keeps the plain words
- * ("Over budget"); a forecast says so ("Forecast: over budget by ₱10,839,293.29"), so a project is never "On track" beside a forecast
- * that finishes over budget. Without a status the plain health is shown.
+ * ("Over budget"); orders not billed yet and the pace of the work say so ("Likely ₱10.84M over budget"), so a project is never "On track"
+ * beside a forecast that finishes over budget. Without a status the plain health is shown.
  */
 export function presentStatus(
   status: HealthSignal | null | undefined,
@@ -76,13 +76,48 @@ export function presentStatus(
   if (!status) return presentHealth(fallbackHealth);
   const base = presentHealth(status.health);
   if (status.source === 'Spent') return base;
-  const words: Partial<Record<Health, string>> = {
-    OverBudget: `Forecast: over budget by ${formatMoney(status.overBudgetMinor, currency)}`,
-    Unbudgeted: 'Forecast: not budgeted',
-    NearLimit: 'Forecast: near the limit',
-    OnTrack: 'Forecast: on track',
-  };
+  const over = formatMoneyShort(status.overBudgetMinor, currency);
+  const words: Partial<Record<Health, string>> =
+    status.source === 'Forecast'
+      ? {
+          OverBudget: `Likely ${over} over budget`,
+          NearLimit: 'Likely near the limit',
+          OnTrack: 'On course',
+        }
+      : {
+          OverBudget: `${over} over budget with orders`,
+          Unbudgeted: 'Ordered without a budget',
+          NearLimit: 'Near the limit with orders',
+        };
   return { ...base, label: words[healthOf(status.health)] ?? base.label };
+}
+
+/** One slice of the budget: a division, a work item, a sub-project. What is ordered is known only for the first two. */
+export type BudgetSlice = Figures & Partial<OrderedFigures>;
+
+/** The worse of "money spent" and "money spent and ordered", so a slice whose orders will break its budget is never called on track. */
+export function sliceHealth(slice: BudgetSlice): Health {
+  const spent = healthOf(slice.health);
+  const promised = slice.forecastHealth === undefined ? spent : healthOf(slice.forecastHealth);
+  return HEALTH_PRESENTATION[promised].severity < HEALTH_PRESENTATION[spent].severity
+    ? promised
+    : spent;
+}
+
+/** The chip of one slice. When only the orders make it worse, it says so. A budget nothing has touched is "Not started". */
+export function presentSlice(slice: BudgetSlice): HealthPresentation {
+  const spent = healthOf(slice.health);
+  const worst = sliceHealth(slice);
+  const base = HEALTH_PRESENTATION[worst];
+  if (worst === 'OnTrack' && slice.actualMinor === 0 && !slice.committedMinor)
+    return { ...HEALTH_PRESENTATION.NoActivity, label: 'Not started' };
+  if (worst === spent) return worst === 'Unbudgeted' ? { ...base, label: 'No budget' } : base;
+  const withOrders: Partial<Record<Health, string>> = {
+    OverBudget: 'Over with orders',
+    Unbudgeted: 'Ordered, no budget',
+    NearLimit: 'Near limit with orders',
+  };
+  return { ...base, label: withOrders[worst] ?? base.label };
 }
 
 /** Rows ordered worst first (over budget, unbudgeted, near limit, on track, no activity), then by name. */

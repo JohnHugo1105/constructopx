@@ -1,14 +1,13 @@
 :host {
   display: block;
-  // The timeline appears when this view itself is wide enough, whatever the screen (a side rail can take a laptop's room).
+  // The rows lie beside their bars when this view itself is wide enough, whatever the screen (the menu takes a laptop's room).
   container-type: inline-size;
 }
 
-// The sentences that explain the plan. A warning is also in the words ("behind"), never colour alone.
 .facts {
   display: grid;
   gap: var(--space-2);
-  margin: var(--space-3) 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -17,10 +16,10 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  margin: 0;
 }
 
 .facts__icon {
+  flex: none;
   margin-top: 2px;
   color: var(--color-text-muted);
 }
@@ -29,82 +28,208 @@
   color: var(--color-warning);
 }
 
-.actions,
-.activity__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.actions {
-  margin-top: var(--space-4);
+.facts__icon--good {
+  color: var(--color-success);
 }
 
 .activities {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  border-top: 1px solid var(--color-border);
 }
 
-.activity p {
-  margin: 0;
+// One activity: what and when, its bar on the shared date axis, how far it is, and what can be done with it. The bar repeats the dates and
+// the percent that are written beside it, so it is hidden from screen readers.
+.activity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 12px 14px;
 }
 
-.activity__note {
+.activity__text {
+  display: grid;
+  gap: 2px;
+  color: var(--color-text-muted);
   font-size: var(--text-sm);
-  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
+.activity__name {
+  color: var(--color-text);
+  font-size: var(--text-md);
+}
+
+.activity__note,
 .activity__late {
+  color: var(--color-warning);
   font-weight: 600;
 }
 
-// The timeline: a bar per activity on one date axis, filled to its percent complete, with today as a line. Phones get the plain
-// list above; the same dates and percent are written in words on every card, so the drawing is decoration (aria-hidden).
-.track {
-  display: none;
-  position: relative;
-  height: 22px;
-  margin-top: var(--space-1);
-  border-radius: var(--radius-sm, 4px);
-  background: var(--color-surface-2);
+.activity__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  grid-column: 1 / -1;
 }
 
-@container (min-width: 40rem) {
-  .track {
-    display: block;
-  }
+.activity__more {
+  grid-row: 1;
+  grid-column: 2;
+  margin-right: -8px;
+}
+
+.track {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 34px;
 }
 
 .track__bar {
   position: absolute;
-  top: 3px;
-  height: 12px;
-  border: 1px solid var(--color-brand);
-  border-radius: 3px;
-  background: var(--color-surface);
+  top: calc(50% - 9px);
+  height: 18px;
+  border-radius: 4px;
+  background: var(--ruler-soft);
   overflow: clip;
 }
 
 .track__fill {
   display: block;
   height: 100%;
-  background: var(--color-brand);
+  background: var(--ruler-solid);
 }
 
 .track__baseline {
   position: absolute;
-  bottom: 2px;
-  height: 3px;
+  top: calc(50% + 11px);
+  height: 4px;
   border-radius: 2px;
-  background: var(--color-text-muted);
+  background: var(--chart-plan);
 }
 
 .track__today {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 0;
-  // allow-one-side-border: the "today" line is a data mark inside the chart, not an edge of a card or row.
-  border-left: 2px dashed var(--color-text);
+  width: 2px;
+  margin-left: -1px;
+  background: var(--color-brand);
+}
+
+.activity--axis {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  i {
+    width: 16px;
+    height: 10px;
+    border-radius: 2px;
+  }
+}
+
+.legend__done {
+  background: var(--ruler-solid);
+}
+
+.legend__planned {
+  background: var(--ruler-soft);
+}
+
+.legend .legend__baseline {
+  height: 4px;
+  background: var(--chart-plan);
+}
+
+.legend .legend__today {
+  width: 2px;
+  height: 16px;
+  background: var(--color-brand);
+}
+
+.months {
+  position: relative;
+  grid-column: 1 / -1;
+  height: 26px;
+  font-stretch: var(--stretch-condensed);
+
+  span {
+    position: absolute;
+    white-space: nowrap;
+  }
+}
+
+@container (min-width: 48rem) {
+  .activity {
+    grid-template-columns: 18rem minmax(0, 1fr) 8rem 44px;
+    gap: 0 18px;
+    align-items: center;
+    padding: 0 20px;
+  }
+
+  .activity--fixed {
+    grid-template-columns: 18rem minmax(0, 1fr) 8rem;
+  }
+
+  .activity > * {
+    grid-row: 1;
+  }
+
+  .activity__text {
+    padding-block: 10px;
+  }
+
+  .activity__text,
+  .legend {
+    grid-column: 1;
+  }
+
+  .track,
+  .months {
+    grid-column: 2;
+  }
+
+  .activity__state {
+    grid-column: 3;
+  }
+
+  .activity__more {
+    grid-column: 4;
+  }
+
+  // The bar's column is as high as the row, so the line for today runs through all of them.
+  .track {
+    align-self: stretch;
+    height: auto;
+    min-height: 58px;
+  }
+
+  .activity__state {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .activity--axis {
+    padding-block: 6px;
+  }
+
+  .months {
+    height: 22px;
+  }
 }

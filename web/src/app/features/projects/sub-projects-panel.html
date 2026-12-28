@@ -15,7 +15,11 @@
 
   @if (rows().length === 0) {
     <p class="text-muted">
-      No sub-projects yet. Add one when you split the work into buildings or phases.
+      {{
+        context.canManage()
+          ? 'No sub-projects yet. Add one when you split the work into buildings or phases.'
+          : 'This project is not split into sub-projects.'
+      }}
     </p>
   } @else {
     <ul class="sub-list">

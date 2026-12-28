@@ -1,4 +1,4 @@
-import { formatBps, formatBpsInput, parsePercentInput } from './percent';
+import { formatBps, formatBpsInput, formatBpsWhole, parsePercentInput } from './percent';
 
 describe('percent and basis points', () => {
   it('reads a typed percent as basis points', () => {
@@ -15,6 +15,16 @@ describe('percent and basis points', () => {
     expect(parsePercentInput('twelve')).toBeNull();
     expect(parsePercentInput('12.345')).toBeNull();
     expect(parsePercentInput('-3')).toBeNull();
+  });
+
+  it('rounds to a whole percent, and never calls started work 0% or unfinished work 100%', () => {
+    expect(formatBpsWhole(3325)).toBe('33%');
+    expect(formatBpsWhole(3350)).toBe('34%');
+    expect(formatBpsWhole(0)).toBe('0%');
+    expect(formatBpsWhole(1)).toBe('under 1%');
+    expect(formatBpsWhole(9999)).toBe('99%');
+    expect(formatBpsWhole(10_000)).toBe('100%');
+    expect(formatBpsWhole(11_800)).toBe('118%');
   });
 
   it('writes basis points as a percent without trailing zeros', () => {

@@ -16,6 +16,9 @@ export interface ReceivingOrderListItem {
   /** NotReceived or PartlyReceived: an order with nothing left to receive is not listed. */
   readonly deliveryState: DeliveryState;
   readonly version: number;
+  /** The first thing on the order, and how many things there are, so the list says what is coming. */
+  readonly firstLine?: string | null;
+  readonly lineCount?: number;
 }
 
 /** A page of the orders awaiting delivery. `orderCount` is how many wait in all, across every page. */

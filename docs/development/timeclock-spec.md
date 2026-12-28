@@ -9,7 +9,7 @@ Read first: `AGENTS.md`, `docs/development/philippine-practice-spec.md` section 
 `docs/development/commercial-control-spec.md` sections 1, 3 and 4 (conventions), `docs/development/coordination-spec.md` sections 4 (the
 capability model) and 9 (how a feature adds a group to Needs action), `docs/business-rules.md` section 6 (attendance, pay, day types,
 night hours) and the access section. Study the attendance code (`ConstructOPX.Domain/Features/Payroll/AttendanceEntry.cs`, the attendance
-service and endpoints, the project Team tab and its attendance sheet in `web/src/app/features/workforce`) and the **bonds register** for the
+service and endpoints, the project's Crew tab and its attendance sheet in `web/src/app/features/workforce`) and the **bonds register** for the
 new-feature patterns.
 
 ## 1. What is built, and the assumption about the machines
@@ -83,7 +83,7 @@ be added), and a native app.
   worker's **name in large type**, "Time in 7:02 am" or "Time out 5:03 pm" (words and an icon, a colour, and an optional beep: never colour alone), or a plain refusal ("This badge isn't
   active. See your supervisor."). **If the server cannot be reached the scan is kept on the device with its real time and a visible "N scans waiting to send", and it sends itself every 30 seconds**
   (a timer is fine here); the page shows nothing but the scan and the time. It shows no other worker data. Plain words, big targets, works at tablet and phone size.
-* **Review** (`/time-clock`, reachable from the Workers area and from the project Team tab's attendance section): pick a project and a date (default: the earliest date waiting); a row per
+* **Review** (`/time-clock`, the Time clock tab under People, also reachable from the project's Crew tab): pick a project and a date (default: the earliest date waiting); a row per
   worker with in, out, break, hours, proposed overtime (a checkbox to approve), exception chips with words, "Already recorded" muted; "Confirm" per row and "Confirm all clean rows" as the one primary action;
   add a missing punch with a reason; void a punch with a reason.
 * **Badges** (`/time-clock/badges`): choose workers (or "everyone without a code"), see the cards (company name, worker name, employee number, job title, **a Code 128 barcode and a QR code of the

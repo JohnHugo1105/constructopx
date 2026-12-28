@@ -1,6 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -8,7 +7,6 @@ import { Observable, of } from 'rxjs';
 import { PagedResult } from '../../core/api/paged-result';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { buttonNamed, settle, text, texts } from '../../testing/dom';
 import { pageOf, signInForTest } from '../../testing/session-fixture';
 import { PayrollApi } from './payroll-api';
@@ -19,11 +17,7 @@ import { PayrollListParams, PayrollRunListItem } from './payroll.models';
 const READER = [Permission.projectsRead, Permission.payrollRead];
 const PREPARER = [...READER, Permission.payrollRun];
 
-async function open(
-  items: readonly PayrollRunListItem[],
-  permissions: readonly string[],
-  tablet = true,
-) {
+async function open(items: readonly PayrollRunListItem[], permissions: readonly string[]) {
   const list = vi.fn((params: PayrollListParams): Observable<PagedResult<PayrollRunListItem>> => {
     void params;
     return of(pageOf(items));
@@ -34,7 +28,6 @@ async function open(
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: PayrollApi, useValue: { list } },
-      { provide: Viewport, useValue: { isTablet: signal(tablet), isDesktop: signal(true) } },
     ],
   });
   await signInForTest(TestBed.inject(SessionState), TestBed.inject(HttpTestingController), {
@@ -67,34 +60,20 @@ describe('PayrollPage', () => {
     );
 
     expect(list).toHaveBeenCalledWith({ page: 1, pageSize: 25 });
-    const rows = root.querySelectorAll('tbody tr');
-    expect(texts(rows[0]!, 'th, td')).toEqual([
+    const rows = root.querySelectorAll('[aria-labelledby="runs-heading"] a.list-row');
+    expect(
+      texts(rows[0]!, '.list-row__title, .list-row__sub, app-status-chip, .list-row__end b'),
+    ).toEqual([
       '18 Oct to 31 Oct 2026',
+      '2 workers, gross pay ₱12,625.00, deductions ₱150.00',
       'Draft',
-      '2 workers',
-      '₱12,625.00',
-      '₱150.00',
       '₱12,475.00',
     ]);
-    expect(texts(rows[1]!, 'th, td')).toEqual([
-      '4 Oct to 17 Oct 2026',
-      'Approved',
-      '1 worker',
-      '₱5,000.00',
-      '₱0.00',
-      '₱5,000.00',
-    ]);
-    expect(rows[0]!.querySelector('th a')!.getAttribute('href')).toBe('/payroll/run1');
-  });
-
-  it('shows cards with the same facts on a phone', async () => {
-    const { root } = await open([listRun()], READER, false);
-
-    expect(root.querySelector('table')).toBeNull();
-    const card = root.querySelector('.row-card')!;
-    expect(text(card, '.row-card__title')).toBe('18 Oct to 31 Oct 2026');
-    expect(text(card, 'app-status-chip')).toBe('Draft');
-    expect(text(card, '.run__net')).toBe('Net pay₱12,475.00');
+    expect(text(rows[0]!, '.list-row__note')).toBe('net pay');
+    // A payroll without deductions does not mention them.
+    expect(text(rows[1]!, '.list-row__sub')).toBe('1 worker, gross pay ₱5,000.00');
+    expect(text(rows[1]!, 'app-status-chip')).toBe('Approved');
+    expect(rows[0]!.getAttribute('href')).toBe('/payroll/run1');
   });
 
   it('offers a new payroll run only to a person who prepares payroll', async () => {
@@ -120,12 +99,15 @@ describe('PayrollPage', () => {
       PREPARER,
     );
 
-    expect(text(root, 'tbody th')).toBe('13th-month pay 2026');
+    expect(text(root, '[aria-labelledby="runs-heading"] .list-row__title')).toBe(
+      '13th-month pay 2026',
+    );
     expect(buttonNamed(root, 'New payroll run').className).toContain('primary');
     const thirteenth = buttonNamed(root, '13th-month pay');
     expect(thirteenth.getAttribute('href')).toBe('/payroll/thirteenth-month');
     expect(thirteenth.className).not.toContain('primary');
-    expect(texts(root, '.quiet-link')).toEqual([
+    // What the pay is worked out from stays on the page, below the payrolls it decides.
+    expect(texts(root, '[aria-labelledby="rules-heading"] .list-row__title')).toEqual([
       'Pay rules',
       'Holidays',
       'Contribution and tax tables',

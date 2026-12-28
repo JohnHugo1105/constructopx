@@ -21,23 +21,19 @@
   user-select: none;
   transition:
     background-color var(--duration-fast),
-    border-color var(--duration-fast),
-    transform var(--duration-fast);
+    border-color var(--duration-fast);
 
   &:hover {
     background: var(--color-surface-2);
     text-decoration: none;
   }
 
-  &:active {
-    transform: translateY(1px);
-  }
-
   &:disabled,
   &[aria-disabled='true'] {
-    opacity: 0.55;
+    border-color: var(--color-border);
+    background: var(--color-surface-2);
+    color: var(--color-text-muted);
     cursor: not-allowed;
-    transform: none;
   }
 
   &[aria-busy='true'] {
@@ -57,7 +53,7 @@
   }
 }
 
-.btn--primary {
+.btn--primary:not(:disabled, [aria-disabled='true']) {
   border-color: var(--color-brand);
   background: var(--color-brand);
   color: var(--color-on-brand);
@@ -68,7 +64,7 @@
   }
 }
 
-.btn--danger {
+.btn--danger:not(:disabled, [aria-disabled='true']) {
   border-color: var(--color-danger);
   background: var(--color-danger);
   color: var(--color-on-danger);
@@ -79,7 +75,7 @@
   }
 }
 
-.btn--ghost {
+.btn--ghost:not(:disabled, [aria-disabled='true']) {
   border-color: transparent;
   background: transparent;
   color: var(--color-brand-text);
@@ -94,10 +90,11 @@
 }
 
 // An icon-only button is quiet: neutral until pointed at.
-.btn--ghost.btn--icon {
+.btn--ghost.btn--icon:not(:disabled, [aria-disabled='true']) {
   color: var(--color-text-muted);
 
   &:hover {
+    background: var(--color-surface-2);
     color: var(--color-text);
   }
 }
@@ -106,9 +103,53 @@
   width: 100%;
 }
 
+// On the blue lead panel the main button is white and the second one is an outline.
+.btn--on-panel:not(:disabled, [aria-disabled='true']) {
+  border-color: #ffffff;
+  background: #ffffff;
+  color: #0d3570;
+
+  &:hover {
+    border-color: #dfe9fa;
+    background: #dfe9fa;
+  }
+}
+
+.btn--panel-ghost:not(:disabled, [aria-disabled='true']) {
+  border-color: var(--panel-line);
+  background: transparent;
+  color: var(--panel-text);
+
+  &:hover {
+    background: var(--panel-raise);
+  }
+}
+
 @keyframes btn-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+// A link that stands on its own line as an action ("See all costs"), with a full touch target.
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--touch-target);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-brand-text);
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration-thickness: 2px;
   }
 }
 
@@ -122,7 +163,6 @@
 
 .field__label,
 .field__legend {
-  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-text);
 }
@@ -151,15 +191,17 @@
   }
 }
 
+// 16px text, so a phone does not zoom the page in when the field takes focus.
 .input {
   display: block;
   width: 100%;
-  min-height: var(--touch-target);
-  padding: 10px var(--space-3);
+  min-height: var(--field-height);
+  padding: 10px 14px;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-md);
   background: var(--color-surface);
   color: var(--color-text);
+  font-size: var(--text-md);
   line-height: 1.4;
 
   &::placeholder {
@@ -181,7 +223,8 @@
 }
 
 textarea.input {
-  min-height: 6rem;
+  min-height: 6.5rem;
+  line-height: 1.5;
   resize: vertical;
 }
 
@@ -265,6 +308,7 @@ select.input {
   &:has(input:checked) {
     border-color: var(--color-brand);
     background: var(--color-brand-soft);
+    box-shadow: inset 0 0 0 1px var(--color-brand);
   }
 
   &:has(input:focus-visible) {
@@ -296,6 +340,75 @@ select.input {
   color: var(--color-text-muted);
 }
 
+// A switch between a few views of the same thing: one sunk box, the open view raised inside it. Buttons use `aria-pressed`,
+// links to a view with its own address use `aria-current="page"`.
+.switch {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  gap: 2px;
+  margin: 0;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-2);
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.switch__item {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--touch-target);
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: var(--color-text-muted);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--color-text);
+    text-decoration: none;
+  }
+
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+
+  &[aria-pressed='true'],
+  &[aria-current='page'],
+  &:has(input:checked) {
+    border-color: var(--color-border-strong);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-weight: 600;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  .switch__item {
+    padding-inline: 10px;
+  }
+}
+
+// Four choices still fit side by side on the narrowest phones (360 px).
+@media (max-width: 23.4rem) {
+  .switch__item {
+    padding-inline: 8px;
+  }
+}
+
 // Forms -----------------------------------------------------------------------------------------------------------
 .form {
   display: grid;
@@ -324,10 +437,10 @@ select.input {
 // On phones the main action stays on screen, just above the bottom navigation.
 .form__actions--sticky {
   position: sticky;
-  bottom: var(--bottom-chrome, calc(var(--bottom-nav-height) + var(--safe-bottom)));
+  bottom: var(--bottom-chrome);
   z-index: 5;
-  margin: 0 calc(var(--space-4) * -1);
-  padding: var(--space-3) var(--space-4);
+  margin: 0 calc(var(--card-x, var(--page-gutter)) * -1);
+  padding: var(--space-3) var(--card-x, var(--page-gutter));
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
 
@@ -336,7 +449,7 @@ select.input {
   }
 }
 
-@media (min-width: 64rem) {
+@media (min-width: 48rem) {
   .form__actions--sticky {
     position: static;
     margin: 0;
@@ -348,6 +461,67 @@ select.input {
       flex: 0 0 auto;
     }
   }
+}
+
+// The step a page waits for, always in reach on phones and tablets: it sits just above the bottom navigation, and at the end of the page it
+// takes the space under the page's last part, so no gap opens below it.
+.action-bar {
+  position: sticky;
+  bottom: var(--bottom-chrome);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 calc(var(--page-gutter) * -1) calc(var(--page-end) * -1);
+  padding: 10px var(--page-gutter);
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+
+  > .btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (min-width: 48rem) {
+  .action-bar {
+    justify-content: flex-end;
+
+    > .btn {
+      flex: 0 1 auto;
+      min-width: 12rem;
+    }
+  }
+}
+
+// On a page shorter than the screen the bar still sits at the bottom, where people look for it.
+@media screen {
+  .main:has(> * > .stack--flow > .action-bar) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - var(--header-height));
+
+    > :not(router-outlet) {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    > * > .stack--flow {
+      flex: 1;
+
+      > .action-bar {
+        margin-top: auto;
+      }
+    }
+  }
+}
+
+// What the bar is about, beside its buttons.
+.action-bar__text {
+  flex: 1 1 auto;
+  align-self: center;
+  font-weight: 600;
 }
 
 // A row's tick box with a 44 x 44 tap area (audit UX-9): the input itself is the full target, and the visible box is drawn inside it.
@@ -398,34 +572,6 @@ input.tick {
   }
 }
 
-// A whole-card list row (audit UX-9): room for the chevron, and the title link is a 44px target. The link's stretched overlay makes
-// the card one tap; the chevron says so.
-.row-card:has(.row-link--stretch) {
-  padding-inline-end: calc(var(--space-4) + var(--space-5));
-}
-
-.row-link--stretch {
-  display: inline-flex;
-  align-items: center;
-  min-height: var(--touch-target);
-}
-
-.row-link--stretch::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  right: var(--space-4);
-  width: 10px;
-  height: 10px;
-  margin-top: -5px;
-  // allow-one-side-border: two edges of a rotated square draw the chevron glyph.
-  border-top: 2px solid var(--color-text-muted);
-  // allow-one-side-border: the chevron's second stroke.
-  border-right: 2px solid var(--color-text-muted);
-  transform: rotate(45deg);
-  pointer-events: none;
-}
-
 // The date under a date input, in the app's own format (the Control directive adds it).
 .date-hint {
   display: block;
@@ -440,15 +586,19 @@ input.tick {
 
 // A short "How this works" fold under a group of fields: the long explanation stays one tap away instead of crowding the form.
 details.help {
-  margin-top: var(--space-3);
-
   summary {
     display: flex;
     align-items: center;
+    gap: var(--space-3);
     min-height: var(--touch-target);
     cursor: pointer;
     font-weight: 600;
     color: var(--color-text-muted);
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
   }
 
   p {
@@ -456,4 +606,82 @@ details.help {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }
+}
+
+// A section that starts folded: its heading is the button, with a mark that turns when it opens.
+details.fold {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+
+  > summary {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: 56px;
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-lg);
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  // The short answer beside the heading, so many people never need to open it.
+  > summary > .fold__answer {
+    color: var(--color-text-muted);
+    font-weight: 400;
+  }
+
+  > .fold__body {
+    display: grid;
+    gap: var(--space-3);
+    padding: var(--space-4);
+  }
+
+  &[open] > summary {
+    border-bottom: 1px solid var(--color-border);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  }
+}
+
+// Inside a panel a fold is one more part of that sheet, never a box in a box.
+.panel details.fold {
+  border: 0;
+  border-radius: 0;
+  background: none;
+
+  > summary {
+    min-height: var(--touch-target);
+    padding: 0;
+  }
+
+  > .fold__body {
+    padding: var(--space-2) 0 0;
+  }
+
+  &[open] > summary {
+    border: 0;
+  }
+}
+
+// The mark at the end of a folded heading: it points down, and up while the part is open.
+:is(details:is(.fold, .help, .list-fold) > summary, .list-row[aria-expanded])::after {
+  content: '';
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: -4px 4px 0 auto;
+  border: solid var(--color-text-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform var(--duration-fast);
+}
+
+:is(details:is(.fold, .help, .list-fold)[open] > summary, .list-row[aria-expanded='true'])::after {
+  margin-top: 4px;
+  transform: rotate(-135deg);
 }

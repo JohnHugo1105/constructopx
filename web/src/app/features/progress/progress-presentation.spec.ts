@@ -1,25 +1,92 @@
 import {
-  completeHeadline,
   costIndexSentence,
-  forecastMargin,
-  forecastSentence,
+  finishChange,
   scheduleSentence,
   spentForWorth,
+  standingRows,
+  standingRuler,
   wholePercent,
 } from './progress-presentation';
 import { earnedValueFixture } from './testing/progress-fixtures';
 
-describe('wholePercent and completeHeadline', () => {
-  it('rounds basis points to a whole percent', () => {
+describe('wholePercent', () => {
+  it('rounds basis points to a whole percent, without calling started work nothing or unfinished work done', () => {
     expect(wholePercent(4706)).toBe('47%');
     expect(wholePercent(10000)).toBe('100%');
-    expect(wholePercent(49)).toBe('0%');
+    expect(wholePercent(49)).toBe('under 1%');
+    expect(wholePercent(9960)).toBe('99%');
+    expect(wholePercent(0)).toBe('0%');
     expect(wholePercent(null)).toBe('');
   });
+});
 
-  it('says nothing when there is no budget to measure against', () => {
-    expect(completeHeadline(earnedValueFixture())).toBe('47% complete');
-    expect(completeHeadline(earnedValueFixture({ percentCompleteBps: null }))).toBe('');
+describe('standingRows', () => {
+  const rows = (value = earnedValueFixture(), saved = null as ReturnType<typeof earnedValueFixture> | null) =>
+    standingRows(value, saved, 'PHP');
+
+  it('gives the four figures an update is judged by', () => {
+    expect(rows()).toEqual([
+      { name: 'Likely finish', text: '₱850,000.00', was: '' },
+      { name: 'Against the budget', text: '₱850,000.00 under', was: '' },
+      { name: 'Work done', text: '47%', was: '' },
+      { name: 'Margin you keep', text: '₱2,150,000.00', was: '' },
+    ]);
+  });
+
+  it('says over and on budget in words, and leaves out what is not known', () => {
+    const over = rows(
+      earnedValueFixture({
+        forecastVarianceMinor: -336000000,
+        percentCompleteBps: null,
+        forecastMarginMinor: null,
+      }),
+    );
+
+    expect(over.map((row) => row.name)).toEqual(['Likely finish', 'Against the budget']);
+    expect(over[1]!.text).toBe('₱3,360,000.00 over');
+    expect(rows(earnedValueFixture({ forecastVarianceMinor: 0 }))[1]!.text).toBe('On budget');
+  });
+
+  it('shows what each figure was while unsaved changes move it, and only for the ones that move', () => {
+    const tried = earnedValueFixture({ forecastMinor: 80000000, forecastVarianceMinor: 90000000 });
+
+    expect(rows(tried, earnedValueFixture()).map((row) => row.was)).toEqual([
+      '₱850,000.00',
+      '₱850,000.00 under',
+      '',
+      '',
+    ]);
+  });
+});
+
+describe('finishChange', () => {
+  it('says what unsaved changes do to the finish', () => {
+    const saved = earnedValueFixture();
+    const at = (forecastMinor: number) => finishChange(earnedValueFixture({ forecastMinor }), saved, 'PHP');
+
+    expect(at(80000000)).toBe('₱50K less than before these changes.');
+    expect(at(90000000)).toBe('₱50K more than before these changes.');
+    expect(at(85000000)).toBe('The likely finish stays the same.');
+  });
+});
+
+describe('standingRuler', () => {
+  it('draws the same ruler as the overview, without orders the progress report does not know', () => {
+    const ruler = standingRuler(earnedValueFixture(), 'IncludingVat', 'PHP')!;
+
+    expect(ruler.marks.map((mark) => mark.name)).toEqual(['Budget', 'Likely finish', 'Contract price']);
+    expect(ruler.distance?.text).toBe('₱850K under');
+    expect(ruler.parts.map((part) => part.name)).not.toContain('Ordered, not billed');
+  });
+
+  it('measures against no price, and tells no margin, for a contract price of zero', () => {
+    const value = earnedValueFixture({ contractPriceMinor: 0, forecastMarginMinor: -85000000 });
+
+    expect(standingRuler(value, 'IncludingVat', 'PHP')!.marks.map((mark) => mark.name)).toEqual([
+      'Budget',
+      'Likely finish',
+    ]);
+    expect(standingRows(value, null, 'PHP').map((row) => row.name)).not.toContain('Margin you keep');
   });
 });
 
@@ -80,35 +147,5 @@ describe('scheduleSentence', () => {
     expect(scheduleSentence(13333, 'ProjectDates')?.text).toBe(
       'Ahead of schedule: the work done is 133% of what was planned by today.',
     );
-  });
-});
-
-describe('forecastSentence', () => {
-  it('says how far over or under the budget the forecast is', () => {
-    const over = forecastSentence(earnedValueFixture({ forecastMinor: 2127000000, forecastVarianceMinor: -336000000 }), 'PHP');
-    expect(over).toEqual({
-      text: 'Forecast to finish at ₱21,270,000.00, which is ₱3,360,000.00 over the budget.',
-      tone: 'warning',
-    });
-
-    const under = forecastSentence(earnedValueFixture({ forecastMinor: 85000000, forecastVarianceMinor: 85000000 }), 'PHP');
-    expect(under.text).toBe('Forecast to finish at ₱850,000.00, which is ₱850,000.00 under the budget.');
-    expect(under.tone).toBe('good');
-
-    expect(forecastSentence(earnedValueFixture({ forecastVarianceMinor: 0 }), 'PHP').text).toContain('right on the budget');
-  });
-});
-
-describe('forecastMargin', () => {
-  it('shows the server margin, flags a negative one, and is absent without a contract price', () => {
-    expect(forecastMargin(earnedValueFixture({ forecastMarginMinor: 215000000 }), 'PHP')).toEqual({
-      text: '₱2,150,000.00',
-      negative: false,
-    });
-    expect(forecastMargin(earnedValueFixture({ forecastMarginMinor: -5000 }), 'PHP')).toEqual({
-      text: '-₱50.00',
-      negative: true,
-    });
-    expect(forecastMargin(earnedValueFixture({ forecastMarginMinor: null }), 'PHP')).toBeNull();
   });
 });

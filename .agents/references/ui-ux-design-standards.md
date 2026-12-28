@@ -133,7 +133,9 @@ Remove or fold copy that uses up the person's attention without helping a real d
   to the end user.
 - One time zone, one date style, one money style. Business dates are Philippine time (Asia/Manila) unless the
   organization is configured otherwise. Dates read "3 Dec 2026", never with seconds. Money reads "₱1,250,000.00"
-  through the shared money formatter (`web/src/app/shared/presentation/money.ts`), never hand-formatted.
+  through the shared money formatter (`web/src/app/shared/presentation/money.ts`), never hand-formatted. The short form
+  ("₱12.2M") is only for a headline, a ruler or a chart, and only where the exact amount is on the same page or one step
+  away (section 9).
 
 ## 3. Forms, fields and controls
 
@@ -309,3 +311,28 @@ Match the depth to the change. For any user-facing change, confirm:
 
 For materially changed workflows, also run the `ui-ux-pro` skill against the rendered page and include accessibility
 and responsive evidence in the completion report.
+
+## 9. The house style (Blueprint)
+
+How ConstructOPX applies the sections above. Reuse these parts before making a new one; the tokens are in
+`web/src/styles/_tokens.scss`, the shared classes beside it, and the components under `web/src/app/shared/ui/`.
+
+**Look.** A light, quiet page. Blue (`--color-brand`) means "you can act here" and nothing else. Type is IBM Plex Sans,
+served by the app itself; figures on rulers and charts use its narrow width. Light and dark come from the same tokens.
+
+**Six places.** Today, Projects, Money, People, Stock and Company, in that order, on the side rail (from 48rem) and the
+phone bar, where **Record** sits in the middle. A person sees only the places their role can use. The lists inside a place
+are its tabs. A project has five tabs: Overview, Money, Progress, Site and Documents.
+
+| Part | Rule |
+| --- | --- |
+| Lead panel (`app-lead-panel` with `app-ruler`) | At most one on a page, at the top, on Today and a project's Overview. It answers the reader's first question in one sentence, draws the figures behind it to one scale, and offers the next step. The server works out every figure. |
+| Lists (`.rows`, `.list-row`) | Rows on one sheet, never boxes inside boxes. What it is on the first line; number, party, place and date below, separated by commas, not dots. One amount at the end. A status chip appears only when the state is not the normal one. |
+| Something that no longer counts | The row gets `.list-row--void`, an amount in a table or a sentence `.amount--void`: muted and struck, with the status chip saying why. |
+| Record page (order, bill, subcontract, change, payroll, bond) | Named by what it is; its number and party below. The verdict comes first: status, amount, what that means now, the reason if it was called off (`.verdict__reason`), and one primary step. On phones the steps sit in `.action-bar` at the bottom. Quiet actions go in `app-more-menu`. |
+| Steps of a record (`app-steps`) | Only where there really is an order to follow, such as a payroll run. |
+| Tables | Where people compare columns, and only where they fit: `injectMinWidth()` measures the component's own room and draws rows otherwise. |
+| Late | One rule and one word everywhere (`shared/presentation/delivery.ts`): past its expected date and not all here is "Late", in the danger tone. |
+| Read-only record or project | Said once, at the top. The parts below do not repeat it; their empty states say what is true ("No costs were recorded before it was archived"). |
+| Could not load | The part says so with "Try again" (`app-api-error-alert`, or `app-retry-line` in a side panel) and is never drawn as empty. When nothing on the page arrived, one message covers it. |
+| Menus and dialogs | `app-menu` and `app-dialog`: the first field gets the focus, a confirmation focuses Cancel, and the menu opens where there is room. |

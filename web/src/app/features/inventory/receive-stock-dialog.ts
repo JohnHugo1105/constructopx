@@ -21,8 +21,8 @@ import { dateNotAfter, dateNotBefore, greaterThanZero } from './stock-validators
     <app-dialog [hasChanges]="form.dirty" title="Receive more stock" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p>
-          <strong>{{ item().description }}</strong>
-          <span class="text-muted"> · The new stock goes into the warehouse.</span>
+          <strong>{{ item().description }}</strong><br />
+          <span class="text-muted">The new stock goes into the warehouse.</span>
         </p>
 
         @if (error(); as problem) {

@@ -47,6 +47,8 @@ export interface ProgressDivision {
   readonly percentBps: number | null;
   /** How many budget lines the division holds. The lines themselves come a page at a time (ProgressApi.lines). */
   readonly lineCount: number;
+  /** How many of them nobody has recorded progress on yet. */
+  readonly notUpdatedCount?: number;
   /** Empty in the report; kept so a report can still carry them. */
   readonly lines: readonly ProgressLine[];
 }
@@ -94,6 +96,9 @@ export interface RecordProgressRequest {
   readonly lines: readonly ProgressLineRequest[];
   readonly clientRequestId: string;
 }
+
+/** Percentages a person is trying out before saving them. */
+export type PreviewProgressRequest = Pick<RecordProgressRequest, 'asOfDate' | 'lines'>;
 
 export interface RecordProgressResult {
   readonly asOfDate: string;

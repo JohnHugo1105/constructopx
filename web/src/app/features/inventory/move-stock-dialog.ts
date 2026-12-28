@@ -55,7 +55,7 @@ import { dateNotAfter, dateNotBefore, greaterThanZero } from './stock-validators
         <p class="item-line">
           <strong>{{ item().description }}</strong>
           @if (item().serialNumber) {
-            <span class="text-muted"> · Serial {{ item().serialNumber }}</span>
+            <br /><span class="text-muted">Serial {{ item().serialNumber }}</span>
           }
         </p>
 

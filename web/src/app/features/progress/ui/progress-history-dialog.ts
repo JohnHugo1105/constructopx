@@ -39,7 +39,7 @@ const PAGE_SIZE = 10;
                     <span> on {{ item.date }}</span>
                   </p>
                   <p class="history__meta text-small text-muted">
-                    {{ item.by }} · saved {{ item.saved }}
+                    {{ item.by }}, saved {{ item.saved }}
                   </p>
                   @if (item.note) {
                     <p class="history__note">{{ item.note }}</p>

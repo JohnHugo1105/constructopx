@@ -6,6 +6,8 @@ import {
   categoryRules,
   formatQuantity,
   isSinglePiece,
+  itemWords,
+  placesWords,
   quantityWithUnit,
 } from './inventory-presentation';
 import { onProject, warehouse } from './inventory.fixtures';
@@ -38,6 +40,30 @@ describe('categoryRules: single pieces and counted tools', () => {
       serialRequired: false,
       fixedQuantity: null,
     });
+  });
+});
+
+describe('an item in a row', () => {
+  const item = {
+    category: 'Machinery',
+    status: 'Active',
+    brand: 'Komatsu',
+    serialNumber: 'PC200-8',
+  } as const;
+
+  it('says what it is, and its state only when it is retired', () => {
+    expect(itemWords(item)).toBe('Machinery, Komatsu, serial PC200-8');
+    expect(itemWords({ ...item, brand: null, serialNumber: null })).toBe('Machinery');
+    expect(itemWords({ ...item, status: 'Retired' })).toBe(
+      'Machinery, Komatsu, serial PC200-8, retired',
+    );
+  });
+
+  it('says where the pieces are, or that there are none', () => {
+    expect(placesWords([warehouse(14), onProject(10)])).toBe(
+      'Warehouse 14, Riverside Residences 10',
+    );
+    expect(placesWords([])).toBe('No stock anywhere');
   });
 });
 

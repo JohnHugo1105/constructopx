@@ -100,7 +100,7 @@ function placeOf(assignment: WorkerAssignment): string {
     }
 
     .posting__place {
-      font-weight: 650;
+      font-weight: 600;
     }
 
     .posting__actions {
@@ -111,7 +111,7 @@ function placeOf(assignment: WorkerAssignment): string {
     }
 
     .posting__actions > .btn {
-      flex: 1 1 14rem;
+      flex: 1 1 auto;
     }
 
     .posting__note {

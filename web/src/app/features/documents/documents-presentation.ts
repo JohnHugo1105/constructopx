@@ -121,8 +121,8 @@ export function fileProblem(
   return null;
 }
 
-/** What a version is, in one line: "Version 2 · PDF, 1.2 MB · Ana Reyes, 3 Dec 2026" or "Version 1 · Link · …". */
-export function versionLine(version: DocumentVersion, timeZone: string): string {
+/** What a version is, in one line: "Version 2, PDF, 1.2 MB, added by Ana Reyes on 3 Dec 2026". An `only` version needs no number. */
+export function versionLine(version: DocumentVersion, timeZone: string, only = false): string {
   const what =
     version.kind === 'Link'
       ? 'Link'
@@ -130,8 +130,10 @@ export function versionLine(version: DocumentVersion, timeZone: string): string 
           .filter(Boolean)
           .join(', ');
   const day = formatDate(todayIn(timeZone, new Date(version.addedAtUtc)));
-  const who = version.addedByName ?? 'Someone';
-  return [`Version ${version.number}`, what, `${who}, ${day}`].filter(Boolean).join(' · ');
+  const who = version.addedByName ?? 'someone';
+  return [only ? '' : `Version ${version.number}`, what, `added by ${who} on ${day}`]
+    .filter(Boolean)
+    .join(', ');
 }
 
 /** The words on a version's open button: a file downloads, a link opens where it is kept. */

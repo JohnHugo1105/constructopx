@@ -16,10 +16,13 @@
 
     @if (card(); as baseline) {
       @if (baseline.locked) {
-        <section class="card stack" aria-labelledby="baseline-heading">
-          <div class="panel-head">
-            <h2 id="baseline-heading" class="card__title">Budget baseline</h2>
-            <app-status-chip label="Locked" tone="info" icon="lock" />
+        <section class="panel" aria-labelledby="baseline-heading">
+          <div class="panel__head">
+            <div>
+              <h2 id="baseline-heading" class="panel__title">Budget and contract price</h2>
+              <p class="text-muted">{{ baseline.view.sentence }} Amounts include VAT.</p>
+            </div>
+            <app-status-chip label="Budget locked" tone="info" icon="lock" />
           </div>
           <table class="baseline-table">
             <caption class="visually-hidden">
@@ -46,25 +49,40 @@
               }
             </tbody>
           </table>
-          <p class="text-small">{{ baseline.view.sentence }} Amounts include VAT.</p>
-          @if (baseline.view.pending; as pending) {
-            <p class="text-small text-muted">{{ pending }}</p>
-          }
           @if (!baseline.view.reconciles) {
-            <app-alert tone="warning" title="The budget lines don't add up to the baseline">
+            <app-alert
+              class="panel__body"
+              tone="warning"
+              title="The budget lines don't add up to the baseline"
+            >
               The active budget lines differ from the original plus the approved changes. Ask an
               administrator to check this project.
             </app-alert>
           }
-          <p class="text-muted text-small">{{ baseline.since }}</p>
-          @if (baseline.canUnlock) {
-            <div>
+          <div class="panel__foot">
+            <p class="text-muted text-small">
+              {{ baseline.since }}
+              @if (baseline.view.pending; as pending) {
+                {{ pending.count }}:
+                @for (part of pending.effect; track part) {
+                  <span class="nowrap">{{ part }}{{ $last ? '.' : ',' }}</span
+                  >{{ ' ' }}
+                }
+              }
+            </p>
+            @if (baseline.canUnlock) {
               <button appButton variant="ghost" type="button" (click)="unlocking.set(true)">
                 Unlock the budget
               </button>
-            </div>
-          }
+            }
+          </div>
         </section>
+      } @else if (context.isArchived()) {
+        <app-empty-state
+          icon="lock"
+          title="The budget was never locked"
+          message="Without an original budget there were no change orders to record before this project was archived."
+        />
       } @else {
         <section class="card stack" aria-labelledby="baseline-heading">
           <h2 id="baseline-heading" class="card__title">The budget is not locked yet</h2>
@@ -75,8 +93,8 @@
           </p>
           @if (baseline.lines === 0) {
             <p class="text-muted text-small">
-              Add the budget lines on the
-              <a routerLink="../budget">Budget tab</a> first.
+              Add the budget lines in
+              <a routerLink="../budget">Budget</a> first.
             </p>
           } @else if (canApprove()) {
             <div>
@@ -85,7 +103,7 @@
                 Lock the budget
               </button>
             </div>
-          } @else if (!context.isArchived()) {
+          } @else {
             <p class="text-muted text-small">A project manager can lock it.</p>
           }
         </section>
@@ -94,7 +112,7 @@
       <app-skeleton variant="card" [lines]="3" label="Loading the budget baseline" />
     }
 
-    @if (context.isArchived()) {
+    @if (context.isArchived() && card()?.locked) {
       <p class="text-muted text-small">
         This project is archived, so its baseline and change orders can't change.
       </p>
@@ -111,9 +129,9 @@
 
     @if (orders(); as list) {
       @if (list.total > 0) {
-        <section class="stack" aria-labelledby="orders-heading">
-          <div class="panel-head">
-            <h2 id="orders-heading" class="card__title">Change orders</h2>
+        <section class="panel" aria-labelledby="orders-heading">
+          <div class="panel__head">
+            <h2 id="orders-heading" class="panel__title">Change orders</h2>
             @if (canCreate()) {
               <button appButton variant="primary" type="button" (click)="creating.set(true)">
                 <app-icon name="plus" [size]="18" />
@@ -121,44 +139,44 @@
               </button>
             }
           </div>
-          <ul class="card-list">
+          <ul class="rows">
             @for (row of rows(); track row.item.id) {
               <li>
                 <a
-                  class="row-card order-row"
+                  class="list-row list-row--plain"
+                  [class.list-row--void]="row.dropped"
                   routerLink="."
                   [queryParams]="{ order: row.item.id }"
                   queryParamsHandling="merge"
                 >
-                  <span class="row-card__head">
-                    <span class="row-card__title">{{ row.label }} · {{ row.item.title }}</span>
+                  <span class="list-row__text">
+                    <span class="list-row__title">{{ row.item.title }}</span>
+                    <span class="list-row__sub">{{ row.about }}</span>
+                  </span>
+                  <span class="list-row__tag">
                     <app-status-chip
                       [label]="row.status.label"
                       [tone]="row.status.tone"
                       [icon]="row.status.icon"
                     />
                   </span>
-                  <span class="text-small order-row__effect">
-                    @for (part of row.effect; track $index) {
-                      @if (!$first) {
-                        <span aria-hidden="true"> · </span>
-                      }
-                      <span class="nowrap">{{ part }}</span>
+                  <span class="list-row__end effect">
+                    @for (part of row.effect; track part) {
+                      <span>{{ part }}</span>
                     }
                   </span>
-                  <span class="text-muted text-small">{{ row.when }}</span>
                 </a>
               </li>
             }
           </ul>
-          <app-pager
-            [page]="page()"
-            [pageSize]="pageSize"
-            [total]="list.total"
-            noun="change orders"
-            (pageChange)="setPage($event)"
-          />
         </section>
+        <app-pager
+          [page]="page()"
+          [pageSize]="pageSize"
+          [total]="list.total"
+          noun="change orders"
+          (pageChange)="setPage($event)"
+        />
       } @else if (canCreate()) {
         <app-empty-state
           icon="contract"

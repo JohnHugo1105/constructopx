@@ -66,6 +66,8 @@ export interface ProjectBilling {
   readonly terms: BillingTerms;
   readonly vatRateBps: number;
   readonly bills: PagedResult<BillListItem>;
+  /** The tax the client kept back on issued bills (withholding and withheld VAT). */
+  readonly taxWithheldMinor?: number;
 }
 
 export interface BillPayment {
@@ -173,6 +175,8 @@ export interface Receivables {
   readonly outstandingMinor: number;
   readonly overdueMinor: number;
   readonly retentionHeldMinor: number;
+  /** What clients have paid on issued bills so far, over every project. */
+  readonly collectedMinor?: number;
   readonly rows: PagedResult<ReceivableRow>;
 }
 

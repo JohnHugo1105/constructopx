@@ -14,7 +14,6 @@ import { SessionState } from '../../core/session/session-state';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
-import { Control } from '../../shared/ui/form-field/control';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { PayrollRunState } from './payroll-run-state';
@@ -27,7 +26,7 @@ import { payslipPeriod, payslipsOf, payslipsUnavailable } from './payslip-rules'
  */
 @Component({
   selector: 'app-payslips-page',
-  imports: [RouterLink, PageHeader, Alert, ApiErrorAlert, Button, Control, Skeleton],
+  imports: [RouterLink, PageHeader, Alert, ApiErrorAlert, Button, Skeleton],
   providers: [PayrollRunState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
@@ -60,11 +59,10 @@ import { payslipPeriod, payslipsOf, payslipsUnavailable } from './payslip-rules'
             </p>
           </div>
         } @else {
-          <div class="card stack payslips-controls">
-            <p class="payslips-muted">{{ period() }}</p>
-            <label class="payslips-pick">
-              <span class="payslips-pick__label">Worker</span>
-              <select appControl [value]="selectedId()" (change)="choose($event)">
+          <div class="card payslips-choose payslips-controls">
+            <label class="field payslips-pick">
+              <span class="field__label">Worker</span>
+              <select class="input" [value]="selectedId()" (change)="choose($event)">
                 @for (slip of slips(); track slip.workerId) {
                   <option [value]="slip.workerId" [selected]="slip.workerId === selectedId()">
                     {{ slip.workerName }} ({{ slip.employeeNumber }})
@@ -92,7 +90,7 @@ import { payslipPeriod, payslipsOf, payslipsUnavailable } from './payslip-rules'
                 </header>
                 <p class="payslip__worker">
                   <strong>{{ slip.workerName }}</strong>
-                  <span class="payslips-muted">{{ slip.employeeNumber }} · {{ slip.designation }}</span>
+                  <span class="payslips-muted">{{ slip.employeeNumber }}, {{ slip.designation }}</span>
                 </p>
 
                 <h3 class="payslip__section">Earnings</h3>
@@ -144,23 +142,29 @@ import { payslipPeriod, payslipsOf, payslipsUnavailable } from './payslip-rules'
       font-size: 0.875rem;
     }
 
-    .payslips-pick {
-      display: grid;
-      gap: 0.25rem;
+    .payslips-choose {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: end;
+      max-width: 44rem;
     }
 
-    .payslips-pick__label {
-      font-weight: 600;
+    .payslips-pick {
+      flex: 1 1 16rem;
     }
 
     .payslips-actions {
-      display: grid;
+      display: flex;
+      flex: 0 1 auto;
+      flex-wrap: wrap;
       gap: 0.5rem;
     }
 
     .payslips-sheet {
       display: grid;
       gap: 1rem;
+      max-width: 44rem;
       margin-top: 1rem;
     }
 
@@ -216,13 +220,6 @@ import { payslipPeriod, payslipsOf, payslipsUnavailable } from './payslip-rules'
       font-size: 1.125rem;
     }
 
-    @media (min-width: 640px) {
-      .payslips-actions {
-        grid-auto-flow: column;
-        justify-content: start;
-      }
-    }
-
     @media print {
       @page {
         size: A4;
@@ -246,6 +243,7 @@ import { payslipPeriod, payslipsOf, payslipsUnavailable } from './payslip-rules'
         position: absolute;
         inset: 0 auto auto 0;
         width: 100%;
+        max-width: none;
         display: block;
         margin: 0;
       }

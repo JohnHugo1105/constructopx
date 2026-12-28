@@ -80,7 +80,7 @@ import { WorkerDetail } from './workforce.models';
     }
 
     .cases__title {
-      font-weight: 650;
+      font-weight: 600;
     }
 
     .cases__remarks {
@@ -103,7 +103,7 @@ export class WorkerCasesPanel {
       id: item.id,
       title: item.title,
       when: formatDate(item.caseDate),
-      project: item.projectName ? ` · ${item.projectName}` : '',
+      project: item.projectName ? `, ${item.projectName}` : '',
       remarks: item.remarks,
     })),
   );

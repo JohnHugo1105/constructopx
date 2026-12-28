@@ -59,7 +59,7 @@ export function thirteenthMonthYears(today: string): readonly number[] {
           <div class="choice-list">
             @for (choice of years; track choice) {
               <label class="choice">
-                <input type="radio" formControlName="year" [value]="choice" />
+                <input type="radio" name="year" formControlName="year" [value]="choice" />
                 <span class="choice__text"
                   ><span class="choice__label">{{ choice }}</span></span
                 >

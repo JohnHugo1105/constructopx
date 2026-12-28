@@ -49,11 +49,15 @@ describe('words for files and versions', () => {
 
   it('describes a version in one line in the company time zone', () => {
     expect(versionLine(fileVersion({ number: 2 }), 'Asia/Manila')).toBe(
-      'Version 2 · PDF, 1.2 MB · Ana Reyes, 3 Dec 2026',
+      'Version 2, PDF, 1.2 MB, added by Ana Reyes on 3 Dec 2026',
+    );
+    // The only version needs no number.
+    expect(versionLine(fileVersion(), 'Asia/Manila', true)).toBe(
+      'PDF, 1.2 MB, added by Ana Reyes on 3 Dec 2026',
     );
     expect(
       versionLine(linkVersion({ addedAtUtc: '2026-12-03T17:00:00Z', addedByName: null }), 'Asia/Manila'),
-    ).toBe('Version 1 · Link · Someone, 4 Dec 2026');
+    ).toBe('Version 1, Link, added by someone on 4 Dec 2026');
   });
 
   it('warns early about a type that is not accepted, an empty file and a file over the limit', () => {

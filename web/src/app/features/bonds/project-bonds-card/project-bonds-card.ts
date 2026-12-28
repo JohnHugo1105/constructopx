@@ -24,9 +24,14 @@ import { BondsApi } from '../bonds-api';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visible()) {
-      <section class="card" aria-labelledby="project-bonds-heading">
-        <div class="card__head">
-          <h2 id="project-bonds-heading" class="card__title">Bonds</h2>
+      <section class="panel" aria-labelledby="project-bonds-heading">
+        <div class="panel__head">
+          <div>
+            <h2 id="project-bonds-heading" class="panel__title">Bonds</h2>
+            @if (active().length === 0) {
+              <p class="text-muted">No bond is active on this project.</p>
+            }
+          </div>
           @if (canAdd()) {
             <button appButton type="button" (click)="adding.set(true)">
               <app-icon name="plus" [size]="18" />
@@ -36,11 +41,9 @@ import { BondsApi } from '../bonds-api';
         </div>
         @if (active().length > 0) {
           <app-bond-rows [items]="active()" [showProject]="false" />
-        } @else {
-          <p class="text-small text-muted">No bond is active on this project.</p>
         }
         @if (closedCount() > 0 || archivedNote()) {
-          <p class="text-small text-muted">
+          <p class="rows__note">
             @if (archivedNote()) {
               This project is archived, so bonds can't be added or changed.
             }
@@ -61,32 +64,6 @@ import { BondsApi } from '../bonds-api';
         (dismissed)="adding.set(false)"
         (reloaded)="adding.set(false)"
       />
-    }
-  `,
-  styles: `
-    :host {
-      display: block;
-    }
-
-    .card {
-      display: grid;
-      gap: var(--space-3);
-      padding: var(--space-4);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
-    }
-
-    .card__head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2) var(--space-3);
-    }
-
-    .card__title {
-      font-size: var(--text-lg);
     }
   `,
 })

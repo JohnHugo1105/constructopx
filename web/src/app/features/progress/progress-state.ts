@@ -1,6 +1,6 @@
 import { DestroyRef, Injectable, computed, effect, inject, linkedSignal, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
-import { firstValueFrom, forkJoin } from 'rxjs';
+import { firstValueFrom, forkJoin, switchMap, timer } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { SessionState } from '../../core/session/session-state';
@@ -16,11 +16,19 @@ import {
   isChanged,
   percentProblem,
   placeServerErrors,
-  steppedText,
 } from './progress-draft';
 import { ProgressApi } from './progress-api';
 import { injectProgressView } from './progress-view';
-import { Progress, ProgressDivision, ProgressLine } from './progress.models';
+import {
+  EarnedValue,
+  PreviewProgressRequest,
+  Progress,
+  ProgressDivision,
+  ProgressLine,
+} from './progress.models';
+
+/** How long a figure rests before the server is asked what it does to the finish, so dragging a slider asks once. */
+const TRIAL_WAIT_MS = 250;
 
 /** Lines fetched at a time for one division. */
 export const LINES_PER_PAGE = 40;
@@ -241,6 +249,50 @@ export class ProgressState {
   readonly today = computed(() => todayIn(this.session.timeZoneId()));
   readonly asOfDate = computed(() => this.pickedDate() ?? this.today());
 
+  // ---- What the changes would do to the finish --------------------------------------------------------------------------------
+
+  /** The changed percentages as they would be saved, judged today like the report; null while there is nothing valid to try. */
+  private readonly trial = computed<PreviewProgressRequest | null>(
+    () => {
+      const request = buildRequest(this.changedLines(), this.drafts(), this.today(), '');
+      return request ? { asOfDate: request.asOfDate, lines: request.lines } : null;
+    },
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  private readonly trialResource = rxResource({
+    params: () => {
+      const projectId = this.context.projectId();
+      const trial = this.trial();
+      return projectId && trial ? { projectId, trial } : undefined;
+    },
+    stream: ({ params }) =>
+      timer(TRIAL_WAIT_MS).pipe(switchMap(() => this.api.preview(params.projectId, params.trial))),
+  });
+  /**
+   * The figures with the unsaved changes, worked out by the server like the saved ones. The last answer stays while the next is awaited,
+   * and goes when that one fails: it was about other changes.
+   */
+  readonly tried = linkedSignal<
+    {
+      readonly trying: boolean;
+      readonly failed: boolean;
+      readonly value: EarnedValue | undefined;
+    },
+    EarnedValue | null
+  >({
+    source: () => ({
+      trying: this.trial() !== null,
+      failed: this.trialResource.error() !== undefined,
+      value: this.trialResource.hasValue() ? this.trialResource.value() : undefined,
+    }),
+    computation: ({ trying, failed, value }, previous) =>
+      trying && !failed ? (value ?? previous?.value ?? null) : null,
+  }).asReadonly();
+  readonly trying = computed(() => this.trial() !== null && this.trialResource.isLoading());
+  readonly tryFailed = computed(
+    () => this.trial() !== null && this.trialResource.error() !== undefined,
+  );
+
   readonly saving = signal(false);
   /** A failure that is not about one field: a stale figure, an archived project, the server being down. */
   readonly saveError = signal<ApiError | null>(null);
@@ -263,10 +315,6 @@ export class ProgressState {
 
   setPercentText(line: ProgressLine, text: string): void {
     this.update(line, { text, note: this.draftOf(line.budgetLineId)?.note ?? '' });
-  }
-
-  step(line: ProgressLine, direction: 1 | -1): void {
-    this.setPercentText(line, steppedText(line, this.draftOf(line.budgetLineId), direction));
   }
 
   setNote(line: ProgressLine, note: string): void {

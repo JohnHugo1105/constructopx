@@ -13,13 +13,13 @@ import { Icon } from '../../../shared/ui/icon/icon';
 import { Pager } from '../../../shared/ui/pager/pager';
 import { SearchBox } from '../../../shared/ui/search-box/search-box';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
+import { contractPriceOf } from '../../projects/contract-price';
 import { ProjectContext } from '../../projects/project-context';
 import { CostingApi } from '../costing-api';
 import { costSummaryExportUrl, budgetLinesExportUrl } from '../costing-exports';
 import { CostingReferenceState } from '../costing-reference';
-import { BudgetLine, isForecastOver } from '../costing.models';
-import { describeBasis } from '../figures';
-import { CostPosition } from '../ui/cost-position';
+import { BudgetLine } from '../costing.models';
+import { SEARCH_FROM, describeTotals, voidedSwitch } from '../list-totals';
 import { FilterToggle } from '../ui/filter-toggle';
 import { LineDialog } from '../ui/line-dialog';
 import { ReasonDialog } from '../../../shared/ui/reason-dialog/reason-dialog';
@@ -29,10 +29,12 @@ import { CostBreakdown } from './cost-breakdown';
 
 type DialogState = { readonly kind: 'add' } | { readonly kind: 'edit'; readonly line: BudgetLine };
 
+const LINES = { one: 'line', many: 'lines' };
+
 /**
- * A project's Budget tab: where the project stands (budget, spent, remaining, health, margins), where the money goes, and the
- * budget lines with filters and totals. People with `costs.write` can add, edit and remove lines unless the project is
- * archived; everyone else sees the same figures without the buttons.
+ * A project's Budget: what each part of the work was given, has cost and has on order, what is left, and the budget lines behind it.
+ * People with `costs.write` can add, edit and void lines unless the project is archived or its budget is locked; everyone else sees the
+ * same figures without the buttons.
  */
 @Component({
   selector: 'app-project-budget-tab',
@@ -47,7 +49,6 @@ type DialogState = { readonly kind: 'add' } | { readonly kind: 'edit'; readonly 
     Pager,
     SearchBox,
     Skeleton,
-    CostPosition,
     FilterToggle,
     LineDialog,
     ReasonDialog,
@@ -91,43 +92,26 @@ export class ProjectBudgetTab {
   protected readonly divisions = this.referenceState.divisions;
   protected readonly itemTypes = this.referenceState.itemTypes;
 
-  protected readonly basisLine = computed(() => {
-    const summary = this.state.summary();
-    return summary ? describeBasis(summary.basis) : '';
-  });
-
   /** Anything to show about the project's money: something budgeted, or something spent. */
   protected readonly hasPosition = computed(() => {
     const summary = this.state.summary();
     return summary !== undefined && summary.position.health !== 'NoActivity';
   });
 
-  /**
-   * Where the work done says the project will finish, when that is over the budget: the Progress tab's own figure, which the server sends
-   * on the summary. Nothing otherwise, so a project that is not forecast over carries no extra line.
-   */
-  protected readonly forecast = computed(() => {
-    const forecast = this.state.summary()?.progressForecast;
-    if (!forecast || !isForecastOver(forecast)) return null;
-    const currency = this.session.currencyCode();
-    return {
-      estimate: formatMoney(forecast.estimateAtCompletionMinor, currency),
-      over: formatMoney(forecast.overBudgetMinor, currency),
-    };
-  });
-
   /** The margins, worked out by the server, when the project has a contract price. */
   protected readonly margins = computed(() => {
     const summary = this.state.summary();
-    if (!summary || summary.contractPriceMinor === null) return null;
+    if (!summary || contractPriceOf(summary.contractPriceMinor) === null) return null;
     const currency = this.session.currencyCode();
     const show = (minor: number | null) => ({
       text: minor === null ? '' : formatMoney(minor, currency),
       negative: minor !== null && minor < 0,
     });
+    const onBudget = show(summary.budgetMarginMinor);
     return {
+      answer: `${onBudget.text} if it finishes on budget`,
       soFar: show(summary.marginAfterActualMinor),
-      onBudget: show(summary.budgetMarginMinor),
+      onBudget,
       vatNote: summary.basis === 'ExcludingVat',
     };
   });
@@ -139,22 +123,23 @@ export class ProjectBudgetTab {
       !this.state.error() &&
       this.state.result() !== undefined &&
       this.state.total() === 0 &&
-      !this.state.query.isFiltered(),
+      this.state.voidedCount() === 0 &&
+      !this.state.narrowed(),
   );
 
-  protected readonly totalsLabel = computed(() =>
-    this.state.query.isFiltered() ? 'Matching total with VAT' : 'Total with VAT',
+  protected readonly showTools = computed(
+    () => this.state.total() >= SEARCH_FROM || this.state.narrowed(),
   );
-  protected readonly totalsView = computed(() => {
-    const totals = this.state.totals();
-    if (!totals) return null;
-    const currency = this.session.currencyCode();
-    return {
-      gross: formatMoney(totals.grossMinor, currency),
-      net: formatMoney(totals.netMinor, currency),
-      vat: formatMoney(totals.vatMinor, currency),
-    };
-  });
+  protected readonly totals = computed(() =>
+    describeTotals(this.state.result(), this.session.currencyCode(), {
+      ...LINES,
+      filtered: this.state.narrowed(),
+      withVoided: this.state.showsVoided(),
+    }),
+  );
+  protected readonly voidedSwitch = computed(() =>
+    voidedSwitch(this.state.voidedCount(), this.state.showsVoided(), LINES),
+  );
 
   protected readonly budgetCsv = computed(() => {
     const id = this.context.projectId();
@@ -164,10 +149,6 @@ export class ProjectBudgetTab {
     const id = this.context.projectId();
     return id ? costSummaryExportUrl(id) : '';
   });
-
-  protected readonly anyRemovedShown = computed(() =>
-    this.state.lines().some((line) => line.status === 'Removed'),
-  );
 
   constructor() {
     void this.referenceState.load();

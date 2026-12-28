@@ -9,7 +9,7 @@ import { SubcontractListItem, SubcontractStatus } from './subcontracts.models';
 const STATUSES: readonly ('' | SubcontractStatus)[] = ['', 'Draft', 'Active', 'Completed', 'Cancelled'];
 
 /**
- * The subcontracts list: the filters (project, status, search) and page live in the address bar, the rows come from the API.
+ * The subcontracts list: the filters (project, status, still to pay, search) and page live in the address bar, the rows come from the API.
  * Provide it on the page that shows the list.
  */
 @Injectable()
@@ -19,6 +19,7 @@ export class SubcontractListState {
   readonly query = injectListQuery({
     project: listField.text(),
     status: listField.choice<'' | SubcontractStatus>(STATUSES, ''),
+    toPay: listField.flag(),
     search: listField.text(),
   });
 
@@ -28,6 +29,7 @@ export class SubcontractListState {
       this.api.list({
         projectId: params.project,
         status: params.status,
+        toPay: params.toPay,
         search: params.search,
         page: params.page,
         pageSize: DEFAULT_PAGE_SIZE,

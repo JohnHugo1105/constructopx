@@ -17,8 +17,7 @@ const TAB_PAGE_SIZE = 100;
 
 /**
  * A project's subcontracts: who is doing which work, how much is certified and what is owed. "New subcontract" opens the form with
- * this project chosen, for people who draft subcontracts on a project that is not archived. It is a secondary button: the project
- * page above already has its own primary action.
+ * this project chosen, for people who draft subcontracts on a project that is not archived.
  */
 @Component({
   selector: 'app-project-subcontracts-tab',
@@ -26,15 +25,7 @@ const TAB_PAGE_SIZE = 100;
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="stack">
-      @if (canAdd() && items().length > 0) {
-        <div class="toolbar">
-          <a appButton routerLink="/subcontracts/new" [queryParams]="{ projectId: context.projectId() }">
-            <app-icon name="plus" [size]="18" />
-            New subcontract
-          </a>
-        </div>
-      }
-      @if (context.isArchived()) {
+      @if (context.isArchived() && items().length > 0) {
         <p class="text-small text-muted">This project is archived, so no subcontracts can be added or changed.</p>
       }
 
@@ -43,13 +34,29 @@ const TAB_PAGE_SIZE = 100;
       } @else if (list.isLoading() && !list.hasValue()) {
         <app-skeleton variant="card" [lines]="2" label="Loading subcontracts" />
       } @else if (items().length > 0) {
-        <app-subcontract-rows [items]="items()" [showProject]="false" />
-        @if (total() > items().length) {
-          <p class="text-small text-muted">
-            Showing the newest {{ items().length }} of {{ total() }}.
-            <a routerLink="/subcontracts" [queryParams]="{ project: context.projectId() }">See them all</a>
-          </p>
-        }
+        <section class="panel" aria-labelledby="subcontracts-heading">
+          <div class="panel__head">
+            <h2 id="subcontracts-heading" class="panel__title">Subcontracts</h2>
+            @if (canAdd()) {
+              <a
+                appButton
+                variant="primary"
+                routerLink="/subcontracts/new"
+                [queryParams]="{ projectId: context.projectId() }"
+              >
+                <app-icon name="plus" [size]="18" />
+                New subcontract
+              </a>
+            }
+          </div>
+          <app-subcontract-rows [items]="items()" [showProject]="false" />
+          @if (total() > items().length) {
+            <p class="rows__note">
+              Showing the newest {{ items().length }} of {{ total() }}.
+              <a routerLink="/subcontracts" [queryParams]="{ project: context.projectId() }">See them all</a>
+            </p>
+          }
+        </section>
       } @else {
         <app-empty-state
           icon="contract"
@@ -57,11 +64,18 @@ const TAB_PAGE_SIZE = 100;
           [message]="
             canAdd()
               ? 'Give work to another supplier here: its sum and retention, then certify its claims as the work is done.'
-              : 'Subcontracts given on this project will show here.'
+              : context.isArchived()
+                ? 'None were given before this project was archived.'
+                : 'Subcontracts given on this project will show here.'
           "
         >
           @if (canAdd()) {
-            <a appButton routerLink="/subcontracts/new" [queryParams]="{ projectId: context.projectId() }">
+            <a
+              appButton
+              variant="primary"
+              routerLink="/subcontracts/new"
+              [queryParams]="{ projectId: context.projectId() }"
+            >
               <app-icon name="plus" [size]="18" />
               New subcontract
             </a>
@@ -69,22 +83,6 @@ const TAB_PAGE_SIZE = 100;
         </app-empty-state>
       }
     </div>
-  `,
-  styles: `
-    :host {
-      display: block;
-    }
-
-    .toolbar {
-      display: flex;
-      justify-content: flex-end;
-    }
-
-    @media (max-width: 47.99rem) {
-      .toolbar .btn {
-        flex: 1 1 auto;
-      }
-    }
   `,
 })
 export class ProjectSubcontractsTab {

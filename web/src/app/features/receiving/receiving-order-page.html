@@ -1,7 +1,7 @@
 <app-page-header
-  [title]="order()?.number || 'Delivery'"
-  [description]="order() ? order()!.supplierName : ''"
-  backLabel="Receiving"
+  [title]="view()?.what ?? 'Delivery'"
+  [description]="view()?.from ?? ''"
+  backLabel="All deliveries"
   [backLink]="['/receiving']"
 />
 
@@ -15,11 +15,11 @@
       reloadLabel="Try again"
       (reload)="load()"
     />
-    <p><a appButton routerLink="/receiving">Back to receiving</a></p>
+    <p><a appButton routerLink="/receiving">Back to deliveries</a></p>
   </div>
 } @else if (view(); as v) {
   @if (order(); as o) {
-    <div class="stack">
+    <div class="stack stack--flow">
       @if (v.notOpen) {
         <app-alert tone="info" title="This order is not open for deliveries">
           {{ v.notOpen }}
@@ -31,106 +31,109 @@
         </app-alert>
       }
 
-      <div class="summary">
-        <div class="summary__info">
-          @if (v.showDelivery) {
-            <app-status-chip
-              [label]="v.delivery.label"
-              [tone]="v.delivery.tone"
-              [icon]="v.delivery.icon"
-            />
-          }
-          <p class="text-muted">{{ v.expected }}</p>
+      <div class="split">
+        <div class="stack split__lead">
+          <section class="panel" aria-label="Where this delivery stands">
+            <div class="panel__body verdict">
+              @if (v.showDelivery) {
+                <div class="cluster">
+                  <app-status-chip
+                    [label]="v.delivery.label"
+                    [tone]="v.delivery.tone"
+                    [icon]="v.delivery.icon"
+                  />
+                </div>
+              }
+              <p class="verdict__amount">{{ v.toCome }}</p>
+              <p class="text-muted">{{ v.expected }}, for {{ v.place }}</p>
+              @if (v.supplierReference) {
+                <p class="text-muted">Supplier’s reference: {{ v.supplierReference }}</p>
+              }
+              @if (o.canRecord && viewport.isDesktop()) {
+                <div class="verdict__steps"><ng-container [ngTemplateOutlet]="steps" /></div>
+              }
+            </div>
+          </section>
         </div>
-        @if (o.canRecord) {
-          <div class="summary__actions">
-            <button appButton variant="primary" type="button" (click)="open('receive')">
-              Record delivery
-            </button>
-          </div>
-        }
+
+        <div class="stack">
+          <section class="panel" aria-labelledby="order-items">
+            <div class="panel__head">
+              <h2 id="order-items" class="panel__title">What was ordered</h2>
+            </div>
+            <ol class="rows">
+              @for (line of v.lines; track line.id) {
+                <li class="item">
+                  <p class="item__name">{{ line.description }}</p>
+                  <p class="item__left" [class.item__left--done]="line.complete">{{ line.left }}</p>
+                  <app-ruler size="mini" [label]="line.label" [parts]="line.parts" [max]="line.max" />
+                  <p class="item__words">{{ line.received }}</p>
+                </li>
+              }
+            </ol>
+          </section>
+
+          @if (v.deliveries.length > 0) {
+            <section class="panel" aria-labelledby="order-deliveries">
+              <div class="panel__head">
+                <h2 id="order-deliveries" class="panel__title">Deliveries so far</h2>
+              </div>
+              <ul class="rows">
+                @for (delivery of v.deliveries; track delivery.id) {
+                  <li
+                    class="list-row list-row--plain list-row--still delivery"
+                    [class.list-row--void]="delivery.void"
+                  >
+                    <div class="list-row__text">
+                      <p class="list-row__title">{{ delivery.title }}</p>
+                      <p>{{ delivery.items }}</p>
+                      @if (delivery.note) {
+                        <p class="list-row__sub">{{ delivery.note }}</p>
+                      }
+                      <p class="list-row__sub">{{ delivery.recorded }}</p>
+                      @if (delivery.voided) {
+                        <p class="list-row__sub">{{ delivery.voided }}</p>
+                      }
+                      @if (delivery.canVoid) {
+                        <button
+                          type="button"
+                          class="text-link"
+                          [attr.aria-label]="'Void delivery of ' + delivery.title"
+                          (click)="openVoid(delivery.id)"
+                        >
+                          Void delivery
+                        </button>
+                      }
+                    </div>
+                    @if (delivery.void) {
+                      <span class="list-row__tag">
+                        <app-status-chip label="Voided" tone="neutral" icon="minus-circle" />
+                      </span>
+                    }
+                  </li>
+                }
+              </ul>
+              @if (v.moreDeliveries > 0) {
+                <p class="panel__foot text-muted">
+                  Showing the newest {{ v.deliveries.length }}. {{ v.moreDeliveries }} older
+                  {{ v.moreDeliveries === 1 ? 'delivery is' : 'deliveries are' }} on record.
+                </p>
+              }
+            </section>
+          }
+        </div>
       </div>
 
-      <section class="card" aria-labelledby="order-where">
-        <h2 id="order-where" class="card__title">Where it is going</h2>
-        <dl class="def-list">
-          <div>
-            <dt>Project</dt>
-            <dd>{{ v.place }}</dd>
-          </div>
-          @if (v.supplierReference) {
-            <div>
-              <dt>Supplier’s reference</dt>
-              <dd>{{ v.supplierReference }}</dd>
-            </div>
-          }
-        </dl>
-      </section>
-
-      <section class="card" aria-labelledby="order-items">
-        <h2 id="order-items" class="card__title">Items</h2>
-        <ol class="lines">
-          @for (line of v.lines; track line.id) {
-            <li class="line">
-              <div class="line__main">
-                <span class="line__number">{{ line.number }}</span>
-                <div class="line__text">
-                  <p class="line__description">{{ line.description }}</p>
-                  <p class="text-muted text-small">{{ line.standing }} · {{ line.received }}</p>
-                  <p class="text-small" [class.line__done]="line.complete">{{ line.left }}</p>
-                </div>
-              </div>
-            </li>
-          }
-        </ol>
-      </section>
-
-      @if (v.deliveries.length > 0) {
-        <section class="card" aria-labelledby="order-deliveries">
-          <h2 id="order-deliveries" class="card__title">Deliveries so far</h2>
-          <ul class="lines">
-            @for (delivery of v.deliveries; track delivery.id) {
-              <li class="line" [class.line--void]="delivery.void">
-                <div class="line__main">
-                  <div class="line__text">
-                    <p class="line__description">
-                      {{ delivery.title }}
-                      @if (delivery.void) {
-                        <span class="line__void">Voided</span>
-                      }
-                    </p>
-                    <p class="text-small">{{ delivery.items }}</p>
-                    @if (delivery.note) {
-                      <p class="text-muted text-small">{{ delivery.note }}</p>
-                    }
-                    <p class="text-muted text-small">{{ delivery.recorded }}</p>
-                    @if (delivery.voided) {
-                      <p class="text-muted text-small">{{ delivery.voided }}</p>
-                    }
-                  </div>
-                  @if (delivery.canVoid) {
-                    <button
-                      appButton
-                      variant="ghost"
-                      type="button"
-                      (click)="openVoid(delivery.id)"
-                    >
-                      Void delivery
-                    </button>
-                  }
-                </div>
-              </li>
-            }
-          </ul>
-          @if (v.moreDeliveries > 0) {
-            <p class="text-muted text-small">
-              Showing the newest {{ v.deliveries.length }}. {{ v.moreDeliveries }} older deliveries
-              are on record.
-            </p>
-          }
-        </section>
+      @if (o.canRecord && !viewport.isDesktop()) {
+        <div class="action-bar"><ng-container [ngTemplateOutlet]="steps" /></div>
       }
     </div>
+
+    <ng-template #steps>
+      <button appButton variant="primary" type="button" (click)="open('receive')">
+        Record delivery
+      </button>
+    </ng-template>
 
     @switch (dialog()) {
       @case ('receive') {

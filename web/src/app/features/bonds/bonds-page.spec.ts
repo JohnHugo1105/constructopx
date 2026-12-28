@@ -81,23 +81,23 @@ describe('BondsPage', () => {
 
     const rows = root.querySelectorAll('tbody tr');
     expect(rows).toHaveLength(2);
-    expect(text(rows[0]!, 'th a')).toBe('Performance bond PB-2026-014 · Metro Surety');
+    expect(text(rows[0]!, 'th a')).toBe('Performance bond PB-2026-014, Metro Surety');
     expect(texts(rows[0]!, 'td')).toEqual(['₱5,000,000.00', '10 Feb 2027', 'Valid']);
-    expect(text(rows[0]!, '.cell-sub')).toBe('Posted to the client · Riverside Residences');
+    expect(text(rows[0]!, '.cell-sub')).toBe('Posted to the client, Riverside Residences');
     expect(texts(rows[1]!, 'td')).toEqual(['₱300,000.00', '12 Nov 2026', 'Expires in 10 days']);
     expect(text(rows[1]!, '.cell-sub')).toBe(
-      'Received from Dela Cruz Electrical · Riverside Residences',
+      'Received from Dela Cruz Electrical, Riverside Residences',
     );
     expect(rows[0]!.querySelector('a')!.getAttribute('href')).toBe('/bonds/b1');
   });
 
-  it('shows cards on a phone', async () => {
+  it('shows a row for each on a phone', async () => {
     const { root } = await open({ tablet: false });
 
     expect(root.querySelector('table')).toBeNull();
     expect(root.querySelectorAll('.row-card')).toHaveLength(2);
     expect(text(root.querySelector('.row-card')!, '.row-card__title')).toBe(
-      'Performance bond PB-2026-014 · Metro Surety',
+      'Performance bond PB-2026-014, Metro Surety',
     );
   });
 
@@ -117,7 +117,7 @@ describe('BondsPage', () => {
 
   it('says what is posted and held in one line, leaving out a side that has nothing', async () => {
     const { root } = await open();
-    expect(text(root, '.summary')).toBe(
+    expect(text(root, '.toolbar > p')).toBe(
       'Posted by us: ₱6,250,000.50 in 2 bonds. Received from suppliers: ₱300,000.00 in 1 bond.',
     );
 
@@ -125,7 +125,7 @@ describe('BondsPage', () => {
     const onlyReceived = await open({
       totals: totals({ posted: { activeCount: 0, activeAmountMinor: 0 } }),
     });
-    expect(text(onlyReceived.root, '.summary')).toBe('Received from suppliers: ₱300,000.00 in 1 bond.');
+    expect(text(onlyReceived.root, '.toolbar > p')).toBe('Received from suppliers: ₱300,000.00 in 1 bond.');
   });
 
   it('shows no attention line when nothing has expired or is about to', async () => {
@@ -187,7 +187,7 @@ describe('BondsPage', () => {
 
   it('offers "Add bond" to a manager and nothing to add to a reader', async () => {
     const manager = await open();
-    expect(texts(manager.root, '.toolbar button')).toContain('Add bond');
+    expect(texts(manager.root, '.page-header__actions button')).toEqual(['Add bond']);
     TestBed.resetTestingModule();
 
     const reader = await open({ permissions: READER });
@@ -199,7 +199,9 @@ describe('BondsPage', () => {
 
     expect(text(root, 'app-empty-state h2')).toBe('No active bonds');
     expect(texts(root, 'app-empty-state button')).toEqual(['Add bond', 'Show every bond']);
+    // The list says it, so neither the header nor the filters repeat it.
     expect(root.querySelector('.toolbar')).toBeNull();
+    expect(texts(root, '.page-header__actions button')).toEqual([]);
   });
 
   it('tells a reader with an empty register nothing can be added by them', async () => {

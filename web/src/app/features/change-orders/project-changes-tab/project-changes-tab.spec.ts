@@ -7,7 +7,7 @@ import { Observable, of } from 'rxjs';
 import type { Mock } from 'vitest';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
-import { buttonNamed, settle, text, texts } from '../../../testing/dom';
+import { buttonNamed, settle, stepsOf, text, texts } from '../../../testing/dom';
 import { pageOf, signInForTest } from '../../../testing/session-fixture';
 import { CostingApi } from '../../costing/costing-api';
 import { PROJECT_ID, projectFixture } from '../../costing/testing/costing-fixtures';
@@ -92,8 +92,8 @@ describe('ProjectChangesTab', () => {
       'Budget ₱7,120.00 +₱999.99 ₱8,119.99',
       'Contract price ₱500,000.00 +₱1,500.00 ₱501,500.00',
     ]);
-    expect(root.textContent).toContain(
-      '1 change order waiting for approval: Budget -₱560.00 if approved.',
+    expect(text(root, '.panel__foot')).toContain(
+      '1 change order waiting for approval: Budget -₱560.00.',
     );
     expect(root.textContent).toContain('by Paolo Project-Manager');
     // Unlocking is offered only while nothing is approved.
@@ -116,14 +116,13 @@ describe('ProjectChangesTab', () => {
       ],
     });
 
-    expect(texts(root, '.order-row .row-card__title')).toEqual([
-      'Draft · Extra slab',
-      'CO-001 · Basement waterproofing',
-    ]);
-    expect(texts(root, '.order-row app-status-chip')).toEqual(['Draft', 'Approved']);
-    expect(texts(root, '.order-row__effect')).toEqual([
+    expect(texts(root, '.list-row__title')).toEqual(['Extra slab', 'Basement waterproofing']);
+    expect(text(root, 'li:nth-child(2) .list-row__sub')).toMatch(/^CO-001, /);
+    expect(texts(root, '.list-row app-status-chip')).toEqual(['Draft', 'Approved']);
+    expect(texts(root, '.effect > span')).toEqual([
       'No change to the budget or the price',
-      'Budget +₱999.99 · Price +₱1,500.00',
+      'Budget +₱999.99',
+      'Price +₱1,500.00',
     ]);
     expect(texts(root, 'button').filter((label) => label === 'New change order')).toHaveLength(1);
   });
@@ -156,17 +155,23 @@ describe('ProjectChangesTab', () => {
   });
 
   it('opens a change order on the same tab and offers the approver Approve and Reject', async () => {
-    const { root, api } = await open({
+    const { harness, root, api } = await open({
       url: `/projects/${PROJECT_ID}/changes?order=co-1`,
       permissions: APPROVE,
+      order: changeOrderFixture({ marginEffectMinor: 50_000 }),
     });
 
     expect(api.get).toHaveBeenCalledWith('co-1');
-    expect(text(root, '#co-heading')).toBe('CO-001: Basement waterproofing');
-    expect(text(root, 'app-change-order-page app-status-chip')).toBe('Waiting for approval');
-    expect(texts(root, '.co-effect dd.money')).toEqual(['+₱1,000.00', '+₱1,500.00']);
-    expect(text(root, '.row-card')).toContain('From 10 m³ × ₱500.00 to 12 m³ × ₱500.00');
-    expect(texts(root, '.co-actions button')).toEqual(['Approve change order', 'Reject']);
+    expect(text(root, 'app-change-order-page h2')).toBe('Basement waterproofing');
+    expect(text(root, 'app-change-order-page h2 + p')).toBe('CO-001, client request');
+    expect(text(root, '.verdict app-status-chip')).toBe('Waiting for approval');
+    expect(texts(root, '.verdict .sum-list > div')).toEqual([
+      'Would be added to the budget₱1,000.00',
+      'Would be added to the contract price₱1,500.00',
+      'Would be added to your margin₱500.00',
+    ]);
+    expect(text(root, '.line')).toContain('Changes 10 m³ at ₱500.00 to 12 m³ at ₱500.00');
+    expect(await stepsOf(harness.fixture)).toEqual(['Approve this change', 'Reject']);
   });
 
   it('offers a draft to its author to submit, edit and discard, and approves only through the confirmation', async () => {
@@ -182,16 +187,13 @@ describe('ProjectChangesTab', () => {
       order: draft,
     });
 
-    expect(texts(root, '.co-actions button')).toEqual([
+    // Discarding is behind "More", away from the one next step.
+    expect(await stepsOf(harness.fixture)).toEqual([
       'Submit for approval',
       'Edit details',
       'Discard this change order',
     ]);
-    // The lines are shown above the decision, and Discard sits on its own line away from Submit.
-    const html = root.innerHTML;
-    expect(html.indexOf('co-lines-heading')).toBeLessThan(html.indexOf('Decision on this change order'));
-    expect(root.querySelector('.co-actions--apart button')!.textContent).toContain('Discard');
-    expect(text(root, '#co-heading')).toBe('Draft change order: Basement waterproofing');
+    expect(text(root, 'app-change-order-page h2 + p')).toBe('Client request');
     buttonNamed(root, 'Submit for approval').click();
     await settle(harness.fixture);
     expect(api.submit).toHaveBeenCalledWith('co-1', 2);
@@ -205,23 +207,23 @@ describe('ProjectChangesTab', () => {
       decidedAtUtc: '2026-10-03T03:00:00Z',
       decidedBy: 'Paolo',
     });
-    const { root } = await open({
+    const { harness, root } = await open({
       url: `/projects/${PROJECT_ID}/changes?order=co-1`,
       permissions: APPROVE,
       order: approved,
     });
 
-    expect(texts(root, 'button')).not.toContain('Void change order');
+    expect(await stepsOf(harness.fixture)).toEqual([]);
     expect(root.textContent).toContain('To void this one, void CO-002 first');
   });
 
   it('keeps an archived project read-only', async () => {
-    const { root } = await open({
+    const { harness, root } = await open({
       url: `/projects/${PROJECT_ID}/changes?order=co-1`,
       project: projectFixture({ status: 'Archived', budgetBaselineLocked: true }),
     });
 
-    expect(root.querySelector('.co-actions')).toBeNull();
+    expect(await stepsOf(harness.fixture)).toEqual([]);
     expect(root.textContent).toContain(
       "This project is archived, so its change orders can't change.",
     );

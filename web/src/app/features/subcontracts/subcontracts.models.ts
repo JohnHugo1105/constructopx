@@ -197,6 +197,8 @@ export interface PaymentInput {
 export interface SubcontractListParams {
   readonly projectId: string;
   readonly status: '' | SubcontractStatus;
+  /** Only those with certified work not fully paid, the largest amount first. */
+  readonly toPay?: boolean;
   readonly search: string;
   readonly page: number;
   readonly pageSize: number;

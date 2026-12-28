@@ -1,73 +1,89 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
-import { SessionState } from '../../../core/session/session-state';
-import { formatDate } from '../../../shared/presentation/business-time';
-import { formatMoney } from '../../../shared/presentation/money';
-import { Button } from '../../../shared/ui/button/button';
-import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../../shared/ui/viewport/viewport';
 import {
-  describeClassification,
-  formatQuantity,
-  itemTypeLabel,
-  vatTreatmentShort,
-} from '../costing-labels';
+  ChangeDetectionStrategy,
+  Component,
+  OutputEmitterRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { SessionState } from '../../../core/session/session-state';
+import { formatMoney } from '../../../shared/presentation/money';
+import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
+import { describeClassification, formatQuantity } from '../costing-labels';
 import { BudgetLine } from '../costing.models';
-import { injectMinWidth } from '../ui/container-width';
-import { ScrollRegion } from '../../../shared/ui/scroll-region/scroll-region';
+import { lineFacts } from '../ui/line-facts';
+import { LinePanel } from '../ui/line-panel';
 
-/** One budget line with every figure already written the way it is shown. */
+/** One budget line as its row says it. */
 export interface BudgetLineRow {
   readonly line: BudgetLine;
+  /** "1,200 m² × ₱520.00, 9300 Tile". */
   readonly about: string;
-  readonly quantity: string;
-  readonly unitCost: string;
-  readonly vatNote: string;
-  readonly net: string;
-  readonly vat: string;
   readonly gross: string;
-  readonly date: string;
   readonly removed: boolean;
 }
 
 /**
- * The budget lines of one page: a table on wide screens (the description stays put while the figures scroll sideways) and cards
- * on phones. It only shows what it is given and reports Edit and Remove; the Budget tab owns the data and the dialogs.
+ * The budget lines of one page, a row each: what it is and its total. A row opens everything on record about the line, with Edit and Void
+ * for the people who may. It only shows what it is given and reports the two; the Budget tab owns the data and the dialogs.
  */
 @Component({
   selector: 'app-budget-lines-list',
-  imports: [Button, StatusChip, ScrollRegion],
+  imports: [StatusChip, LinePanel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './budget-lines-list.html',
-  styleUrl: './budget-lines-list.scss',
+  styles: `
+    :host {
+      display: block;
+    }
+    .line__total {
+      font-weight: 600;
+    }
+    /* A voided line stays listed (when asked for) but is plainly out of the totals. */
+    .line--voided :is(.list-row__title, .line__total) {
+      color: var(--color-text-muted);
+      text-decoration: line-through;
+    }
+  `,
 })
 export class BudgetLinesList {
   readonly lines = input.required<readonly BudgetLine[]>();
-  /** Show Edit and Remove. The tab turns this off for people who cannot write and for archived projects. */
+  /** Offer Edit and Void. The tab turns this off for people who cannot write, for archived projects and for a locked budget. */
   readonly canWrite = input(false);
+  /** Why nothing can be done with a line, said where somebody goes to change it: "The budget is locked. …". */
+  readonly readOnlyNote = input('');
 
   readonly edit = output<BudgetLine>();
   readonly remove = output<BudgetLine>();
 
-  protected readonly viewport = inject(Viewport);
-  /** A table needs about this much room; with less (a tablet, or a laptop with the side rail) the lines are cards. */
-  protected readonly roomForTable = injectMinWidth(50);
+  protected readonly opened = signal<BudgetLine | null>(null);
   private readonly session = inject(SessionState);
 
   protected readonly rows = computed<BudgetLineRow[]>(() => {
     const currency = this.session.currencyCode();
     return this.lines().map((line) => ({
       line,
-      about: [itemTypeLabel(line.itemType), describeClassification(line), line.subProjectName ?? '']
+      about: [
+        `${formatQuantity(line.quantity)} ${line.unit} × ${formatMoney(line.unitCostMinor, currency)}`,
+        describeClassification(line),
+        line.subProjectName,
+      ]
         .filter(Boolean)
-        .join(' · '),
-      quantity: `${formatQuantity(line.quantity)} ${line.unit}`,
-      unitCost: formatMoney(line.unitCostMinor, currency),
-      vatNote: vatTreatmentShort(line.vatTreatment),
-      net: formatMoney(line.netMinor, currency),
-      vat: formatMoney(line.vatMinor, currency),
+        .join(', '),
       gross: formatMoney(line.grossMinor, currency),
-      date: formatDate(line.entryDate),
       removed: line.status === 'Removed',
     }));
   });
+
+  protected facts(line: BudgetLine) {
+    return lineFacts(line, this.session.currencyCode(), [['Added by', line.changeOrderNumber]]);
+  }
+
+  /** The panel gives way to what was chosen in it. */
+  protected choose(action: OutputEmitterRef<BudgetLine>, line: BudgetLine): void {
+    this.opened.set(null);
+    action.emit(line);
+  }
 }

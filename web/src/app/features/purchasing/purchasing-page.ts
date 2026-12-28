@@ -4,8 +4,6 @@ import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
-import { formatDate } from '../../shared/presentation/business-time';
-import { formatMoney } from '../../shared/presentation/money';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
@@ -14,12 +12,10 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
 import { SearchBox } from '../../shared/ui/search-box/search-box';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
-import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { OrderListState } from './order-list-state';
+import { OrderRows } from './order-rows';
 import { PurchasingApi } from './purchasing-api';
-import { STATUS_FILTERS, listDeliveryChip, presentStatus } from './purchasing-presentation';
-import { PurchasingTabs } from './purchasing-tabs';
+import { STATUS_FILTERS } from './purchasing-presentation';
 
 /**
  * The purchase orders list: search, status chips and a project filter, a table on wide screens and cards on phones, paged by the
@@ -30,11 +26,10 @@ import { PurchasingTabs } from './purchasing-tabs';
   imports: [
     RouterLink,
     PageHeader,
-    PurchasingTabs,
     SearchBox,
     Button,
     Icon,
-    StatusChip,
+    OrderRows,
     Pager,
     EmptyState,
     Skeleton,
@@ -47,7 +42,6 @@ import { PurchasingTabs } from './purchasing-tabs';
 })
 export class PurchasingPage {
   protected readonly state = inject(OrderListState);
-  protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
   private readonly api = inject(PurchasingApi);
 
@@ -72,19 +66,7 @@ export class PurchasingPage {
       this.state.error() === null,
   );
 
-  protected readonly rows = computed(() =>
-    this.state.items().map((order) => ({
-      id: order.id,
-      number: order.number,
-      supplier: order.supplierName,
-      project: order.projectName,
-      status: presentStatus(order.status),
-      delivery: listDeliveryChip(order),
-      orderDate: formatDate(order.orderDate),
-      total: formatMoney(order.grossMinor, this.currency()),
-      lines: order.lineCount === 1 ? '1 line' : `${order.lineCount} lines`,
-    })),
-  );
+  protected readonly orders = this.state.items;
 
   protected projectChanged(event: Event): void {
     this.state.query.set({ project: (event.target as HTMLSelectElement).value });

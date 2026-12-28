@@ -32,11 +32,29 @@ class ProjectsPage {
 })
 class UsersPage {}
 
+/** A record one level down: it says where the way back leads. */
+@Component({
+  imports: [PageHeader],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template:
+    '<app-page-header title="Purchase order" backLabel="All orders" backLink="/purchasing" />',
+})
+class OrderPage {}
+
+@Component({
+  imports: [PageHeader],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: '<app-page-header title="Purchase orders" />',
+})
+class OrdersPage {}
+
 @Component({ template: '', changeDetection: ChangeDetectionStrategy.OnPush })
 class Blank {}
 
 interface Options {
-  readonly desktop?: boolean;
+  readonly phone?: boolean;
+  /** Where the person starts; the project list unless a test needs another page. */
+  readonly at?: string;
   readonly permissions?: readonly string[];
   readonly mustChangePassword?: boolean;
 }
@@ -50,8 +68,11 @@ async function open(options: Options = {}) {
           component: Shell,
           children: [
             { path: 'projects', component: ProjectsPage, canDeactivate: [leaveGuard] },
-            { path: 'admin', component: UsersPage },
-            { path: 'stock', component: Blank },
+            { path: 'admin/users', component: UsersPage },
+            { path: 'purchasing', component: OrdersPage },
+            { path: 'purchasing/orders/7', component: OrderPage },
+            { path: 'receiving', component: Blank },
+            { path: 'today', component: Blank },
             { path: 'change-password', component: Blank },
           ],
         },
@@ -61,7 +82,7 @@ async function open(options: Options = {}) {
       provideHttpClientTesting(),
       {
         provide: Viewport,
-        useValue: { isTablet: signal(true), isDesktop: signal(options.desktop ?? true) },
+        useValue: { isTablet: signal(!options.phone), isDesktop: signal(!options.phone) },
       },
     ],
   });
@@ -71,7 +92,9 @@ async function open(options: Options = {}) {
     mustChangePassword: options.mustChangePassword ?? false,
   });
   const harness = await RouterTestingHarness.create();
-  await harness.navigateByUrl(options.mustChangePassword ? '/change-password' : '/projects');
+  await harness.navigateByUrl(
+    options.mustChangePassword ? '/change-password' : (options.at ?? '/projects'),
+  );
   await settle(harness.fixture);
   return {
     harness,
@@ -83,39 +106,31 @@ async function open(options: Options = {}) {
 
 const mainNav = (root: HTMLElement) => root.querySelector<HTMLElement>('nav[aria-label="Main"]');
 const COUNT = '/api/needs-action/count';
-const needsActionLink = (root: HTMLElement) =>
-  mainNav(root)!.querySelector<HTMLAnchorElement>('a[href="/needs-action"]')!;
+const todayLink = (root: HTMLElement) =>
+  mainNav(root)!.querySelector<HTMLAnchorElement>('a[href="/today"]')!;
+/** Search and Record open in a panel whose code is fetched on the first use. */
+const panelOpened = async (harness: RouterTestingHarness, selector: string) => {
+  const root = harness.fixture.nativeElement as HTMLElement;
+  await vi.waitFor(() => expect(root.querySelector(selector)).not.toBeNull(), 4000);
+  await settle(harness.fixture);
+  return root.querySelector<HTMLElement>(selector)!;
+};
 
 describe('Shell on a wide screen', () => {
-  it('shows a navigation rail with every section the person may use, in order', async () => {
+  it('shows a rail with the six places of the menu, under the product and the company', async () => {
     const { root } = await open();
 
     expect(root.querySelector('.bottom-nav')).toBeNull();
     expect(texts(mainNav(root)!, 'a')).toEqual([
-      'Dashboard',
-      'Needs action',
-      'Tasks',
+      'Today',
       'Projects',
-      'Shop',
-      'Cash and funding',
-      'Purchasing',
-      'Subcontracts',
-      'Billing',
-      'Bonds',
-      'Workers',
-      'Time clock',
-      'Payroll',
+      'Money',
+      'People',
       'Stock',
-      'Receiving',
-      'Admin',
+      'Company',
     ]);
-    expect(text(root, '.rail__brand')).toBe('Acme Builders');
-  });
-
-  it('files the rail under Money, People and Site headings', async () => {
-    const { root } = await open();
-
-    expect(texts(mainNav(root)!, '.nav-heading')).toEqual(['Money', 'People', 'Site']);
+    expect(text(root, '.brand__name')).toBe('ConstructOPX');
+    expect(text(root, '.brand__company')).toBe('Acme Builders');
   });
 
   it('marks the current section for assistive technology', async () => {
@@ -123,6 +138,24 @@ describe('Shell on a wide screen', () => {
 
     const current = mainNav(root)!.querySelector('[aria-current="page"]');
     expect(current?.textContent?.trim()).toBe('Projects');
+  });
+
+  it('keeps the section marked on a record, and leads back from it by name', async () => {
+    const { root } = await open({ at: '/purchasing/orders/7' });
+
+    expect(texts(mainNav(root)!, '[aria-current="page"]')).toEqual(['Money']);
+    expect(text(root, 'h1')).toBe('Purchase order');
+    expect(buttonNamed(root, 'All orders').getAttribute('href')).toBe('/purchasing');
+    expect(root.querySelector('nav[aria-label="Money"]')).toBeNull();
+  });
+
+  it('heads a list with its section’s name and tabs, while the browser tab names the list', async () => {
+    const { root } = await open({ at: '/purchasing' });
+
+    expect(text(root, 'h1')).toBe('Money');
+    expect(texts(root, 'nav[aria-label="Money"] a')).toContain('Subcontracts');
+    expect(texts(root, 'nav[aria-label="Money"] [aria-current="page"]')).toEqual(['Orders']);
+    expect(TestBed.inject(Title).getTitle()).toBe('Purchase orders - Acme Builders');
   });
 
   it('hides sections the person cannot use, instead of greying them out', async () => {
@@ -142,16 +175,56 @@ describe('Shell on a wide screen', () => {
     expect(texts(mainNav(root)!, 'a')).toEqual(['Projects', 'Activity log']);
   });
 
-  it('puts the page title in the header and in the browser tab, and follows the person to the next page', async () => {
-    const { harness, root, router } = await open();
-    expect(text(root, '.header__title')).toBe('Projects');
+  it('names the page in its heading and in the browser tab, and follows the person to the next page', async () => {
+    const { harness, root, router } = await open({
+      permissions: [Permission.projectsRead, Permission.usersManage],
+    });
+    expect(text(root, 'h1')).toBe('Projects');
     expect(TestBed.inject(Title).getTitle()).toBe('Projects - Acme Builders');
 
-    await router.navigateByUrl('/admin');
+    await router.navigateByUrl('/admin/users');
     await settle(harness.fixture);
 
-    expect(text(root, '.header__title')).toBe('Users');
+    expect(text(root, 'h1')).toBe('Users');
     expect(TestBed.inject(Title).getTitle()).toBe('Users - Acme Builders');
+  });
+
+  it('offers search and Record at the top of every page, and Record only to someone who records something', async () => {
+    const { root } = await open();
+    expect(text(root, '.header .find')).toBe('Search orders, bills, people');
+    expect(buttonNamed(root.querySelector('.header')!, 'Record')).toBeTruthy();
+
+    TestBed.resetTestingModule();
+    const viewer = await open({ permissions: [Permission.projectsRead, Permission.costsRead] });
+    expect(text(viewer.root, '.header .find')).toBe('Search projects');
+    expect(texts(viewer.root, '.header button')).not.toContain('Record');
+  });
+
+  it('opens Record over the page, and closes it again', async () => {
+    const { harness, root } = await open();
+
+    buttonNamed(root.querySelector('.header')!, 'Record').click();
+    const panel = await panelOpened(harness, 'app-record-panel');
+    expect(text(panel, 'h2')).toBe('What do you want to record?');
+
+    panel.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click();
+    await settle(harness.fixture);
+    expect(root.querySelector('app-record-panel')).toBeNull();
+  });
+
+  it('closes Search when it leads to the page behind it, where nothing else would change', async () => {
+    const { harness, root, router } = await open();
+    const findOn = async (url: string) => {
+      root.querySelector<HTMLButtonElement>('.find')!.click();
+      await panelOpened(harness, 'app-search-panel');
+      await router.navigateByUrl(url);
+      await settle(harness.fixture);
+      expect(root.querySelector('app-search-panel')).toBeNull();
+    };
+
+    await findOn('/projects?search=river');
+    // The very same address is no navigation at all.
+    await findOn('/projects?search=river');
   });
 
   it('has exactly one top-level heading, the page title', async () => {
@@ -172,64 +245,73 @@ describe('Shell on a wide screen', () => {
 });
 
 describe('Shell on a phone', () => {
-  it('shows a bottom bar of four sections plus More, and no rail', async () => {
-    const { root } = await open({ desktop: false });
+  it('shows a bottom bar with the role’s main places and Record in the middle, and no rail', async () => {
+    const { root } = await open({ phone: true });
 
     expect(root.querySelector('.rail')).toBeNull();
-    // An administrator's main jobs lead; every other page is under More.
     expect(texts(mainNav(root)!, 'a, button')).toEqual([
-      'Dashboard',
-      'Needs action',
+      'Today',
       'Projects',
-      'Payroll',
-      'More',
+      'Record',
+      'Money',
+      'People',
     ]);
     expect(mainNav(root)!.querySelectorAll('li')).toHaveLength(5);
   });
 
-  it('opens a sheet with the rest, and a choice there goes to the page and closes the sheet', async () => {
-    const { harness, root, router } = await open({ desktop: false });
-
-    buttonNamed(mainNav(root)!, 'More').click();
-    // The sheet's code is fetched on the first tap.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await settle(harness.fixture);
-    const sheet = root.querySelector<HTMLDialogElement>('dialog')!;
-    expect(sheet.hasAttribute('open')).toBe(true);
-    expect(texts(sheet, '.more-list__link')).toEqual([
-      'Tasks',
-      'Shop',
-      'Cash and funding',
-      'Purchasing',
-      'Subcontracts',
-      'Billing',
-      'Bonds',
-      'Workers',
-      'Time clock',
-      'Stock',
-      'Receiving',
-      'Admin',
-    ]);
-    expect(texts(sheet, '.nav-heading')).toEqual(['Money', 'People', 'Site']);
-
-    buttonNamed(sheet, 'Stock').click();
-    await settle(harness.fixture);
-
-    expect(router.url).toBe('/stock');
-    expect(root.querySelector('dialog')).toBeNull();
-  });
-
-  it('needs no More when everything fits', async () => {
+  it('gives a person who records nothing the whole bar', async () => {
     const { root } = await open({
-      desktop: false,
+      phone: true,
       permissions: [Permission.projectsRead, Permission.inventoryRead],
     });
 
     expect(texts(mainNav(root)!, 'a, button')).toEqual(['Projects', 'Stock']);
   });
+
+  it('lists the places with no room on the bar in the account menu, so none is lost', async () => {
+    const { harness, root, router } = await open({ phone: true });
+
+    const trigger = root.querySelector<HTMLButtonElement>('app-user-menu button')!;
+    expect(trigger.getAttribute('aria-label')).toBe('Account and other pages');
+    trigger.click();
+    await settle(harness.fixture);
+    expect(texts(root, '.menu__panel .menu__item')).toEqual([
+      'Stock',
+      'Company',
+      'Change password',
+      'Sign out',
+    ]);
+
+    buttonNamed(root.querySelector('.menu__panel')!, 'Stock').click();
+    await settle(harness.fixture);
+    // The section opens on its first list.
+    expect(router.url).toBe('/receiving');
+  });
+
+  it('names the page in the bar at the top, the only heading, and leads back from a record', async () => {
+    const { harness, root, router } = await open({ phone: true, at: '/purchasing/orders/7' });
+
+    expect(texts(root, 'h1')).toEqual(['Purchase order']);
+    const back = root.querySelector<HTMLAnchorElement>('.header a[aria-label="All orders"]')!;
+    back.click();
+    await settle(harness.fixture);
+
+    expect(router.url).toBe('/purchasing');
+    expect(texts(root, 'h1')).toEqual(['Money']);
+    expect(root.querySelector('.header a[aria-label="All orders"]')).toBeNull();
+  });
+
+  it('opens Search from the bar at the top', async () => {
+    const { harness, root } = await open({ phone: true });
+
+    root.querySelector<HTMLButtonElement>('.header button[aria-label="Search"]')!.click();
+    const panel = await panelOpened(harness, 'app-search-panel');
+
+    expect(text(panel, 'h2')).toBe('Search');
+  });
 });
 
-describe('Shell Needs action badge', () => {
+describe('Shell Today badge', () => {
   it('reads the count once when the shell starts, and shows no badge while nothing waits', async () => {
     const { harness, backend, root } = await open();
 
@@ -237,8 +319,8 @@ describe('Shell Needs action badge', () => {
     await settle(harness.fixture);
 
     expect(root.querySelector('.nav-badge')).toBeNull();
-    expect(needsActionLink(root).getAttribute('aria-label')).toBeNull();
-    expect(needsActionLink(root).textContent?.trim()).toBe('Needs action');
+    expect(todayLink(root).getAttribute('aria-label')).toBeNull();
+    expect(todayLink(root).textContent?.trim()).toBe('Today');
   });
 
   it('shows how many things wait, with the number in the link’s accessible name', async () => {
@@ -247,11 +329,9 @@ describe('Shell Needs action badge', () => {
     backend.expectOne(COUNT).flush({ total: 6 });
     await settle(harness.fixture);
 
-    expect(text(needsActionLink(root), '.nav-badge')).toBe('6');
-    expect(needsActionLink(root).querySelector('.nav-badge')!.getAttribute('aria-hidden')).toBe(
-      'true',
-    );
-    expect(needsActionLink(root).getAttribute('aria-label')).toBe('Needs action, 6 waiting');
+    expect(text(todayLink(root), '.nav-badge')).toBe('6');
+    expect(todayLink(root).querySelector('.nav-badge')!.getAttribute('aria-hidden')).toBe('true');
+    expect(todayLink(root).getAttribute('aria-label')).toBe('Today, 6 waiting');
     expect(root.querySelectorAll('.nav-badge')).toHaveLength(1);
   });
 
@@ -261,28 +341,28 @@ describe('Shell Needs action badge', () => {
     backend.expectOne(COUNT).flush({ total: 132 });
     await settle(harness.fixture);
 
-    expect(text(needsActionLink(root), '.nav-badge')).toBe('99+');
-    expect(needsActionLink(root).getAttribute('aria-label')).toBe('Needs action, 132 waiting');
+    expect(text(todayLink(root), '.nav-badge')).toBe('99+');
+    expect(todayLink(root).getAttribute('aria-label')).toBe('Today, 132 waiting');
   });
 
   it('shows the badge on the phone bottom bar too', async () => {
-    const { harness, backend, root } = await open({ desktop: false });
+    const { harness, backend, root } = await open({ phone: true });
 
     backend.expectOne(COUNT).flush({ total: 3 });
     await settle(harness.fixture);
 
-    expect(text(needsActionLink(root), '.nav-badge')).toBe('3');
-    expect(needsActionLink(root).getAttribute('aria-label')).toBe('Needs action, 3 waiting');
+    expect(text(todayLink(root), '.nav-badge')).toBe('3');
+    expect(todayLink(root).getAttribute('aria-label')).toBe('Today, 3 waiting');
   });
 
   it('keeps the bottom bar’s label styling off the badge, so the pill stays a centred one-line pill', async () => {
-    const { harness, backend, root } = await open({ desktop: false });
+    const { harness, backend, root } = await open({ phone: true });
     backend.expectOne(COUNT).flush({ total: 3 });
     await settle(harness.fixture);
 
-    const link = needsActionLink(root);
+    const link = todayLink(root);
     const badge = getComputedStyle(link.querySelector('.nav-badge')!);
-    const label = getComputedStyle(link.querySelector('span:not(.nav-badge)')!);
+    const label = getComputedStyle(link.querySelector('.bottom-nav__label')!);
 
     // The label's rule (a clamped two-line box) must not reach the badge, which centres its digit with inline-flex and line-height 1.
     expect([badge.display, badge.lineHeight, badge.justifyContent, badge.alignItems]).toEqual([
@@ -292,7 +372,7 @@ describe('Shell Needs action badge', () => {
       'center',
     ]);
     expect(label.display).not.toBe('inline-flex');
-    expect(label.lineHeight).toBe('1.15');
+    expect(label.lineHeight).toBe('1.2');
   });
 
   it('never asks for someone whose role acts on nothing on that page', async () => {
@@ -301,7 +381,7 @@ describe('Shell Needs action badge', () => {
     });
 
     backend.expectNone(COUNT);
-    expect(mainNav(root)!.querySelector('a[href="/needs-action"]')).toBeNull();
+    expect(mainNav(root)!.querySelector('a[href="/today"]')).toBeNull();
   });
 
   it('reads the count again when the browser tab becomes visible, but not within 30 seconds of the last read', async () => {
@@ -322,7 +402,7 @@ describe('Shell Needs action badge', () => {
     backend.expectOne(COUNT).flush({ total: 4 });
     await settle(harness.fixture);
 
-    expect(text(needsActionLink(root), '.nav-badge')).toBe('4');
+    expect(text(todayLink(root), '.nav-badge')).toBe('4');
     vi.useRealTimers();
   });
 });
@@ -347,7 +427,7 @@ describe('Shell user menu', () => {
     const { harness, root } = await open();
 
     const trigger = root.querySelector<HTMLButtonElement>('app-user-menu button')!;
-    expect(trigger.getAttribute('aria-label')).toBe('Account menu for Ana Reyes');
+    expect(trigger.getAttribute('aria-label')).toBe('Ana Reyes, account menu');
     expect(text(trigger, '.avatar')).toBe('AR');
     trigger.click();
     await settle(harness.fixture);

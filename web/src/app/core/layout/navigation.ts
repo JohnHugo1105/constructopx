@@ -1,201 +1,332 @@
-import { NEEDS_ACTION_PERMISSIONS, Permission } from '../session/permissions';
+import type { TabLink } from '../../shared/ui/tab-nav/tab-nav';
 import { IconName } from '../../shared/ui/icon/icon';
+import { bestMatch } from '../navigation/address';
+import { NEEDS_ACTION_PERMISSIONS, Permission } from '../session/permissions';
 
-/** The heading an entry sits under in the side list and the phone "More" sheet. The first few entries have none. */
-export type NavGroup = 'Money' | 'People' | 'Site';
+export type SectionKey = 'today' | 'projects' | 'money' | 'people' | 'stock' | 'company';
 
-export interface NavItem {
+/** One page of a section: a tab under the section's name. */
+export interface NavPage {
   readonly label: string;
   readonly link: string;
   readonly icon: IconName;
-  /** The entry is shown to anyone holding at least one of these. */
+  /** Shown to anyone holding at least one of these. */
   readonly permissions: readonly string[];
-  /** The entry carries the "Needs action" badge (how many things wait on the person). */
+  /** And only to someone who also holds every one of these. */
+  readonly requires?: readonly string[];
+  /** What the menu calls the section for someone who may open only this page of it, when that is not the page's own name. */
+  readonly alone?: string;
+}
+
+/** One entry of the menu. */
+export interface NavSection {
+  readonly key: SectionKey;
+  readonly label: string;
+  readonly icon: IconName;
+  readonly pages: readonly NavPage[];
+  /** Other addresses that belong to the section, so its entry stays marked there (the notifications belong to Today). */
+  readonly also?: readonly string[];
+  /** The entry carries the number of things that wait on the person. */
   readonly showsWaitingCount?: boolean;
-  /** Where the entry is filed; left out for the everyday entries at the top and for Admin at the end. */
-  readonly group?: NavGroup;
 }
 
 /**
- * The main navigation, in order, filed under Money, People and Site headings. An entry is hidden (not greyed out) from anyone who
- * cannot use it. To add a section, add a line here and a lazy route in app.routes.ts.
+ * The whole menu: six places, named for what a person looks for, each holding the lists that belong together. A page or a section is
+ * left out (not greyed out) for anyone who may not use it. To add a page, add a line here and a lazy route in app.routes.ts.
  */
-export const NAV_ITEMS: readonly NavItem[] = [
+export const NAV_SECTIONS: readonly NavSection[] = [
   {
-    label: 'Dashboard',
-    link: '/dashboard',
+    key: 'today',
+    label: 'Today',
     icon: 'dashboard',
-    permissions: [Permission.costsRead],
-  },
-  {
-    label: 'Needs action',
-    link: '/needs-action',
-    icon: 'check-circle',
-    // Only people whose role acts on something see it, so nobody is sent to a page that can never fill.
-    permissions: NEEDS_ACTION_PERMISSIONS,
+    // For people who see how projects stand, and people whose role acts on something; for anyone else the page could never fill.
+    pages: [
+      {
+        label: 'Today',
+        link: '/today',
+        icon: 'dashboard',
+        permissions: [Permission.costsRead, ...NEEDS_ACTION_PERMISSIONS],
+      },
+      { label: 'Tasks', link: '/tasks', icon: 'check-circle', permissions: [Permission.tasksUse] },
+    ],
+    also: ['/notifications'],
     showsWaitingCount: true,
   },
-  { label: 'Tasks', link: '/tasks', icon: 'check', permissions: [Permission.tasksUse] },
   {
+    key: 'projects',
     label: 'Projects',
-    link: '/projects',
     icon: 'building',
-    permissions: [Permission.projectsRead],
+    pages: [
+      {
+        label: 'Projects',
+        link: '/projects',
+        icon: 'building',
+        permissions: [Permission.projectsRead],
+      },
+    ],
   },
   {
-    label: 'Shop',
-    link: '/shop',
+    key: 'money',
+    label: 'Money',
     icon: 'receipt',
-    permissions: [Permission.shopManage],
-    group: 'Money',
+    pages: [
+      {
+        label: 'Orders',
+        link: '/purchasing',
+        icon: 'cart',
+        permissions: [Permission.purchasingRead],
+      },
+      {
+        label: 'Subcontracts',
+        link: '/subcontracts',
+        icon: 'contract',
+        permissions: [Permission.subcontractsRead],
+      },
+      {
+        label: 'Client bills',
+        link: '/billing',
+        icon: 'receipt',
+        permissions: [Permission.billingRead],
+      },
+      {
+        label: 'Suppliers',
+        link: '/purchasing/suppliers',
+        icon: 'truck',
+        permissions: [Permission.purchasingRead, Permission.subcontractsRead],
+        requires: [Permission.suppliersRead],
+      },
+      { label: 'Bonds', link: '/bonds', icon: 'shield', permissions: [Permission.bondsRead] },
+      { label: 'Shop', link: '/shop', icon: 'receipt', permissions: [Permission.shopManage] },
+      { label: 'Cash', link: '/cash', icon: 'payroll', permissions: [Permission.cashManage] },
+    ],
   },
   {
-    label: 'Cash and funding',
-    link: '/cash',
-    icon: 'payroll',
-    permissions: [Permission.cashManage],
-    group: 'Money',
-  },
-  {
-    label: 'Purchasing',
-    link: '/purchasing',
-    icon: 'cart',
-    permissions: [Permission.purchasingRead],
-    group: 'Money',
-  },
-  {
-    label: 'Subcontracts',
-    link: '/subcontracts',
-    icon: 'contract',
-    permissions: [Permission.subcontractsRead],
-    group: 'Money',
-  },
-  {
-    label: 'Billing',
-    link: '/billing',
-    icon: 'receipt',
-    permissions: [Permission.billingRead],
-    group: 'Money',
-  },
-  {
-    label: 'Bonds',
-    link: '/bonds',
-    icon: 'lock',
-    permissions: [Permission.bondsRead],
-    group: 'Money',
-  },
-  {
-    label: 'Workers',
-    link: '/workers',
+    key: 'people',
+    label: 'People',
     icon: 'users',
-    permissions: [Permission.workforceRead],
-    group: 'People',
+    pages: [
+      {
+        label: 'Workers',
+        link: '/workers',
+        icon: 'users',
+        permissions: [Permission.workforceRead],
+      },
+      {
+        label: 'Time clock',
+        link: '/time-clock',
+        icon: 'clock',
+        permissions: [Permission.timeClockReview],
+      },
+      {
+        label: 'Payroll',
+        link: '/payroll',
+        icon: 'payroll',
+        permissions: [Permission.payrollRead],
+      },
+    ],
   },
   {
-    label: 'Time clock',
-    link: '/time-clock',
-    icon: 'clock',
-    permissions: [Permission.timeClockReview, Permission.timeClockManage],
-    group: 'People',
-  },
-  {
-    label: 'Payroll',
-    link: '/payroll',
-    icon: 'payroll',
-    permissions: [Permission.payrollRead],
-    group: 'People',
-  },
-  {
+    key: 'stock',
     label: 'Stock',
-    link: '/stock',
     icon: 'stock',
-    permissions: [Permission.inventoryRead],
-    group: 'Site',
+    pages: [
+      {
+        label: 'Deliveries',
+        link: '/receiving',
+        icon: 'truck',
+        permissions: [Permission.receivingRecord],
+      },
+      {
+        label: 'Items',
+        link: '/stock',
+        icon: 'stock',
+        permissions: [Permission.inventoryRead],
+        alone: 'Stock',
+      },
+      {
+        label: 'Employee supplies',
+        link: '/supplies',
+        icon: 'users',
+        permissions: [Permission.inventoryManage],
+      },
+    ],
   },
   {
-    label: 'Receiving',
-    link: '/receiving',
-    icon: 'stock',
-    permissions: [Permission.receivingRecord],
-    group: 'Site',
-  },
-  {
-    label: 'Admin',
-    link: '/admin',
-    icon: 'shield',
-    permissions: [Permission.usersManage, Permission.settingsManage, Permission.auditRead],
+    key: 'company',
+    label: 'Company',
+    icon: 'sliders',
+    pages: [
+      {
+        label: 'Users',
+        link: '/admin/users',
+        icon: 'users',
+        permissions: [Permission.usersManage],
+      },
+      {
+        label: 'Settings',
+        link: '/admin/settings',
+        icon: 'sliders',
+        permissions: [Permission.settingsManage],
+      },
+      {
+        label: 'Subscription',
+        link: '/admin/subscription',
+        icon: 'receipt',
+        permissions: [Permission.settingsManage],
+      },
+      {
+        label: 'Time clocks',
+        link: '/admin/time-clocks',
+        icon: 'clock',
+        permissions: [Permission.settingsManage],
+        requires: [Permission.timeClockManage],
+      },
+      {
+        label: 'Setup check',
+        link: '/admin/readiness',
+        icon: 'check-circle',
+        permissions: [Permission.settingsManage],
+      },
+      {
+        label: 'Activity log',
+        link: '/admin/audit',
+        icon: 'clock',
+        permissions: [Permission.auditRead],
+      },
+    ],
   },
 ];
 
-/** The entries a person may use. */
-export function visibleNavItems(
-  items: readonly NavItem[],
-  hasAnyPermission: (...permissions: readonly string[]) => boolean,
-): NavItem[] {
-  return items
-    .filter((item) => hasAnyPermission(...item.permissions))
-    .map((item) => named(item, hasAnyPermission));
+/** The permissions behind the Record button: it is offered to anyone who can record at least one of its choices. */
+export const RECORD_PERMISSIONS: readonly string[] = [
+  Permission.attendanceWrite,
+  Permission.receivingRecord,
+  Permission.purchasingReceive,
+  Permission.diaryWrite,
+  Permission.progressWrite,
+  Permission.costsWrite,
+  Permission.billingManage,
+  Permission.inventoryManage,
+  Permission.shopManage,
+  Permission.tasksUse,
+];
+
+/** The sections a person may use, each holding only the pages they may open. */
+export function visibleSections(
+  sections: readonly NavSection[],
+  can: (permission: string) => boolean,
+): NavSection[] {
+  return sections
+    .map((section) => ({
+      ...section,
+      pages: section.pages.filter(
+        (page) => page.permissions.some(can) && (page.requires ?? []).every(can),
+      ),
+    }))
+    .filter((section) => section.pages.length > 0);
 }
 
-/** Admin opens the activity log and nothing else for a person who may only read it, so the entry says what they get. */
-function named(
-  item: NavItem,
-  hasAnyPermission: (...permissions: readonly string[]) => boolean,
-): NavItem {
-  const onlyActivityLog =
-    item.link === '/admin' &&
-    hasAnyPermission(Permission.auditRead) &&
-    !hasAnyPermission(Permission.usersManage, Permission.settingsManage);
-  return onlyActivityLog ? { ...item, label: 'Activity log', link: '/admin/audit' } : item;
+/** What the rail, the phone's bottom bar and the account menu draw for one place. */
+export interface NavEntry {
+  readonly key: string;
+  readonly label: string;
+  readonly link: string;
+  readonly icon: IconName;
+  /** The entry is marked as the current one at these addresses and everything under them. */
+  readonly prefixes: readonly string[];
+  readonly showsWaitingCount: boolean;
 }
 
-export interface BottomBarItems {
-  readonly primary: readonly NavItem[];
-  readonly overflow: readonly NavItem[];
+/** A section as one entry. It opens the first page the person may use, and is called by that page when there is no other. */
+export function sectionEntry(section: NavSection): NavEntry {
+  const first = section.pages[0]!;
+  const alone = section.pages.length === 1;
+  return {
+    key: section.key,
+    label: alone ? (first.alone ?? first.label) : section.label,
+    link: first.link,
+    icon: alone ? first.icon : section.icon,
+    prefixes: [...section.pages.map((page) => page.link), ...(section.also ?? [])],
+    showsWaitingCount: section.showsWaitingCount ?? false,
+  };
 }
 
-export interface NavSection {
-  /** The heading over the entries, or null for the entries that stand without one. */
-  readonly heading: NavGroup | null;
-  readonly items: readonly NavItem[];
+function pageEntry(page: NavPage): NavEntry {
+  return {
+    key: page.link,
+    label: page.label,
+    link: page.link,
+    icon: page.icon,
+    prefixes: [page.link],
+    showsWaitingCount: false,
+  };
+}
+
+export interface PhoneBar {
+  readonly bar: readonly NavEntry[];
+  /** The sections with no place on the bar; the account menu lists them, so every section stays reachable. */
+  readonly rest: readonly NavEntry[];
 }
 
 /**
- * The entries cut into runs under their headings, in list order. An entry without a group stands without a heading, so the
- * everyday entries at the top and Admin at the end are not filed under a name that does not fit them. A heading only appears
- * when the person can see at least one entry under it.
+ * The phone's bottom bar: the places the person's role uses most (see PHONE_BAR), then the menu's own order while there is room. A page
+ * that takes a place of its own is no longer part of its section's entry, so only one of the two is marked at a time.
  */
-export function sectionsOf(items: readonly NavItem[]): NavSection[] {
-  const sections: { heading: NavGroup | null; items: NavItem[] }[] = [];
-  for (const item of items) {
-    const heading = item.group ?? null;
-    const last = sections[sections.length - 1];
-    if (last && last.heading === heading) last.items.push(item);
-    else sections.push({ heading, items: [item] });
+export function phoneBarOf(
+  sections: readonly NavSection[],
+  wanted: readonly string[],
+  places: number,
+): PhoneBar {
+  const chosen: { readonly section: NavSection; readonly entry: NavEntry }[] = [];
+  for (const place of wanted) {
+    const section = sections.find((item) => item.key === place);
+    const owner =
+      section ?? sections.find((item) => item.pages.some((page) => page.link === place));
+    if (!owner) continue;
+    const page = section ? null : owner.pages.find((item) => item.link === place)!;
+    chosen.push({ section: owner, entry: page ? pageEntry(page) : sectionEntry(owner) });
   }
-  return sections;
+  for (const section of sections)
+    if (!chosen.some((item) => item.section.key === section.key))
+      chosen.push({ section, entry: sectionEntry(section) });
+
+  const shown = chosen.slice(0, places);
+  const pagesShown = new Set(
+    shown.map((item) => item.entry.key).filter((key) => key.startsWith('/')),
+  );
+  return {
+    bar: shown.map(({ entry }) =>
+      pagesShown.has(entry.key)
+        ? entry
+        : { ...entry, prefixes: entry.prefixes.filter((prefix) => !pagesShown.has(prefix)) },
+    ),
+    rest: sections
+      .filter((section) => !shown.some((item) => item.section.key === section.key))
+      .map(sectionEntry),
+  };
 }
 
-export interface BottomBarItems {
-  readonly primary: readonly NavItem[];
-  readonly overflow: readonly NavItem[];
+/** Which entry an address belongs to, or null. */
+export function currentEntry(entries: readonly NavEntry[], path: string): NavEntry | null {
+  return (
+    entries[
+      bestMatch(
+        path,
+        entries.map((entry) => entry.prefixes),
+      )
+    ] ?? null
+  );
 }
 
-/**
- * The bottom bar on a phone holds at most five entries. When there are more, the last slot becomes "More", which opens a sheet
- * with the rest, so every destination stays one tap away. `mainJob` lists the links the person's role uses most: those that the
- * person can see take the bar's slots first, in that order, and the remaining slots follow the list order.
- */
-export function splitForBottomBar(
-  items: readonly NavItem[],
-  maxSlots = 5,
-  mainJob: readonly string[] = [],
-): BottomBarItems {
-  if (items.length <= maxSlots) return { primary: items, overflow: [] };
-  const slots = maxSlots - 1;
-  const preferred = mainJob
-    .map((link) => items.find((item) => item.link === link))
-    .filter((item): item is NavItem => item !== undefined);
-  const primary = [...new Set([...preferred, ...items])].slice(0, slots);
-  return { primary, overflow: items.filter((item) => !primary.includes(item)) };
+/** The section whose list page is open, when it has other pages to switch to: its name and its tabs. Null anywhere else. */
+export function sectionTabsAt(
+  sections: readonly NavSection[],
+  path: string,
+): { readonly label: string; readonly tabs: readonly TabLink[] } | null {
+  const section = sections.find((item) => item.pages.some((page) => page.link === path));
+  if (!section || section.pages.length < 2) return null;
+  return {
+    label: section.label,
+    tabs: section.pages.map((page) => ({ label: page.label, link: [page.link] })),
+  };
 }

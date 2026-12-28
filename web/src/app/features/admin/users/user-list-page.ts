@@ -7,6 +7,7 @@ import { ToastService } from '../../../core/notifications/toast-service';
 import { roleLabel } from '../../../core/session/roles';
 import { SessionState } from '../../../core/session/session-state';
 import { formatDateTime } from '../../../shared/presentation/business-time';
+import { initialsOf } from '../../../shared/presentation/initials';
 import { ApiErrorAlert } from '../../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../../shared/ui/button/button';
 import { ConfirmDialog } from '../../../shared/ui/dialog/confirm-dialog';
@@ -16,12 +17,14 @@ import { Menu } from '../../../shared/ui/menu/menu';
 import { PageHeader } from '../../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../../shared/ui/viewport/viewport';
 import { ResetPasswordDialog } from './reset-password-dialog';
 import { UsersApi } from './users-api';
 import { UserAccount } from './users.models';
 
-/** The people who can sign in: their roles and state, and the few things an administrator does with each. */
+/**
+ * The people who can sign in: their roles, when they last did, and whether the account is turned off. A row opens the person to edit;
+ * resetting a password and turning an account off or on are in the row's menu.
+ */
 @Component({
   selector: 'app-user-list-page',
   imports: [
@@ -45,7 +48,6 @@ export class UserListPage {
   private readonly api = inject(UsersApi);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
-  protected readonly viewport = inject(Viewport);
 
   private readonly users = rxResource({ stream: () => this.api.list() });
 
@@ -65,13 +67,18 @@ export class UserListPage {
     const me = this.session.session()?.userId;
     return (this.users.hasValue() ? this.users.value() : []).map((user) => ({
       user,
-      roles: user.roles.map(roleLabel),
-      status: !user.isActive
-        ? ({ label: 'Turned off', tone: 'neutral', icon: 'minus-circle' } as const)
-        : ({ label: 'Active', tone: 'success', icon: 'check-circle' } as const),
-      lastSignIn: user.lastSignInUtc ? formatDateTime(user.lastSignInUtc, zone) : 'Never',
+      initials: initialsOf(user.displayName),
+      about: [user.username, ...user.roles.map(roleLabel)].join(', '),
+      lastSignIn: user.lastSignInUtc
+        ? `Last signed in ${formatDateTime(user.lastSignInUtc, zone)}`
+        : 'Has not signed in yet',
       isSelf: user.id === me,
     }));
+  });
+
+  protected readonly totalLabel = computed(() => {
+    const total = this.rows().length;
+    return total === 1 ? '1 user' : `${total} users`;
   });
 
   protected reload(): void {

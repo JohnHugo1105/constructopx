@@ -9,7 +9,7 @@ import { Dialog } from './dialog';
     <button id="opener" type="button" (click)="shown.set(true)">Open</button>
     @if (shown()) {
       <app-dialog
-        title="Add a note"
+        [title]="title()"
         [hasChanges]="typed()"
         [locked]="locked()"
         (closed)="shown.set(false); closedCount.set(closedCount() + 1)"
@@ -24,6 +24,7 @@ import { Dialog } from './dialog';
 })
 class Host {
   readonly shown = signal(false);
+  readonly title = signal('Add a note');
   readonly typed = signal(false);
   readonly locked = signal(false);
   readonly closedCount = signal(0);
@@ -140,6 +141,22 @@ describe('Dialog', () => {
     expect(question(root)).not.toBeNull();
   });
 
+  it('keeps the keyboard in the field while a button of a question is pressed, so no message moves the button away', async () => {
+    const { fixture, root, host } = await open();
+    const pressSave = () => {
+      const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      root.querySelector('#save')!.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    expect(pressSave()).toBe(false);
+    host.title.set('Void this note?');
+    await settle(fixture);
+    expect(pressSave()).toBe(true);
+    root.querySelector('#save')!.setAttribute('type', 'submit');
+    expect(pressSave()).toBe(false);
+  });
+
   it('cannot be dismissed while a request is running', async () => {
     const { fixture, root, host } = await open();
     host.typed.set(true);
@@ -152,5 +169,78 @@ describe('Dialog', () => {
     expect(question(root)).toBeNull();
     expect(dialogOf(root)!.open).toBe(true);
     expect(host.closedCount()).toBe(0);
+  });
+});
+
+/** A form that reads its choices first, and one that starts with a group of radio buttons. */
+@Component({
+  imports: [Dialog],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <app-dialog title="Record payment">
+      @if (kind() === 'loading') {
+        <p>Loading the claim</p>
+      } @else if (kind() === 'form') {
+        <button type="button" id="help">What is this?</button>
+        <input id="amount" />
+      } @else if (kind() === 'refused') {
+        <button type="button" id="again">Try again</button>
+      } @else {
+        <label><input type="radio" name="method" id="cash" /> Cash</label>
+        <label><input type="radio" name="method" id="cheque" checked /> Cheque</label>
+        <label><input type="radio" name="other" id="other" checked /> Something else</label>
+      }
+      <div dialogActions>
+        <button type="button" id="cancel">Cancel</button>
+      </div>
+    </app-dialog>
+  `,
+})
+class FormHost {
+  readonly kind = signal<'loading' | 'form' | 'refused' | 'choices'>('loading');
+}
+
+describe('Dialog, where the keyboard starts', () => {
+  async function show(kind: 'loading' | 'choices') {
+    const fixture = TestBed.createComponent(FormHost);
+    fixture.componentInstance.kind.set(kind);
+    await settle(fixture);
+    return { fixture, kind: fixture.componentInstance.kind, focused: () => document.activeElement?.id };
+  }
+
+  it('moves to the first field once a form that was still loading arrives', async () => {
+    const { fixture, kind, focused } = await show('loading');
+    expect(focused()).toBe('cancel');
+
+    kind.set('form');
+    await settle(fixture);
+
+    expect(focused()).toBe('amount');
+  });
+
+  it('leaves the keyboard where the person moved it while the form was loading', async () => {
+    const { fixture, kind } = await show('loading');
+    const close = fixture.nativeElement.querySelector('[aria-label="Close"]') as HTMLElement;
+    close.focus();
+
+    kind.set('form');
+    await settle(fixture);
+
+    expect(document.activeElement).toBe(close);
+  });
+
+  it('does not jump to a button when the form could not be read', async () => {
+    const { fixture, kind, focused } = await show('loading');
+
+    kind.set('refused');
+    await settle(fixture);
+
+    expect(focused()).toBe('cancel');
+  });
+
+  it('starts on the chosen answer of a question, not on its first', async () => {
+    const { focused } = await show('choices');
+
+    expect(focused()).toBe('cheque');
   });
 });

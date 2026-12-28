@@ -1,0 +1,101 @@
+<app-page-header title="Today" [quiet]="lead() !== null" />
+
+<div class="stack stack--loose">
+  @switch (lead()) {
+    @case ('cost') {
+      @if (outlookError(); as problem) {
+        <app-api-error-alert
+          [error]="problem"
+          [allowRetry]="true"
+          reloadLabel="Try again"
+          (reload)="reload()"
+        />
+      } @else if (outlook(); as company) {
+        @if (company.project; as project) {
+          <app-outlook-lead [outlook]="project" [home]="true" />
+        } @else {
+          <app-empty-state
+            icon="building"
+            title="No projects yet"
+            [message]="
+              canManageProjects()
+                ? 'Add your first project. Its budget, costs and people then show here every morning.'
+                : 'A project manager can add the first project.'
+            "
+          >
+            @if (canManageProjects()) {
+              <a class="btn btn--primary" routerLink="/projects/new">New project</a>
+            }
+          </app-empty-state>
+        }
+      } @else {
+        <app-lead-panel title="Where your projects will finish" [loading]="true" />
+      }
+    }
+    @case ('owed') {
+      <app-receivables-lead />
+    }
+    @case ('hours') {
+      <!-- It reads the same list as the one below, which says so when it could not load. -->
+      @if (!waitingError()) {
+        <app-hours-lead [groups]="groups()" />
+      }
+    }
+    @case ('delivery') {
+      <app-next-delivery-lead />
+    }
+  }
+
+  @if (waitingError(); as problem) {
+    <app-api-error-alert
+      [error]="problem"
+      [allowRetry]="true"
+      reloadLabel="Try again"
+      (reload)="reload()"
+    />
+  }
+
+  <div class="split">
+    @if (hasWaiting() && !waitingError()) {
+      <app-waiting-list [groups]="groups()" />
+    }
+    @switch (lead()) {
+      @case ('cost') {
+        @if (siteProjectId(); as projectId) {
+          <app-site-digest [projectId]="projectId">
+            @if (projectsLine(); as line) {
+              <li>
+                <span class="text-muted">Projects</span>
+                <b>{{ line }}</b>
+                <a class="text-link" routerLink="/projects">See all projects</a>
+              </li>
+            }
+          </app-site-digest>
+        } @else if (projectsLine()) {
+          <section class="panel" aria-labelledby="projects-digest-title">
+            <div class="panel__head">
+              <h2 class="panel__title" id="projects-digest-title">Projects</h2>
+              <a class="text-link" routerLink="/projects">See all projects</a>
+            </div>
+            <p class="panel__body">{{ projectsLine() }}.</p>
+          </section>
+        }
+      }
+      @case ('owed') {
+        @if (canReadSubcontracts()) {
+          <app-payable-digest />
+        }
+      }
+      @case ('hours') {
+        @if (canReadPayroll()) {
+          <app-pay-digest />
+        }
+      }
+      @case ('delivery') {
+        @if (canReadStock()) {
+          <app-stock-digest />
+        }
+      }
+    }
+  </div>
+</div>

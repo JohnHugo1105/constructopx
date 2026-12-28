@@ -1,34 +1,33 @@
-<app-page-header title="Projects" />
+<app-page-header title="Projects">
+  @if (canManage() && (rows().length > 0 || state.query.isFiltered())) {
+    <a appButton variant="primary" routerLink="/projects/new">
+      <app-icon name="plus" [size]="18" />
+      New project
+    </a>
+  }
+</app-page-header>
 
 <div class="stack">
-  <div class="toolbar">
+  @if (showTools()) {
     <app-search-box
-      class="toolbar__search"
       label="Search projects"
-      placeholder="Search projects"
+      placeholder="Search by name or client"
       [value]="state.query.values().search"
       (searched)="state.query.set({ search: $event }, { replace: true })"
     />
-    @if (canManage()) {
-      <a appButton variant="primary" routerLink="/projects/new">
-        <app-icon name="plus" [size]="18" />
-        New project
-      </a>
-    }
-  </div>
-
-  <div class="filter-chips" role="group" aria-label="Filter by status">
-    @for (filter of filters; track filter) {
-      <button
-        type="button"
-        class="filter-chip"
-        [attr.aria-pressed]="state.query.values().status === filter"
-        (click)="state.query.set({ status: filter })"
-      >
-        {{ filterLabel(filter) }}
-      </button>
-    }
-  </div>
+    <div class="filter-chips" role="group" aria-label="Filter by status">
+      @for (filter of filters; track filter) {
+        <button
+          type="button"
+          class="filter-chip"
+          [attr.aria-pressed]="state.query.values().status === filter"
+          (click)="state.query.set({ status: filter })"
+        >
+          {{ filterLabel(filter) }}
+        </button>
+      }
+    </div>
+  }
 
   @if (state.error(); as problem) {
     <app-api-error-alert
@@ -43,78 +42,75 @@
     <app-skeleton variant="card" [lines]="4" label="Loading projects" />
   } @else if (rows().length > 0) {
     <div
-      class="results"
+      class="stack"
       [class.results--refreshing]="state.refreshing()"
       [attr.aria-busy]="state.refreshing()"
     >
-      @if (viewport.isTablet()) {
-        <div class="table-wrap" role="region" aria-label="Projects" tabindex="0">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Project</th>
-                <th scope="col">Status</th>
-                @if (canSeePrice()) {
-                  <th scope="col" class="num">Contract price</th>
-                }
-                <th scope="col">Dates</th>
-                <th scope="col" class="num">Sub-projects</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of rows(); track row.id) {
-                <tr>
-                  <th scope="row">
-                    <a class="row-link" [routerLink]="['/projects', row.id]">{{ row.name }}</a>
-                    @if (row.subtitle) {
-                      <span class="cell-sub">{{ row.subtitle }}</span>
-                    }
-                  </th>
-                  <td>
-                    <app-status-chip
-                      [label]="row.status.label"
-                      [tone]="row.status.tone"
-                      [icon]="row.status.icon"
-                    />
-                  </td>
-                  @if (canSeePrice()) {
-                    <td class="num">{{ row.price }}</td>
-                  }
-                  <td>{{ row.dates }}</td>
-                  <td class="num">{{ row.subProjectCount > 0 ? row.subProjectCount : '' }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else {
-        <ul class="card-list">
+      @if (attention(); as line) {
+        <p class="text-muted">{{ line }}</p>
+      }
+      @if (state.result()?.company) {
+        <ul class="stack">
           @for (row of rows(); track row.id) {
-            <li class="row-card">
-              <div class="row-card__head">
-                <a
-                  class="row-card__title row-link row-link--stretch"
-                  [routerLink]="['/projects', row.id]"
-                  >{{ row.name }}</a
-                >
-                <app-status-chip
-                  [label]="row.status.label"
-                  [tone]="row.status.tone"
-                  [icon]="row.status.icon"
-                />
+            <li class="panel sheet">
+              <div class="sheet__head">
+                <div>
+                  <h2 class="sheet__title">
+                    <a class="row-link sheet__link" [routerLink]="['/projects', row.id]">{{
+                      row.name
+                    }}</a>
+                  </h2>
+                  <p class="text-muted">{{ row.about }}</p>
+                </div>
+                <span class="cluster">
+                  @if (row.health; as chip) {
+                    <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />
+                  }
+                  @if (row.status; as chip) {
+                    <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />
+                  }
+                </span>
               </div>
-              @if (row.subtitle) {
-                <p class="text-muted text-small">{{ row.subtitle }}</p>
+              @if (row.standing; as standing) {
+                @if (standing.ruler; as ruler) {
+                  <app-ruler
+                    size="mini"
+                    [label]="ruler.label"
+                    [parts]="ruler.parts"
+                    [marks]="ruler.marks"
+                    [max]="ruler.max"
+                  />
+                  <dl class="sheet__facts">
+                    @for (fact of standing.facts; track fact.name) {
+                      <div>
+                        <dt>{{ fact.name }}</dt>
+                        <dd>{{ fact.text }}</dd>
+                      </div>
+                    }
+                  </dl>
+                } @else {
+                  <p>{{ standing.words }}</p>
+                }
               }
-              <div class="row-card__meta">
-                @if (canSeePrice()) {
-                  <span class="money">{{ row.price }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <ul class="panel rows">
+          @for (row of rows(); track row.id) {
+            <li>
+              <a class="list-row list-row--plain" [routerLink]="['/projects', row.id]">
+                <span class="list-row__text">
+                  <span class="list-row__title">{{ row.name }}</span>
+                  <span class="list-row__sub">{{ row.about }}</span>
+                </span>
+                @if (row.status; as chip) {
+                  <span class="list-row__tag">
+                    <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />
+                  </span>
                 }
-                <span>{{ row.dates }}</span>
-                @if (row.subProjectCount > 0) {
-                  <span>{{ row.subProjectLabel }}</span>
-                }
-              </div>
+                <span class="list-row__act">Open</span>
+              </a>
             </li>
           }
         </ul>
@@ -128,6 +124,23 @@
       noun="projects"
       (pageChange)="state.query.setPage($event)"
     />
+
+    @if (company(); as all) {
+      <details class="fold">
+        <summary>
+          {{ all.title }}
+          <span class="fold__answer">{{ all.answer }}</span>
+        </summary>
+        <div class="fold__body">
+          <app-cost-position
+            [figures]="all.totals"
+            [commitments]="all.totals.commitments"
+            [status]="all.totals.healthSignal"
+          />
+          <p class="text-muted text-small">{{ all.basis }}</p>
+        </div>
+      </details>
+    }
   } @else if (!state.error()) {
     @if (state.query.isFiltered()) {
       <app-empty-state
@@ -158,8 +171,8 @@
   }
 
   @if (!state.loadingFirst() && state.query.values().status === 'All') {
-    <p class="text-muted text-small">
-      Archived projects are not listed here. Choose Archived to see them.
-    </p>
+    <button type="button" class="text-link" (click)="state.query.set({ status: 'Archived' })">
+      See archived projects
+    </button>
   }
 </div>

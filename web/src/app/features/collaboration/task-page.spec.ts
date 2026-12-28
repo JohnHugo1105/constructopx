@@ -7,7 +7,7 @@ import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { ApiError } from '../../core/api/api-error';
 import { SessionState } from '../../core/session/session-state';
-import { buttonNamed, settle, text, texts } from '../../testing/dom';
+import { buttonNamed, openMore, settle, stepsOf, text, texts } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { CollaborationApi } from './collaboration-api';
 import { WORKER, commentPage, task } from './collaboration.fixtures';
@@ -44,21 +44,22 @@ async function open(current: WorkTask, api: Record<string, Mock<Call>> = {}) {
 
 describe('TaskPage', () => {
   it('shows what to do, for whom, by when, the record it is about and its discussion, led by Mark as done', async () => {
-    const { root, calls } = await open(task());
+    const { root, calls, fixture } = await open(task());
 
-    expect(text(root, '.head')).toBe('Open Due 4 Nov 2026');
-    expect(texts(root, '.def-list dt')).toEqual(['For', 'From', 'Project', 'About']);
-    expect(texts(root, '.def-list dd')).toEqual([
+    expect(text(root, '.verdict app-status-chip')).toBe('Open');
+    expect(text(root, '.verdict .due')).toBe('Due 4 Nov 2026');
+    expect(texts(root, '.facts dt')).toEqual(['For', 'From', 'Project', 'About']);
+    expect(texts(root, '.facts dd')).toEqual([
       'You',
       'Pia Santos',
       'Riverside Residences',
       'Purchase order PO-0012',
     ]);
-    expect(root.querySelector('.def-list a[href="/purchasing/orders/po1"]')).not.toBeNull();
+    expect(root.querySelector('.facts a[href="/purchasing/orders/po1"]')).not.toBeNull();
     expect(text(root, '.description')).toBe(
       'Compare the bars on the purchase orders with revision C.',
     );
-    expect(texts(root, '.actions button')).toEqual(['Mark as done']);
+    expect(await stepsOf(fixture)).toEqual(['Mark as done']);
     expect(root.querySelector('app-discussion')).not.toBeNull();
     expect(calls['comments']).toHaveBeenCalledWith('Task', 't1', 1, 20);
   });
@@ -79,9 +80,10 @@ describe('TaskPage', () => {
     await settle(fixture);
 
     expect(completeTask).toHaveBeenCalledWith('t1', 1);
-    expect(text(root, '.head')).toBe('Done');
-    expect(root.querySelector('.actions')).toBeNull();
-    expect(root.textContent).toContain('Done by Ana Reyes, 2 Nov 2026, 3:10 pm.');
+    expect(text(root, '.verdict app-status-chip')).toBe('Done');
+    expect(root.querySelector('.verdict .due')).toBeNull();
+    expect(await stepsOf(fixture)).toEqual([]);
+    expect(root.textContent).toContain('Done by Ana Reyes, 2 Nov 2026, 3:10\u00a0pm.');
   });
 
   it('gives the creator Reassign and Cancel task, and reassigns to the chosen colleague', async () => {
@@ -97,8 +99,8 @@ describe('TaskPage', () => {
     );
     const { fixture, root } = await open(mine, { reassignTask });
 
-    expect(texts(root, '.actions button')).toEqual(['Mark as done', 'Reassign', 'Cancel task']);
-    buttonNamed(root, 'Reassign').click();
+    expect(await stepsOf(fixture)).toEqual(['Mark as done', 'Reassign', 'Cancel task']);
+    buttonNamed(await openMore(fixture), 'Reassign').click();
     await settle(fixture);
     root.querySelector<HTMLInputElement>('dialog input[type="radio"]')!.click();
     await settle(fixture);
@@ -106,7 +108,7 @@ describe('TaskPage', () => {
     await settle(fixture);
 
     expect(reassignTask).toHaveBeenCalledWith('t1', 'user-3', 1);
-    expect(texts(root, '.def-list dd')[0]).toBe('Ben Cruz');
+    expect(texts(root, '.facts dd')[0]).toBe('Ben Cruz');
   });
 
   it('says a task on an archived project is read-only, and a stale save asks to reload', async () => {
@@ -114,11 +116,11 @@ describe('TaskPage', () => {
       projectArchived: true,
       actions: { complete: false, cancel: false, reassign: false, reopen: false },
     });
-    const { root } = await open(archived);
+    const { root, fixture } = await open(archived);
     expect(root.textContent).toContain(
       'This project is archived, so this task can be read but not changed.',
     );
-    expect(root.querySelector('.actions')).toBeNull();
+    expect(await stepsOf(fixture)).toEqual([]);
 
     TestBed.resetTestingModule();
     const conflict = new ApiError({

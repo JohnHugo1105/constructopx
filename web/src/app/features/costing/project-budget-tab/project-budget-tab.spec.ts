@@ -96,38 +96,53 @@ async function open(options: Options = {}) {
 const READER = [Permission.projectsRead, Permission.costsRead];
 const WRITER = [Permission.projectsRead, Permission.costsRead, Permission.costsWrite];
 const buttonLabels = (root: HTMLElement) => texts(root, 'button, a[appButton]');
+/** The whole project's row under the divisions. */
+const whole = (root: HTMLElement) => texts(root, 'app-cost-breakdown tfoot :is(th, td)');
+const lineRows = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>('app-budget-lines-list button.list-row'));
+/** Opens a budget line, and returns the panel that shows everything on record about it. */
+async function openLine(harness: RouterTestingHarness, root: HTMLElement, description: string) {
+  lineRows(root)
+    .find((row) => row.textContent?.includes(description))!
+    .click();
+  await settle(harness.fixture);
+  return root.querySelector<HTMLElement>('app-line-panel')!;
+}
 const lastFilters = (api: Record<string, Mock<Call>>) =>
   api['listBudgetLines']!.mock.calls.at(-1)![1] as Record<string, unknown>;
 
 describe('ProjectBudgetTab: where the project stands', () => {
-  it('shows the project position with its health, the VAT basis in one line and the margins from the server', async () => {
+  it('ends the divisions with the whole project and its one verdict, and says the VAT basis in one line', async () => {
     const { root } = await open();
 
-    const position = root.querySelector('app-cost-position')!;
-    expect(texts(position, 'dt')).toEqual([
-      'Budget',
-      'Spent',
-      'Remaining',
-      'Used',
-      'Contract price less spent so far',
-      'Margin if finished on budget',
-    ]);
-    expect(texts(position, 'dd.money')).toEqual([
+    expect(whole(root)).toEqual([
+      'Whole project',
       '₱17,910,000.00',
       '₱7,210,000.00',
       '₱10,700,000.00',
-      '₱41,290,000.00',
-      '₱30,590,000.00',
+      'On track',
     ]);
-    expect(text(position, 'app-status-chip')).toBe('On track');
-    expect(text(root, '#position-heading + p')).toBe('Amounts include VAT');
+    expect(text(root, '#breakdown-heading + p')).toBe('Amounts include VAT');
+  });
+
+  it('keeps the margins the server worked out one tap away, with the answer already showing', async () => {
+    const { root } = await open();
+
+    expect(text(root, '.fold__answer')).toBe('₱30,590,000.00 if it finishes on budget');
+    expect(texts(root, '.fold .sum-list > div')).toEqual([
+      'If it finishes on budget₱30,590,000.00',
+      'Contract price less what is spent so far₱41,290,000.00',
+    ]);
+    expect(text(root, '.fold__body p')).toBe(
+      'The second is not a profit figure: it ignores how much work is done.',
+    );
   });
 
   it('states the other VAT basis, and says margins still use amounts with VAT', async () => {
     const { root } = await open({ summary: summaryFixture({ basis: 'ExcludingVat' }) });
 
-    expect(text(root, '#position-heading + p')).toBe('Amounts exclude VAT');
-    expect(text(root, 'app-cost-position')).toContain('Margins always use amounts with VAT');
+    expect(text(root, '#breakdown-heading + p')).toBe('Amounts exclude VAT');
+    expect(text(root, '.fold__body p')).toContain('Both use amounts with VAT');
   });
 
   it('shows no margins when the project has no contract price', async () => {
@@ -139,11 +154,11 @@ describe('ProjectBudgetTab: where the project stands', () => {
       }),
     });
 
-    expect(root.querySelector('.margins')).toBeNull();
-    expect(root.textContent).not.toContain('Margin so far');
+    expect(root.querySelector('.fold')).toBeNull();
+    expect(root.textContent).not.toContain('contract price');
   });
 
-  it('shows how far over budget in words when the position is over', async () => {
+  it('shows how far over budget in words when the project is over', async () => {
     const { root } = await open({
       summary: summaryFixture({
         position: {
@@ -156,47 +171,67 @@ describe('ProjectBudgetTab: where the project stands', () => {
       }),
     });
 
-    expect(text(root, 'app-cost-position dd.position__over')).toBe('Over by ₱5.00');
-    expect(text(root, 'app-cost-position app-status-chip')).toBe('Over budget');
-  });
-});
-
-describe('ProjectBudgetTab: forecast over budget', () => {
-  // The demo's Riverside Residences: the work done says it finishes ₱11,040,912.96 over a budget of ₱18,443,999.99.
-  const forecast = {
-    estimateAtCompletionMinor: 2948491296,
-    overBudgetMinor: 1104091296,
-    percentCompleteBps: 3318,
-  };
-
-  it('says where the work done says the project will finish, with a way to the Progress tab', async () => {
-    const { root } = await open({ summary: summaryFixture({ progressForecast: forecast }) });
-
-    const line = root.querySelector('app-cost-position .forecast-line')!;
-    expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      'Forecast to finish ₱29,484,912.96, which is ₱11,040,912.96 over the budget. See Progress.',
-    );
-    const link = line.querySelector<HTMLAnchorElement>('a')!;
-    expect(link.textContent?.trim()).toBe('See Progress');
-    expect(link.getAttribute('href')).toBe(`/projects/${PROJECT_ID}/progress`);
-    expect(line.querySelector('app-icon')).not.toBeNull();
+    expect(whole(root).slice(3)).toEqual(['Over by ₱5.00', 'Over budget']);
   });
 
-  it('shows nothing when the forecast is within the budget, or when there is none', async () => {
-    for (const progressForecast of [
-      { ...forecast, overBudgetMinor: 0 },
-      { ...forecast, overBudgetMinor: -250000 },
-      null,
-      undefined,
-    ]) {
-      TestBed.resetTestingModule();
-      const { root } = await open({ summary: summaryFixture({ progressForecast }) });
+  it('never says a project is on track when the work done says it will end over the budget', async () => {
+    // The demo's Riverside Residences: spent is well inside the budget, the forecast is not.
+    const { root } = await open({
+      summary: summaryFixture({
+        healthSignal: { health: 'OverBudget', source: 'Forecast', overBudgetMinor: 1104091296 },
+      }),
+    });
 
-      expect(root.querySelector('.forecast-line')).toBeNull();
-      expect(root.querySelector('app-cost-position')!.textContent).not.toContain(
-        'Forecast to finish',
-      );
-    }
+    expect(whole(root).at(-1)).toBe('Likely ₱11.04M over budget');
+    expect(whole(root)).not.toContain('On track');
+  });
+
+  it('adds what is ordered to each division, and counts it before saying what is left', async () => {
+    const base = summaryFixture();
+    const [mechanical, concrete, finishes] = base.byDivision;
+    const { root } = await open({
+      summary: summaryFixture({
+        commitments: {
+          committedMinor: 250000000,
+          forecastMinor: 971000000,
+          forecastRemainingMinor: 820000000,
+          forecastHealth: 'OnTrack',
+        },
+        byDivision: [
+          mechanical!,
+          {
+            ...concrete!,
+            committedMinor: 250000000,
+            forecastRemainingMinor: -21400000,
+            forecastHealth: 'OverBudget',
+          },
+          finishes!,
+        ],
+      }),
+    });
+
+    expect(texts(root, 'app-cost-breakdown thead th')).toEqual([
+      'Division',
+      'Budget',
+      'Spent',
+      'Ordered',
+      'Left',
+      'State',
+    ]);
+    const row = root.querySelectorAll('app-cost-breakdown tbody')[1]!.querySelector('tr')!;
+    expect(texts(row, 'td')).toEqual([
+      '₱8,064,000.00',
+      '₱5,778,000.00',
+      '₱2,500,000.00',
+      'Over by ₱214,000.00',
+      'Over with orders',
+    ]);
+    expect(whole(root).slice(1, 5)).toEqual([
+      '₱17,910,000.00',
+      '₱7,210,000.00',
+      '₱2,500,000.00',
+      '₱8,200,000.00',
+    ]);
   });
 });
 
@@ -231,13 +266,15 @@ describe('ProjectBudgetTab: where the money goes', () => {
       );
     expect(status('Cast-In-Place Concrete')).toBe('Over budget');
     expect(status('Concrete Reinforcement')).toBe('Near limit');
-    expect(status('Process Piping')).toBe('Unbudgeted');
+    expect(status('Process Piping')).toBe('No budget');
     expect(
       root.querySelectorAll('app-cost-breakdown app-status-chip app-icon').length,
     ).toBeGreaterThan(5);
-    expect(text(root, 'app-cost-breakdown')).toContain(
-      'Needs a look: 1 over budget, 1 near the limit',
-    );
+    // The division says what is wrong inside it, for when it is folded.
+    expect(texts(root, '.breakdown__attention')).toEqual([
+      '1 unbudgeted',
+      '1 over budget, 1 near the limit',
+    ]);
     expect(text(root, 'app-cost-breakdown')).toContain('No budget was set for this.');
     expect(text(root, 'app-cost-breakdown')).toContain('Over by ₱180,750.00');
   });
@@ -263,82 +300,159 @@ describe('ProjectBudgetTab: where the money goes', () => {
   it('keeps sub-project and type behind a segmented control, and offers only the views that mean something', async () => {
     const { harness, root } = await open();
 
-    expect(texts(root, 'app-segmented-control .segment')).toEqual(['Division', 'Type']);
+    expect(texts(root, 'app-segmented-control button')).toEqual(['Division', 'Type']);
     buttonNamed(root, 'Type').click();
     await settle(harness.fixture);
 
     const names = texts(root, 'app-cost-breakdown tbody th[scope="row"]');
-    expect(names).toHaveLength(2);
-    expect(names[0]).toContain('Equipment');
-    expect(names[0]).toContain('No budget was set for this.');
-    expect(names[1]).toBe('Material');
+    expect(names).toEqual(['Equipment', 'Material']);
+    expect(texts(root, 'app-cost-breakdown tbody app-status-chip')).toEqual([
+      'No budget',
+      'On track',
+    ]);
     expect(
-      root
-        .querySelector('app-segmented-control .segment[aria-pressed="true"]')
-        ?.textContent?.trim(),
+      root.querySelector('app-segmented-control [aria-pressed="true"]')?.textContent?.trim(),
     ).toBe('Type');
   });
 
-  it('lays the breakdown out as cards on a phone', async () => {
-    const { root } = await open({ tablet: false });
+  it('calls nothing "left" by type while orders exist, because it cannot say whose they are', async () => {
+    const commitments = {
+      committedMinor: 250000000,
+      forecastMinor: 971000000,
+      forecastRemainingMinor: 820000000,
+      forecastHealth: 'OnTrack' as const,
+    };
+    const { harness, root } = await open({
+      tablet: false,
+      summary: summaryFixture({ commitments }),
+    });
+    buttonNamed(root, 'Type').click();
+    await settle(harness.fixture);
+
+    const words = texts(root, 'app-cost-breakdown .part__left');
+    expect(words.at(-1)).toBe('₱10,700,000.00 of ₱17,910,000.00 not spent yet');
+    expect(words.filter((line) => line.includes('left'))).toEqual([]);
+  });
+
+  it('is a row for each division on a phone, all folded, each with what is left in words', async () => {
+    const { harness, root } = await open({ tablet: false });
 
     expect(root.querySelector('app-cost-breakdown table')).toBeNull();
-    expect(root.querySelectorAll('app-cost-breakdown .breakdown-card')).toHaveLength(3);
+    const parts = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('app-cost-breakdown button.part'),
+    );
+    expect(parts.map((part) => part.getAttribute('aria-expanded'))).toEqual([
+      'false',
+      'false',
+      'false',
+    ]);
+    expect(texts(root, 'app-cost-breakdown .part__left')).toEqual([
+      '₱1,635,000.00 left of ₱1,850,000.00',
+      '₱2,286,000.00 left of ₱8,064,000.00',
+      '₱3,187,000.00 left of ₱4,056,000.00',
+      '₱10,700,000.00 left of ₱17,910,000.00',
+    ]);
+
+    parts[1]!.click();
+    await settle(harness.fixture);
+    expect(texts(root, '.part__more .sum-list > div')).toEqual([
+      'Spent₱5,778,000.00',
+      'Cast-In-Place Concrete₱180,750.00 over',
+      'Concrete Reinforcement₱66,750.00 left',
+    ]);
   });
 });
 
 describe('ProjectBudgetTab: the budget lines', () => {
-  it('shows the totals of the whole filtered set from the response, in a sticky summary', async () => {
+  it('says how many lines there are and their total, for the whole filtered set', async () => {
     const { root } = await open();
 
-    const totals = root.querySelector('.totals')!;
-    expect(text(totals, '.totals__main')).toBe('Total with VAT₱17,910,000.00');
-    expect(text(totals, '.totals__detail')).toBe('Before VAT ₱16,248,214.28 · VAT ₱1,661,785.72');
-    expect(totals.getAttribute('role')).toBe('status');
+    const sentence = root.querySelector('#lines-heading + p')!;
+    expect(sentence.textContent?.trim()).toBe('2 lines, ₱17,910,000.00 with VAT');
+    expect(sentence.getAttribute('role')).toBe('status');
+    expect(text(root, 'section[aria-labelledby="lines-heading"] .panel__foot p')).toBe(
+      '₱16,248,214.28 before VAT and ₱1,661,785.72 VAT.',
+    );
   });
 
-  it('words the totals as the matching total once a filter is on', async () => {
+  it('words the total as what matches once a filter is on', async () => {
     const { root } = await open({ url: `/projects/${PROJECT_ID}/budget?division=3` });
 
-    expect(text(root, '.totals__main')).toContain('Matching total with VAT');
+    expect(text(root, '#lines-heading + p')).toBe('2 lines match, ₱17,910,000.00 with VAT');
   });
 
-  it('lists each line with its figures, quantity and where it is classified', async () => {
-    const { root } = await open();
+  it('lists each line as what it is and its total, and opens everything on record about it', async () => {
+    const { harness, root } = await open();
 
-    const rows = root.querySelectorAll('app-budget-lines-list tbody tr');
+    const rows = lineRows(root);
     expect(rows).toHaveLength(2);
-    expect(text(rows[0]!, 'th')).toContain('Ready-mix concrete 4000 psi');
-    expect(text(rows[0]!, 'th')).toContain('Material · 3300 Cast-In-Place Concrete');
-    const cells = texts(rows[0]!, 'td');
-    // The total leads; what is before VAT and the VAT itself sit quietly under it.
-    expect(text(rows[0]!, 'td .line__total')).toBe('₱3,480,000.00');
-    expect(texts(rows[0]!, 'td:first-of-type .cell-sub')).toEqual([
-      'Before VAT ₱3,107,142.86',
-      'VAT ₱372,857.14',
+    expect(text(rows[0]!, '.list-row__title')).toBe('Ready-mix concrete 4000 psi');
+    expect(text(rows[0]!, '.list-row__sub')).toBe(
+      '600 m³ × ₱5,800.00, 3300 Cast-In-Place Concrete',
+    );
+    expect(text(rows[0]!, '.line__total')).toBe('₱3,480,000.00');
+
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    expect(texts(panel, '.sum-list > div')).toEqual([
+      'Quantity600 m³',
+      'Unit cost₱5,800.00, includes VAT',
+      'Before VAT₱3,107,142.86',
+      'VAT₱372,857.14',
+      'Total₱3,480,000.00',
+      'Date1 May 2026',
+      'Work3300 Cast-In-Place Concrete',
+      'TypeMaterial',
     ]);
-    expect(cells[1]).toBe('600 m³ × ₱5,800.00 includes VAT');
   });
 
-  it('shows a removed line with its reason, out of the totals, when asked for', async () => {
+  it('shows a voided line with its reason, out of the totals and with nothing to press, when asked for', async () => {
     const removed = budgetLineFixture({
       id: 'bl-9',
       status: 'Removed',
       removedReason: 'Replaced by a new quote',
     });
-    const { root } = await open({
+    const { harness, root } = await open({
       url: `/projects/${PROJECT_ID}/budget?removed=1`,
       permissions: WRITER,
-      lines: pageWithTotals([removed]),
+      lines: pageWithTotals([removed], undefined, 1, 1),
     });
 
-    expect(text(root, 'app-budget-lines-list tbody')).toContain('Replaced by a new quote');
     expect(text(root, 'app-budget-lines-list app-status-chip')).toBe('Voided');
-    expect(text(root, 'section[aria-labelledby="lines-heading"]')).toContain(
-      'Voided lines are shown but are not counted in the totals.',
+    expect(root.querySelector('.line--voided')).not.toBeNull();
+    expect(text(root, 'section[aria-labelledby="lines-heading"] .panel__foot')).toContain(
+      'Voided ones are not counted.',
     );
-    // A voided line has no Edit or Void.
-    expect(texts(root, 'app-budget-lines-list button')).toEqual([]);
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    expect(text(panel, '.note')).toBe('Voided: Replaced by a new quote');
+    expect(panel.querySelector('.dialog-actions')).toBeNull();
+  });
+
+  it('offers the voided lines under a list of any length, and never counts them as a filter', async () => {
+    const { harness, root, api, router } = await open({
+      lines: pageWithTotals([budgetLineFixture()], undefined, 1, 2),
+    });
+    // Too short a list for the search and the filters, and the voided lines are still one press away.
+    expect(root.querySelector('app-filter-toggle')).toBeNull();
+    buttonNamed(root, 'Show 2 voided lines').click();
+    await settle(harness.fixture);
+
+    expect(new URL(router.url, 'http://app.test').searchParams.get('removed')).toBe('1');
+    expect(lastFilters(api)['includeRemoved']).toBe(true);
+    expect(root.querySelector('app-filter-toggle')).toBeNull();
+    buttonNamed(root, 'Hide voided lines').click();
+    await settle(harness.fixture);
+    expect(lastFilters(api)['includeRemoved']).toBe(false);
+  });
+
+  it('says when every line was voided instead of saying there never was a budget', async () => {
+    const none = pageWithTotals<BudgetLine>([], { netMinor: 0, vatMinor: 0, grossMinor: 0 }, 0, 3);
+    const { harness, root, api } = await open({ permissions: WRITER, lines: none });
+
+    expect(text(root, 'app-empty-state')).toContain('Every budget line was voided');
+    expect(buttonLabels(root)).toContain('Add budget line');
+    buttonNamed(root, 'Show 3 voided lines').click();
+    await settle(harness.fixture);
+    expect(lastFilters(api)['includeRemoved']).toBe(true);
   });
 
   it('asks the API for the filters in the address, and keeps them in the address when they change', async () => {
@@ -376,7 +490,10 @@ describe('ProjectBudgetTab: the budget lines', () => {
   });
 
   it('searches as the person types and goes back to page 1', async () => {
-    const { harness, root, api } = await open({ url: `/projects/${PROJECT_ID}/budget?page=2` });
+    const { harness, root, api } = await open({
+      url: `/projects/${PROJECT_ID}/budget?page=2`,
+      lines: pageWithTotals([budgetLineFixture()], undefined, 40),
+    });
     vi.useFakeTimers();
     try {
       type(root, 'app-search-box input', 'tile');
@@ -390,6 +507,16 @@ describe('ProjectBudgetTab: the budget lines', () => {
     expect(api['listBudgetLines'].mock.calls.at(-1)![2]).toEqual({ page: 1, pageSize: 25 });
   });
 
+  it('brings search and filters only once the list is long enough to need them', async () => {
+    const short = await open();
+    expect(short.root.querySelector('app-search-box, app-filter-toggle')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const long = await open({ lines: pageWithTotals([budgetLineFixture()], undefined, 6) });
+    expect(long.root.querySelector('app-search-box')).not.toBeNull();
+    expect(text(long.root, 'app-filter-toggle')).toBe('Filters');
+  });
+
   it('says when nothing matches and offers every line again', async () => {
     const { harness, root, router } = await open({
       url: `/projects/${PROJECT_ID}/budget?search=zzz`,
@@ -400,15 +527,6 @@ describe('ProjectBudgetTab: the budget lines', () => {
     buttonNamed(root, 'Show all budget lines').click();
     await settle(harness.fixture);
     expect(new URL(router.url, 'http://app.test').searchParams.get('search')).toBeNull();
-  });
-
-  it('lays the lines out as cards on a phone, each with its own Edit and Void', async () => {
-    const { root } = await open({ tablet: false, permissions: WRITER });
-
-    expect(root.querySelector('app-budget-lines-list table')).toBeNull();
-    const cards = root.querySelectorAll('app-budget-lines-list .row-card');
-    expect(cards).toHaveLength(2);
-    expect(texts(cards[0]!, 'button')).toEqual(['Edit', 'Void']);
   });
 
   it('shows the one next step when there is no budget yet', async () => {
@@ -431,8 +549,7 @@ describe('ProjectBudgetTab: the budget lines', () => {
       'This project has no budget yet. Add your first budget line to start tracking cost.',
     );
     expect(buttonLabels(writer.root)).toContain('Add budget line');
-    // Nothing else is drawn for a project with no budget: no position, no breakdown, no filters.
-    expect(writer.root.querySelector('app-cost-position')).toBeNull();
+    // Nothing else is drawn for a project with no budget: no breakdown, no filters.
     expect(writer.root.querySelector('app-cost-breakdown')).toBeNull();
     expect(writer.root.querySelector('.toolbar')).toBeNull();
     TestBed.resetTestingModule();
@@ -472,47 +589,90 @@ describe('ProjectBudgetTab: the budget lines', () => {
     expect(text(root, 'app-api-error-alert')).toContain('Something went wrong');
     expect(buttonLabels(root)).toContain('Try again');
   });
+
+  it('says once that nothing could be loaded, and tries everything again from that one button', async () => {
+    const unreachable = () =>
+      throwError(
+        () =>
+          new ApiError({
+            status: 0,
+            title: "Can't reach the server",
+            detail: 'Check your internet connection, then try again.',
+          }),
+      );
+    const listBudgetLines = stub(unreachable);
+    const costSummary = stub(unreachable);
+    const { harness, root } = await open({ api: { listBudgetLines, costSummary } });
+
+    expect(root.querySelectorAll('app-api-error-alert')).toHaveLength(1);
+    expect(root.querySelector('#lines-heading')).toBeNull();
+
+    buttonNamed(root, 'Try again').click();
+    await settle(harness.fixture);
+    expect(listBudgetLines).toHaveBeenCalledTimes(2);
+    expect(costSummary).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('ProjectBudgetTab: who can change what', () => {
-  it('gives people who may write the add, edit and remove buttons', async () => {
-    const { root } = await open({ permissions: WRITER });
+  it('gives people who may write the add button, and edit and void on a line', async () => {
+    const { harness, root } = await open({ permissions: WRITER });
 
     expect(buttonLabels(root)).toContain('Add budget line');
-    const row = root.querySelector('app-budget-lines-list tbody tr')!;
-    expect(texts(row, 'button')).toEqual(['Edit', 'Void']);
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    expect(texts(panel, '.dialog-actions button')).toEqual([
+      'Edit budget line',
+      'Void budget line',
+    ]);
   });
 
   it('shows people who may only read everything except the buttons', async () => {
-    const { root } = await open({ permissions: VIEWER_PERMISSIONS });
+    const { harness, root } = await open({ permissions: VIEWER_PERMISSIONS });
 
-    expect(root.querySelector('app-cost-position')).not.toBeNull();
     expect(root.querySelector('app-cost-breakdown')).not.toBeNull();
-    expect(root.querySelectorAll('app-budget-lines-list tbody tr')).toHaveLength(2);
+    expect(lineRows(root)).toHaveLength(2);
     expect(buttonLabels(root)).not.toContain('Add budget line');
-    expect(root.querySelector('app-budget-lines-list button')).toBeNull();
     // Hidden, not disabled: there is nothing greyed out either.
     expect(root.querySelector('button[disabled], button[aria-disabled="true"]')).toBeNull();
-    // They can still download.
-    expect(buttonLabels(root)).toContain('Download budget (CSV)');
+    // They can still download, and see a line in full.
+    expect(texts(root, 'a[download]')).toEqual([
+      'Download this summary (CSV)',
+      'Download these lines (CSV)',
+    ]);
     // And nothing about being archived is said to someone who could not have written anyway.
     expect(root.textContent).not.toContain('Archived');
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    expect(panel.querySelector('.dialog-actions')).toBeNull();
   });
 
   it('turns every write off for an archived project and says why to the people who could have written', async () => {
-    const { root } = await open({
+    const { harness, root } = await open({
       permissions: WRITER,
       project: projectFixture({ status: 'Archived' }),
     });
 
     expect(buttonLabels(root)).not.toContain('Add budget line');
-    expect(root.querySelector('app-budget-lines-list button')).toBeNull();
-    expect(text(root, 'section[aria-labelledby="lines-heading"] .panel-head')).toContain(
+    expect(text(root, 'section[aria-labelledby="lines-heading"] .rows__note')).toBe(
       "Archived: lines can't be added, changed or voided.",
     );
     // Reading still works.
-    expect(root.querySelectorAll('app-budget-lines-list tbody tr')).toHaveLength(2);
-    expect(root.querySelector('app-cost-position')).not.toBeNull();
+    expect(lineRows(root)).toHaveLength(2);
+    expect(root.querySelector('app-cost-breakdown')).not.toBeNull();
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    expect(panel.querySelector('.dialog-actions')).toBeNull();
+  });
+
+  it('says on a line of a locked budget how to add to that work', async () => {
+    const { harness, root } = await open({
+      permissions: WRITER,
+      project: projectFixture({ budgetBaselineLocked: true }),
+    });
+
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    expect(text(panel, '.note')).toBe(
+      'The budget is locked. Add to this work with a change order.',
+    );
+    expect(panel.querySelector('.dialog-actions')).toBeNull();
   });
 });
 
@@ -522,8 +682,8 @@ describe('ProjectBudgetTab: downloads', () => {
       url: `/projects/${PROJECT_ID}/budget?division=3&removed=1&search=rebar`,
     });
 
-    const budget = buttonNamed(root, 'Download budget (CSV)') as HTMLAnchorElement;
-    const summary = buttonNamed(root, 'Download cost summary (CSV)') as HTMLAnchorElement;
+    const budget = buttonNamed(root, 'Download these lines (CSV)') as HTMLAnchorElement;
+    const summary = buttonNamed(root, 'Download this summary (CSV)') as HTMLAnchorElement;
     expect(budget.tagName).toBe('A');
     expect(budget.hasAttribute('download')).toBe(true);
     const url = new URL(budget.getAttribute('href')!, 'http://app.test');
@@ -570,9 +730,12 @@ describe('ProjectBudgetTab: adding, editing and removing', () => {
   it('opens the form filled in to edit a line', async () => {
     const { harness, root } = await open({ permissions: WRITER });
 
-    buttonNamed(root, 'Edit').click();
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    buttonNamed(panel, 'Edit budget line').click();
     await settle(harness.fixture);
 
+    // The panel gives way to the form.
+    expect(root.querySelector('app-line-panel')).toBeNull();
     expect(text(root, 'app-line-dialog .dialog__title')).toBe('Edit budget line');
     expect(root.querySelector<HTMLInputElement>('[formControlName="description"]')!.value).toBe(
       'Ready-mix concrete 4000 psi',
@@ -584,9 +747,8 @@ describe('ProjectBudgetTab: adding, editing and removing', () => {
     const { harness, root, api } = await open({ permissions: WRITER, api: { removeBudgetLine } });
     const linesBefore = api['listBudgetLines']!.mock.calls.length;
 
-    root
-      .querySelector<HTMLButtonElement>('button[aria-label="Void Ready-mix concrete 4000 psi"]')!
-      .click();
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    buttonNamed(panel, 'Void budget line').click();
     await settle(harness.fixture);
     expect(text(root, 'app-reason-dialog .dialog__title')).toBe('Void this budget line?');
     expect(text(root, 'app-reason-dialog p')).toBe(
@@ -621,9 +783,8 @@ describe('ProjectBudgetTab: adding, editing and removing', () => {
     const removeBudgetLine = stub(() => throwError(() => conflict));
     const { harness, root, api } = await open({ permissions: WRITER, api: { removeBudgetLine } });
 
-    root
-      .querySelector<HTMLButtonElement>('button[aria-label="Void Ready-mix concrete 4000 psi"]')!
-      .click();
+    const panel = await openLine(harness, root, 'Ready-mix concrete 4000 psi');
+    buttonNamed(panel, 'Void budget line').click();
     await settle(harness.fixture);
     type(root, 'app-reason-dialog textarea', 'Duplicate');
     root.querySelector<HTMLButtonElement>('app-reason-dialog button[type="submit"]')!.click();

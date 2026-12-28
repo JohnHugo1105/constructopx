@@ -173,6 +173,23 @@ export function hoursWords(regular: number, overtime: number, night = 0): string
   return night > 0 ? `${worked}, ${night} h at night` : worked;
 }
 
+/** What a line that is not saved yet will record: "Full day", "Half day", "Did not work", "Full day + 2 h overtime", "6 h". */
+export function lineWords(
+  row: Pick<DraftRow, 'worked' | 'regular' | 'overtime' | 'night'>,
+  hoursPerDay: number,
+): string {
+  if (!row.worked) return 'Did not work';
+  if (row.regular === null || row.overtime === null) return 'Hours missing';
+  const day =
+    row.regular === hoursPerDay
+      ? 'Full day'
+      : row.regular === hoursPerDay / 2
+        ? 'Half day'
+        : `${row.regular} h`;
+  const worked = row.overtime > 0 ? `${day} + ${row.overtime} h overtime` : day;
+  return row.night ? `${worked}, ${row.night} h at night` : worked;
+}
+
 /** What a day is for a worker, as the API decides it from the holiday calendar and the worker's rest day. */
 export type DayType =
   | 'Ordinary'

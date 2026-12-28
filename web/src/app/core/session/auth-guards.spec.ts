@@ -110,21 +110,45 @@ describe('independent features', () => {
 });
 
 describe('homeGuard', () => {
-  it('starts people who see money on the dashboard', async () => {
+  it('starts people who see money, or act on something, on Today', async () => {
     const { session, backend } = setup();
     await signInForTest(session, backend);
+    expect(asUrl(run(homeGuard, '/'))).toBe('/today');
 
-    expect(asUrl(run(homeGuard, '/'))).toBe('/dashboard');
-  });
-
-  it('starts everyone else on the project list, which every role may open', async () => {
-    const { session, backend } = setup();
     await signInForTest(session, backend, {
       roles: ['WarehouseKeeper'],
+      permissions: [Permission.projectsRead, Permission.inventoryRead, Permission.receivingRecord],
+    });
+    expect(asUrl(run(homeGuard, '/'))).toBe('/today');
+  });
+
+  it('starts a shop clerk in the shop, although they can also be given tasks', async () => {
+    const { session, backend } = setup();
+    await signInForTest(session, backend, {
+      roles: ['ShopClerk'],
+      permissions: [Permission.projectsRead, Permission.shopManage, Permission.tasksUse],
+    });
+
+    expect(asUrl(run(homeGuard, '/'))).toBe('/shop');
+  });
+
+  it('starts anyone else on the project list, which every role may open', async () => {
+    const { session, backend } = setup();
+    await signInForTest(session, backend, {
+      roles: ['Custom'],
       permissions: [Permission.projectsRead, Permission.inventoryRead],
     });
 
     expect(asUrl(run(homeGuard, '/'))).toBe('/projects');
+  });
+
+  it('leads the old addresses of the dashboard and the waiting list to the pages that took their place', async () => {
+    const { routes } = await import('../../app.routes');
+    const pages = routes.flatMap((route) => route.children ?? []);
+    const leadsTo = (path: string) => pages.find((route) => route.path === path)?.redirectTo;
+
+    expect(leadsTo('dashboard')).toBe('projects');
+    expect(leadsTo('needs-action')).toBe('today');
   });
 });
 

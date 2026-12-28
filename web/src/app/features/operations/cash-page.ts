@@ -1,11 +1,17 @@
 import { ChangeDetectionStrategy, Component, effect, signal, untracked } from '@angular/core';
 import { protectUnsavedWork } from '../../core/navigation/unsaved-work';
+import { Alert } from '../../shared/ui/alert/alert';
+import { Icon } from '../../shared/ui/icon/icon';
+import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { Desk, amount, fields, value } from './desk';
 import { Entries } from './entries';
 import { Summary } from './operations.models';
+
+/** The shop's money: what one day brought in and paid out beside what should be on hand, and the movements and bills behind it. */
 @Component({
   selector: 'app-cash-page',
-  imports: [Entries],
+  imports: [PageHeader, Alert, Icon, Skeleton, Entries],
   styleUrl: './operations.scss',
   templateUrl: './cash-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

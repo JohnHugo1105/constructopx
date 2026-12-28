@@ -63,19 +63,21 @@ describe('SuppliersPage', () => {
   it('lists the firms with their kind and contact, archived ones marked', async () => {
     const { root } = await open(SuppliersPage, '/purchasing/suppliers');
 
-    const rows = root.querySelectorAll('tbody tr');
-    expect(rows).toHaveLength(2);
-    expect(text(rows[0]!, 'th a')).toBe('Visayas Steel Trading');
-    expect(texts(rows[0]!, 'td')).toEqual(['Supplier', 'Mara Co · 0917 555 0104']);
-    expect(texts(rows[1]!, 'td')[0]).toBe('Subcontractor');
-    expect(text(rows[1]!, 'app-status-chip')).toBe('Archived');
+    expect(text(root, '#suppliers-heading')).toBe('2 suppliers');
+    expect(texts(root, '.list-row__title')).toEqual(['Visayas Steel Trading', 'Dela Cruz Masonry']);
+    expect(texts(root, '.list-row__sub')).toEqual([
+      'Supplier, Mara Co, 0917 555 0104',
+      'Subcontractor, Mara Co, 0917 555 0104',
+    ]);
+    expect(texts(root, '.list-row').map((row) => row.includes('Archived'))).toEqual([false, true]);
+    expect(root.querySelector('.list-row')!.getAttribute('href')).toBe('/purchasing/suppliers/f1');
   });
 
   it('asks for active firms only until archived ones are asked for', async () => {
     const { harness, root, purchasing } = await open(SuppliersPage, '/purchasing/suppliers');
     expect(purchasing.listSuppliers.mock.calls[0]![0]).toMatchObject({ includeArchived: false, kind: '' });
 
-    root.querySelector<HTMLInputElement>('.toggle input')!.click();
+    buttonNamed(root, 'Include archived').click();
     await settle(harness.fixture);
 
     expect(purchasing.listSuppliers.mock.calls.at(-1)![0]).toMatchObject({ includeArchived: true });
@@ -83,7 +85,7 @@ describe('SuppliersPage', () => {
 
   it('gives people who manage firms the next step and nobody else', async () => {
     const manager = await open(SuppliersPage, '/purchasing/suppliers');
-    expect(buttonNamed(manager.root.querySelector('.toolbar')!, 'Add a supplier').getAttribute('href')).toBe('/purchasing/suppliers/new');
+    expect(buttonNamed(manager.root, 'Add a supplier').getAttribute('href')).toBe('/purchasing/suppliers/new');
     TestBed.resetTestingModule();
 
     const reader = await open(SuppliersPage, '/purchasing/suppliers', {}, READER);

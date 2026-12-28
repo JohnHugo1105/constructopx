@@ -57,14 +57,21 @@ export function deductionSource(deduction: PayrollDeduction): string | null {
 }
 
 /**
- * One quiet line for each agency whose amounts can't be worked out yet, in the API's own words with what to do instead.
+ * What can't be worked out yet, with what to do instead: the API's own words for one agency, one sentence naming them all for several.
  * Nothing when every agency is set up.
  */
 export function needsSetupLines(status: StatutoryStatus | null): readonly string[] {
-  if (!status) return [];
-  return status.agencies
-    .filter((agency) => agency.state === 'NeedsSetup')
-    .map((agency) => (agency.fallback ? `${agency.message} ${agency.fallback}` : agency.message));
+  const missing = (status?.agencies ?? []).filter((agency) => agency.state === 'NeedsSetup');
+  if (missing.length < 2)
+    return missing.map((agency) =>
+      agency.fallback ? `${agency.message} ${agency.fallback}` : agency.message,
+    );
+  const names = missing.map((agency, index) =>
+    agency.agency === 'WithholdingTax' && index > 0 ? 'withholding tax' : agency.label,
+  );
+  return [
+    `${names.slice(0, -1).join(', ')} and ${names.at(-1)} are not worked out, because their tables are not set up. Enter them as deductions, or ask an accountant to set the tables up.`,
+  ];
 }
 
 /** "₱0.00 to under ₱10,000.00", or "₱20,000.00 and above" for the open last row. */
@@ -78,7 +85,7 @@ export function rowRange(
     : `${from} to under ${formatMoney(row.toMinor, currency)}`;
 }
 
-/** What a row takes, in words: "Employee ₱111.00 · employer ₱222.00", or "₱100.00 plus 15% of the amount above ₱5,000.00". */
+/** What a row takes, in words: "Employee ₱111.00, employer ₱222.00", or "₱100.00 plus 15% of the amount above ₱5,000.00". */
 export function rowShares(row: StatutoryRow, method: StatutoryMethod, currency: string): string {
   if (method === 'TaxBrackets') {
     const rate =
@@ -91,5 +98,5 @@ export function rowShares(row: StatutoryRow, method: StatutoryMethod, currency: 
       ? formatMoney(row.baseTaxMinor, currency)
       : `${formatMoney(row.baseTaxMinor, currency)} plus ${rate}`;
   }
-  return `Employee ${formatMoney(row.employeeMinor, currency)} · employer ${formatMoney(row.employerMinor, currency)}`;
+  return `Employee ${formatMoney(row.employeeMinor, currency)}, employer ${formatMoney(row.employerMinor, currency)}`;
 }

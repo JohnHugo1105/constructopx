@@ -3,7 +3,6 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { asApiError } from '../../core/api/api-error';
 import { DEFAULT_PAGE_SIZE } from '../../core/api/paged-result';
-import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { injectListQuery } from '../../shared/list-query/list-query';
 import { formatMoney } from '../../shared/presentation/money';
@@ -12,12 +11,13 @@ import { Button } from '../../shared/ui/button/button';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
+import { Ruler } from '../../shared/ui/ruler/ruler';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { latestValue } from '../costing/resource-helpers';
 import { BillingApi } from './billing-api';
 import { Receivables } from './billing.models';
+import { owedSentence, receivablesRuler } from './receivables-ruler';
 
 /**
  * What clients still owe, company-wide: the totals, then one row per project with money to collect or retention held, overdue
@@ -26,14 +26,20 @@ import { Receivables } from './billing.models';
  */
 @Component({
   selector: 'app-billing-page',
-  imports: [RouterLink, PageHeader, ApiErrorAlert, Button, EmptyState, Pager, Skeleton, StatusChip],
+  imports: [
+    RouterLink,
+    PageHeader,
+    ApiErrorAlert,
+    Button,
+    EmptyState,
+    Pager,
+    Ruler,
+    Skeleton,
+    StatusChip,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header title="Billing" description="What clients still owe, overdue first.">
-      @if (canSeeBonds()) {
-        <a appButton routerLink="/bonds">Bonds register</a>
-      }
-    </app-page-header>
+    <app-page-header title="Client bills" />
 
     @if (error(); as problem) {
       <app-api-error-alert
@@ -50,100 +56,50 @@ import { Receivables } from './billing.models';
       @if (info.rows.length === 0) {
         <app-empty-state
           title="Nothing to collect"
-          message="Every issued bill is paid and no retention is held. Bills are prepared on each project's Billing tab."
+          message="Every issued bill is paid and no retention is held. Bills are prepared in each project, under Money, Client bills."
           icon="receipt"
         >
           <a appButton routerLink="/projects">Open projects</a>
         </app-empty-state>
       } @else {
         <div class="stack">
-          <dl class="totals">
-            <div class="totals__item totals__item--main">
-              <dt>Still to collect</dt>
-              <dd class="money">{{ info.outstanding }}</dd>
-              @if (info.allOverdue) {
-                <dd class="totals__note">All of it is overdue.</dd>
-              }
+          <section class="panel" aria-labelledby="owed-title">
+            <div class="panel__head">
+              <h2 class="panel__title" id="owed-title">{{ info.title }}</h2>
             </div>
-            @if (!info.allOverdue) {
-              <div class="totals__item">
-                <dt>Overdue</dt>
-                <dd class="money">{{ info.overdue }}</dd>
-              </div>
-            }
-            <div class="totals__item">
-              <dt>Retention held</dt>
-              <dd class="money">{{ info.retention }}</dd>
+            <div class="panel__body">
+              <app-ruler
+                [label]="info.ruler.label"
+                [parts]="info.ruler.parts"
+                [max]="info.ruler.max"
+              />
             </div>
-          </dl>
+          </section>
 
-          @if (viewport.isTablet()) {
-            <div
-              class="table-wrap"
-              role="region"
-              aria-label="What each project's client owes"
-              tabindex="0"
-            >
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Project</th>
-                    <th scope="col" class="num">Still to collect</th>
-                    <th scope="col" class="num">Retention held</th>
-                    <th scope="col"><span class="visually-hidden">Open</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of info.rows; track row.id) {
-                    <tr>
-                      <th scope="row">
-                        {{ row.name }}
-                        @if (row.overdue) {
-                          <app-status-chip [label]="row.overdue" tone="danger" icon="clock" />
-                        }
-                      </th>
-                      <td class="num">{{ row.outstanding }}</td>
-                      <td class="num">{{ row.retention }}</td>
-                      <td class="actions">
-                        <a
-                          appButton
-                          variant="ghost"
-                          [routerLink]="row.link"
-                          [attr.aria-label]="'Open billing of ' + row.name"
-                          >Open</a
-                        >
-                      </td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
+          <section class="panel" aria-labelledby="by-project-title">
+            <div class="panel__head">
+              <h2 class="panel__title" id="by-project-title">By project</h2>
             </div>
-          } @else {
-            <ul class="card-list">
+            <ul class="rows">
               @for (row of info.rows; track row.id) {
-                <li class="row-card">
-                  <div class="row-card__head">
-                    <a class="row-card__title row-link row-link--stretch" [routerLink]="row.link">{{
-                      row.name
-                    }}</a>
-                  </div>
-                  @if (row.overdue) {
-                    <app-status-chip [label]="row.overdue" tone="danger" icon="clock" />
-                  }
-                  <dl class="row-figures">
-                    <div>
-                      <dt>Still to collect</dt>
-                      <dd class="money">{{ row.outstanding }}</dd>
-                    </div>
-                    <div>
-                      <dt>Retention held</dt>
-                      <dd class="money">{{ row.retention }}</dd>
-                    </div>
-                  </dl>
+                <li>
+                  <a class="list-row list-row--plain" [routerLink]="row.link">
+                    <span class="list-row__text">
+                      <span class="list-row__title">{{ row.name }}</span>
+                      <span class="list-row__sub">{{ row.about }}</span>
+                    </span>
+                    <span class="list-row__tag">
+                      <b>{{ row.outstanding }}</b>
+                      @if (row.overdue) {
+                        <app-status-chip [label]="row.overdue" tone="danger" icon="clock" />
+                      }
+                    </span>
+                    <span class="list-row__act">Open bills</span>
+                  </a>
                 </li>
               }
             </ul>
-          }
+          </section>
           <app-pager
             [page]="page()"
             [pageSize]="info.pageSize"
@@ -155,93 +111,10 @@ import { Receivables } from './billing.models';
       }
     }
   `,
-  styles: `
-    :host {
-      display: block;
-    }
-
-    .totals {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-3);
-      margin: 0;
-    }
-
-    .totals__item {
-      display: grid;
-      gap: 2px;
-      min-width: 0;
-      padding: var(--space-3) var(--space-4);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
-
-      dt {
-        font-size: var(--text-sm);
-        color: var(--color-text-muted);
-      }
-
-      dd {
-        margin: 0;
-        font-size: var(--text-lg);
-        font-weight: 650;
-        overflow-wrap: anywhere;
-      }
-    }
-
-    .totals__note {
-      font-size: var(--text-sm);
-      font-weight: 400;
-      color: var(--color-danger);
-    }
-
-    .totals__item--main {
-      grid-column: 1 / -1;
-
-      dd {
-        font-size: var(--text-2xl);
-      }
-    }
-
-    th app-status-chip {
-      display: inline-block;
-      margin-left: var(--space-2);
-    }
-
-    .row-figures {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: space-between;
-      gap: var(--space-2) var(--space-4);
-      margin: 0;
-
-      dt {
-        font-size: var(--text-sm);
-        color: var(--color-text-muted);
-      }
-
-      dd {
-        margin: 0;
-        font-weight: 600;
-      }
-    }
-
-    @media (min-width: 48rem) {
-      .totals {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-      }
-
-      .totals__item--main {
-        grid-column: auto;
-      }
-    }
-  `,
 })
 export class BillingPage {
   private readonly api = inject(BillingApi);
   private readonly session = inject(SessionState);
-  protected readonly canSeeBonds = computed(() => this.session.can(Permission.bondsRead));
-  protected readonly viewport = inject(Viewport);
 
   /** The page lives in the address (`?page=2`), like every other list. */
   protected readonly query = injectListQuery({});
@@ -263,20 +136,26 @@ export class BillingPage {
   protected readonly view = computed(() => {
     const data = this.receivables();
     if (!data) return null;
-    const money = (minor: number): string => formatMoney(minor, this.session.currencyCode());
+    const currency = this.session.currencyCode();
+    const money = (minor: number): string => formatMoney(minor, currency);
     return {
-      outstanding: money(data.outstandingMinor),
-      overdue: money(data.overdueMinor),
-      /** The same figure as "still to collect": one tile says it, so the page never shows one amount three times. */
-      allOverdue: data.overdueMinor > 0 && data.overdueMinor === data.outstandingMinor,
-      retention: money(data.retentionHeldMinor),
+      title: owedSentence(data, currency),
+      ruler: receivablesRuler(data, currency),
       rows: data.rows.items.map((row) => ({
         id: row.projectId,
         name: row.projectName,
         link: ['/projects', row.projectId, 'billing'],
+        about:
+          row.retentionHeldMinor > 0
+            ? `${money(row.retentionHeldMinor)} more is kept as retention`
+            : 'No retention kept',
         outstanding: money(row.outstandingMinor),
-        overdue: row.overdueMinor > 0 ? `${money(row.overdueMinor)} overdue` : '',
-        retention: money(row.retentionHeldMinor),
+        overdue:
+          row.overdueMinor === 0
+            ? ''
+            : row.overdueMinor === row.outstandingMinor
+              ? 'Late'
+              : `${money(row.overdueMinor)} late`,
       })),
       total: data.rows.total,
       pageSize: data.rows.pageSize,

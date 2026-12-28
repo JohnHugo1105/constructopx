@@ -14,6 +14,31 @@
   min-width: 0;
 }
 
+// The brand: a white house on the panel blue, beside the product's and the company's name.
+.mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--panel-bg);
+  color: var(--panel-text);
+}
+
+.mark--small {
+  width: 32px;
+  height: 32px;
+}
+
+.brand__name {
+  display: block;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
 // Header ----------------------------------------------------------------------------------------------------------
 .header {
   position: sticky;
@@ -21,35 +46,67 @@
   z-index: 20;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: 2px;
   min-height: var(--header-height);
-  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
-  border-bottom: 1px solid var(--color-border);
-  background: var(--color-surface);
+  padding: 4px 6px 4px var(--page-gutter);
+  background: var(--color-bg);
 }
 
+// Two lines, or three narrower ones for a long name ("Confirm the client's basement waterproofing request"), so it shows whole.
 .header__title {
+  display: -webkit-box;
   flex: 1 1 auto;
   min-width: 0;
-  font-size: var(--text-lg);
-  line-height: var(--leading-tight);
+  margin-inline: 8px 4px;
+  overflow: hidden;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.header__title--long {
+  font-size: 0.9375rem;
+  font-stretch: var(--stretch-condensed);
+  line-height: 1.15;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.header__button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--touch-target);
+  height: var(--touch-target);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--color-text);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--color-surface-2);
+  }
+
+  &:first-child {
+    margin-left: -10px;
+  }
 }
 
 // Content ---------------------------------------------------------------------------------------------------------
 .main {
   width: 100%;
-  max-width: var(--content-max);
+  max-width: calc(var(--content-max) + 2 * var(--page-gutter));
   margin: 0 auto;
-  padding: var(--space-4) var(--space-4)
-    calc(var(--bottom-nav-height) + var(--safe-bottom) + var(--space-8));
+  --page-end: 28px;
+
+  padding: 2px var(--page-gutter) calc(var(--bottom-chrome) + var(--page-end));
 }
 
-.shell--minimal .main {
-  padding-bottom: var(--space-8);
-}
-
-// Bottom navigation (phones and tablets) --------------------------------------------------------------------------
+// Bottom navigation (phones) --------------------------------------------------------------------------------------
 .bottom-nav {
   position: fixed;
   right: 0;
@@ -64,7 +121,7 @@
 .bottom-nav__list {
   display: flex;
   margin: 0;
-  padding: 0;
+  padding: 0 4px;
   list-style: none;
 
   li {
@@ -81,107 +138,192 @@
   justify-content: center;
   gap: 2px;
   width: 100%;
-  height: var(--bottom-nav-height);
-  padding: var(--space-1) 2px;
+  // The bar's own top line is part of its 64 px.
+  height: calc(var(--bottom-nav-height) - 1px);
+  padding: 4px 0;
   border: 0;
-  background: transparent;
+  border-radius: var(--radius-md);
+  background: none;
   color: var(--color-text-muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.2;
   text-decoration: none;
   cursor: pointer;
 
-  &:hover {
-    color: var(--color-text);
+  &:focus-visible {
+    outline-offset: -3px;
   }
 
-  // A two-word label ("Needs action") may take a second line rather than be cut off; one long word still ends in an ellipsis. Not the
-  // waiting-count badge, which is a span too and keeps its own centred pill.
-  > span:not(.nav-badge) {
-    display: -webkit-box;
-    max-width: 100%;
-    overflow: hidden;
-    overflow-wrap: normal;
-    line-height: 1.15;
-    text-align: center;
-    text-overflow: ellipsis;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
+  &[aria-current='page'] {
+    color: var(--color-brand-text);
+    font-weight: 600;
+  }
+
+  > .nav-badge {
+    position: absolute;
+    top: 3px;
+    left: calc(50% + 5px);
+    min-width: 19px;
+    height: 18px;
+    padding: 0 5px;
+    font-size: 0.75rem;
   }
 }
 
-// The current section is shown by a tonal fill and the brand colour, the same way as the side list on a wide screen.
-.bottom-nav__item--active {
-  background: var(--color-brand-soft);
+.bottom-nav__item--record {
+  gap: 0;
+  padding: 0 0 6px;
   color: var(--color-brand-text);
+  font-weight: 600;
 }
 
-// A small heading over a run of entries (Money, People, Site), in the side list and the phone "More" sheet.
-.nav-heading {
-  margin: var(--space-3) 0 var(--space-1);
-  padding: 0 var(--space-3);
-  color: var(--color-text-muted);
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.more-list {
+.bottom-nav__tile {
   display: grid;
-  gap: var(--space-1);
+  place-items: center;
+  width: 44px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+}
+
+// The number of things that wait on the person: a number in words for assistive technology (on the link's name), a tile on screen.
+.nav-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: var(--color-brand);
+  color: var(--color-on-brand);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+// Side rail -------------------------------------------------------------------------------------------------------
+// Icons over their names on a tablet; the full rail once there is room for it.
+.rail {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100dvh;
+  padding: 16px 8px 12px;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface);
+  overflow-y: auto;
+}
+
+.brand {
+  display: flex;
+  justify-content: center;
+  padding-bottom: 12px;
+}
+
+.brand__text {
+  display: none;
+}
+
+.brand__company {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rail__list {
+  display: grid;
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.more-list__link {
+.rail__link {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: var(--space-3);
-  min-height: var(--touch-target);
-  padding: 0 var(--space-3);
+  justify-content: center;
+  gap: 4px;
+  min-height: 60px;
+  padding: 6px 4px;
   border-radius: var(--radius-md);
-  color: var(--color-text);
-  font-weight: 600;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
 
   &:hover {
     background: var(--color-surface-2);
+    color: var(--color-text);
+  }
+
+  &[aria-current='page'] {
+    background: var(--color-brand-soft);
+    color: var(--color-brand-text);
+    font-weight: 600;
+  }
+
+  > .nav-badge {
+    position: absolute;
+    top: 5px;
+    left: calc(50% + 6px);
+    min-width: 20px;
+    height: 19px;
+    padding: 0 5px;
+    font-size: 0.75rem;
   }
 }
 
-// The "Needs action" badge: a number in words for assistive technology (on the link's name), a pill on screen. Hidden at 0.
-.nav-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--color-danger);
-  color: var(--color-on-danger);
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+.rail__account {
+  margin-top: auto;
+  padding-top: var(--space-2);
+  text-align: center;
 }
 
-.nav-badge--end {
+.find {
+  display: flex;
+  flex: 0 1 400px;
+  gap: 10px;
+  align-items: center;
+  min-width: 0;
+  min-height: var(--touch-target);
+  padding: 0 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--color-brand);
+  }
+}
+
+.header__date {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+.header__end {
   margin-left: auto;
 }
 
-// Over the icon's top-right corner in the bottom bar, where the label has no room beside it.
-.bottom-nav__item .nav-badge--icon {
-  position: absolute;
-  top: 4px;
-  left: calc(50% + 4px);
-  max-width: none;
-  overflow: visible;
-}
-
-// Navigation rail (wide screens) ----------------------------------------------------------------------------------
-@media (min-width: 64rem) {
+@media (min-width: 48rem) {
   .shell {
     display: grid;
     grid-template-columns: var(--rail-width) minmax(0, 1fr);
@@ -191,87 +333,72 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .rail {
-    position: sticky;
-    top: 0;
-    align-self: start;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-4);
-    height: 100dvh;
-    padding: var(--space-4) var(--space-3);
-    border-right: 1px solid var(--color-border);
-    background: var(--color-surface);
-    overflow-y: auto;
-  }
-
-  .rail__brand {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-2);
-    color: var(--color-brand-text);
-    font-weight: 700;
-  }
-
-  .rail__company {
-    min-width: 0;
-    color: var(--color-text);
-    overflow-wrap: anywhere;
-  }
-
-  .rail__list {
-    display: grid;
-    gap: var(--space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .rail__link {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    min-height: var(--touch-target);
-    padding: 0 var(--space-3);
-    border-radius: var(--radius-md);
-    color: var(--color-text-muted);
-    font-weight: 600;
-    text-decoration: none;
-
-    &:hover {
-      background: var(--color-surface-2);
-      color: var(--color-text);
-    }
-  }
-
-  .rail__link--active {
-    background: var(--color-brand-soft);
-    color: var(--color-brand-text);
-  }
-
   .header {
-    padding-left: var(--space-8);
-    padding-right: var(--space-4);
+    gap: 14px;
+    padding: 12px var(--page-gutter);
   }
 
   .main {
-    padding: var(--space-6) var(--space-8) var(--space-12);
+    padding-top: 6px;
+    --page-end: 56px;
   }
 }
 
+@media (min-width: 68.75rem) {
+  .rail {
+    padding: 18px 14px 14px;
+  }
+
+  .brand {
+    justify-content: flex-start;
+    gap: 11px;
+    align-items: center;
+    padding: 2px 8px 18px;
+  }
+
+  .brand__text {
+    display: block;
+    min-width: 0;
+  }
+
+  .rail__link {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: var(--touch-target);
+    padding: 0 10px;
+    font-size: inherit;
+    text-align: left;
+
+    > .nav-badge {
+      position: static;
+      min-width: 24px;
+      height: 22px;
+      padding: 0 7px;
+      font-size: var(--text-xs);
+    }
+  }
+
+  .rail__label {
+    flex: 1;
+  }
+}
+
+// Paper gets the page itself: no menu, no header, no space kept for them.
 @media print {
-  .shell:has(.statement-heading) {
+  .shell {
     display: block;
     min-height: 0;
-    .header,
-    .rail,
-    .bottom-nav {
-      display: none;
-    }
-    .main {
-      padding: 0;
-      max-width: none;
-    }
+  }
+
+  .header,
+  .rail,
+  .bottom-nav {
+    display: none;
+  }
+
+  .main {
+    max-width: none;
+    padding: 0;
   }
 }

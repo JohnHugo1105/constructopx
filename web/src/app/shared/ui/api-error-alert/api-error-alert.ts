@@ -34,6 +34,10 @@ import { Button } from '../button/button';
     }
   `,
   styles: `
+    :host {
+      display: block;
+    }
+
     .api-error__extra,
     .api-error__reference {
       display: block;

@@ -4,7 +4,7 @@
 
 .sub-list {
   display: grid;
-  margin: 0;
+  margin: calc(var(--space-2) * -1) 0;
   padding: 0;
   list-style: none;
 }
@@ -14,8 +14,12 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
-  padding: var(--space-3) 0;
+  padding: var(--space-2) 0;
   border-top: 1px solid var(--color-border);
+
+  &:first-child {
+    border-top: 0;
+  }
 }
 
 .sub-row--archived .sub-row__name {
@@ -23,7 +27,7 @@
 }
 
 .sub-row__info {
-  flex: 1 1 12rem;
+  flex: 1 1 8rem;
   min-width: 0;
 }
 

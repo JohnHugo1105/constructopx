@@ -116,7 +116,7 @@ export function scheduleFixture(overrides: Partial<Schedule> = {}): Schedule {
         description: 'Site office',
         wbsCode: null,
         division: null,
-        divisionName: 'Unclassified',
+        divisionName: 'Not yet assigned to a division',
         budgetMinor: 20000000,
         percentBps: 10000,
         activityId: null,

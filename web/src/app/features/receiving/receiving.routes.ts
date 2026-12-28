@@ -8,7 +8,7 @@ export const RECEIVING_ROUTES: Routes = [
   {
     path: '',
     pathMatch: 'full',
-    title: 'Receiving',
+    title: 'Deliveries',
     loadComponent: () => import('./receiving-page').then((m) => m.ReceivingPage),
   },
   {

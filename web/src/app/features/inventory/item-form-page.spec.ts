@@ -69,7 +69,7 @@ const fieldError = (root: HTMLElement, name: string) =>
     ?.closest('app-form-field')
     ?.querySelector('.field__error')
     ?.textContent?.trim() ?? '';
-const registerButton = (root: HTMLElement) => buttonNamed(root, 'Register item');
+const addButton = (root: HTMLElement) => buttonNamed(root, 'Add item');
 const labelsIn = (root: HTMLElement) => texts(root, '.field__label, .field__legend');
 
 describe('ItemFormPage: choosing a category', () => {
@@ -163,7 +163,7 @@ describe('ItemFormPage: registering', () => {
     type(root, '[formControlName="supplier"]', 'Hardware Hub');
     type(root, '[formControlName="invoiceNumber"]', '   ');
     type(root, 'app-money-input input', '450.00');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
 
     expect(register).toHaveBeenCalledTimes(1);
@@ -184,7 +184,7 @@ describe('ItemFormPage: registering', () => {
     expect(request['clientRequestId']).toMatch(/^[0-9a-f-]{36}$/);
     await flushMicrotasks(6);
     expect(router.url).toBe('/stock/new-1');
-    expect(toast.toasts().at(-1)?.message).toBe('Item registered.');
+    expect(toast.toasts().at(-1)?.message).toBe('Item added.');
   });
 
   it('registers machinery as one piece with its serial number, and sends no typed quantity', async () => {
@@ -195,7 +195,7 @@ describe('ItemFormPage: registering', () => {
     type(root, '[formControlName="description"]', 'Excavator PC200');
     type(root, '[formControlName="serialNumber"]', '  PC200-8-A41127  ');
     type(root, 'app-money-input input', '4,850,000.00');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
 
     expect(register.mock.calls[0]![0]).toMatchObject({
@@ -214,7 +214,7 @@ describe('ItemFormPage: registering', () => {
     await choose(harness, root, 'Tool');
     type(root, '[formControlName="description"]', 'Shovel');
     type(root, 'app-number-input input', '3');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
 
     expect(register.mock.calls[0]![0]).toMatchObject({ unitCostMinor: 0, quantity: 3 });
@@ -224,7 +224,7 @@ describe('ItemFormPage: registering', () => {
     const register = stub(() => of(hammers()));
     const { harness, root } = await open('/stock/new', { register });
 
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
     expect(register).not.toHaveBeenCalled();
     expect(text(root, 'app-field-group .field__error')).toContain(
@@ -235,7 +235,7 @@ describe('ItemFormPage: registering', () => {
     );
 
     await choose(harness, root, 'Equipment');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
     expect(fieldError(root, 'description')).toContain('Enter what the item is.');
     expect(fieldError(root, 'serialNumber')).toContain(
@@ -250,14 +250,14 @@ describe('ItemFormPage: registering', () => {
     await choose(harness, root, 'Tool');
     type(root, '[formControlName="description"]', 'Shovel');
 
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
     expect(
       root.querySelector('app-number-input')!.closest('app-form-field')!.textContent,
     ).toContain('Enter how many you are receiving.');
 
     type(root, 'app-number-input input', '0');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
     expect(
       root.querySelector('app-number-input')!.closest('app-form-field')!.textContent,
@@ -273,7 +273,7 @@ describe('ItemFormPage: registering', () => {
     type(root, 'app-number-input input', '3');
 
     type(root, '[formControlName="purchaseDate"]', '2999-01-01');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
 
     expect(fieldError(root, 'purchaseDate')).toContain("The purchase date can't be in the future.");
@@ -290,7 +290,7 @@ describe('ItemFormPage: registering', () => {
     await choose(harness, root, 'Machinery');
     type(root, '[formControlName="description"]', 'Excavator PC200');
     type(root, '[formControlName="serialNumber"]', 'PC200-8-A41127');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
 
     expect(fieldError(root, 'serialNumber')).toBe(taken);
@@ -313,7 +313,7 @@ describe('ItemFormPage: registering', () => {
     await choose(harness, root, 'Tool');
     type(root, '[formControlName="description"]', 'Shovel');
     type(root, 'app-number-input input', '3');
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
 
     expect(root.querySelector('app-money-input')!.closest('app-form-field')!.textContent).toContain(
@@ -341,13 +341,13 @@ describe('ItemFormPage: the request id', () => {
     type(root, '[formControlName="description"]', 'Shovel');
     type(root, 'app-number-input input', '3');
 
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
     expect(text(root, 'app-api-error-alert')).toContain('Reference: ref-1');
     // What was typed is still there.
     expect(control(root, 'description')!.value).toBe('Shovel');
 
-    registerButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
     await flushMicrotasks(6);
 
@@ -365,7 +365,7 @@ describe('ItemFormPage: the request id', () => {
     await choose(first.harness, first.root, 'Tool');
     type(first.root, '[formControlName="description"]', 'Shovel');
     type(first.root, 'app-number-input input', '3');
-    registerButton(first.root).click();
+    addButton(first.root).click();
     await settle(first.harness.fixture);
     TestBed.resetTestingModule();
 
@@ -373,7 +373,7 @@ describe('ItemFormPage: the request id', () => {
     await choose(second.harness, second.root, 'Tool');
     type(second.root, '[formControlName="description"]', 'Shovel');
     type(second.root, 'app-number-input input', '3');
-    registerButton(second.root).click();
+    addButton(second.root).click();
     await settle(second.harness.fixture);
 
     const ids = register.mock.calls.map(
@@ -399,12 +399,12 @@ describe('ItemFormPage: the request id', () => {
     type(root, '[formControlName="description"]', 'Shovel');
     type(root, 'app-number-input input', '3');
 
-    registerButton(root).click();
-    registerButton(root).click();
+    addButton(root).click();
+    addButton(root).click();
     await settle(harness.fixture);
 
     expect(register).toHaveBeenCalledTimes(1);
-    expect(registerButton(root).getAttribute('aria-busy')).toBe('true');
+    expect(addButton(root).getAttribute('aria-busy')).toBe('true');
     finish(hammers({ id: 'new-6' }));
     await settle(harness.fixture);
   });

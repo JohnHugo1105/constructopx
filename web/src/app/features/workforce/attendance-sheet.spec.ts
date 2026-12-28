@@ -6,6 +6,7 @@ import {
   holidayLine,
   hoursWords,
   isFutureDate,
+  lineWords,
   mapBatchErrors,
   planBatch,
   rowsToSave,
@@ -178,6 +179,21 @@ describe('hours text', () => {
     expect(hoursWords(8, 2.5)).toBe('8 h + 2.5 h overtime');
     expect(hoursWords(8, 2, 3)).toBe('8 h + 2 h overtime, 3 h at night');
     expect(hoursWords(8, 0, 0)).toBe('8 h');
+  });
+
+  it('says what will be recorded for a worker the way a foreman would', () => {
+    const day = { worked: true, regular: 8, overtime: 0, night: null };
+
+    expect(lineWords(day, 8)).toBe('Full day');
+    expect(lineWords({ ...day, regular: 4 }, 8)).toBe('Half day');
+    expect(lineWords({ ...day, regular: 6 }, 8)).toBe('6 h');
+    // Eight hours are not a full day where the company works ten.
+    expect(lineWords(day, 10)).toBe('8 h');
+    expect(lineWords({ ...day, overtime: 2, night: 3 }, 8)).toBe(
+      'Full day + 2 h overtime, 3 h at night',
+    );
+    expect(lineWords({ ...day, regular: null }, 8)).toBe('Hours missing');
+    expect(lineWords({ ...day, worked: false }, 8)).toBe('Did not work');
   });
 
   it('shows a chip for a rest day or holiday as the server decided it, and none for an ordinary day', () => {

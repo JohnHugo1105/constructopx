@@ -17,6 +17,11 @@ export const PROJECT_STATUS: Record<ProjectStatus, StatusPresentation> = {
   Archived: { label: 'Archived', tone: 'neutral', icon: 'archive' },
 };
 
+/** Its work is over: it cost what it cost, and nothing about it is forecast any more. */
+export function isFinished(status: ProjectStatus): boolean {
+  return status === 'Completed' || status === 'Archived';
+}
+
 /** The status filter chips on the list, in order. "All" means every project except archived ones. */
 export const PROJECT_FILTERS = [
   'All',

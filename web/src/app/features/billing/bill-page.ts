@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -19,10 +20,14 @@ import { formatMoney } from '../../shared/presentation/money';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
+import { MoreMenu } from '../../shared/ui/menu/more-menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { BillFormDialog, BillFormContext, advanceRows, breakdownRows } from './bill-form-dialog';
+import { Viewport } from '../../shared/ui/viewport/viewport';
+import { Waterfall } from '../../shared/ui/waterfall/waterfall';
+import { BillFormDialog, BillFormContext } from './bill-form-dialog';
+import { billSum, workWords } from './bill-sum';
 import { BillState } from './bill-state';
 import { BillingApi } from './billing-api';
 import { BILL_KIND, billActions, billName, billStatus, paymentMethodLabel } from './billing-rules';
@@ -44,15 +49,19 @@ interface ReasonPrompt {
 }
 
 /**
- * One bill to the client: its breakdown, what is still to collect, and the payments recorded against it. The one next step leads
- * (Issue bill for an approver looking at a draft, Record payment while something is owed); the rest are quieter. A person sees
- * only what they may do, and an archived project's bill is read-only. Every figure is the server's.
+ * One bill to the client: what is still to collect, how the bill adds up, and the payments recorded against it. The one next step leads
+ * (Issue bill for an approver looking at a draft, Record payment while something is owed); the rest are quieter, and on a phone the step
+ * stays in reach at the bottom of the screen. A person sees only what they may do, and an archived project's bill is read-only. Every
+ * figure is the server's.
  */
 @Component({
   selector: 'app-bill-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
+    MoreMenu,
     PageHeader,
+    Waterfall,
     Alert,
     ApiErrorAlert,
     Button,
@@ -76,6 +85,7 @@ export class BillPage {
   private readonly api = inject(BillingApi);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
+  protected readonly viewport = inject(Viewport);
 
   protected readonly editing = signal(false);
   protected readonly paying = signal(false);
@@ -92,7 +102,9 @@ export class BillPage {
       : ['/billing'],
   );
   protected readonly backLabel = computed(() =>
-    this.state.status() === 'ready' ? `${this.state.bill().projectName} billing` : 'Billing',
+    this.state.status() === 'ready'
+      ? `${this.state.bill().projectName}, client bills`
+      : 'Client bills',
   );
 
   protected readonly actions = computed(() =>
@@ -101,6 +113,11 @@ export class BillPage {
       canApprove: this.session.can(Permission.billingApprove),
     }),
   );
+
+  protected readonly hasSteps = computed(() => {
+    const { issue, recordPayment, edit, discard, void: voidBill } = this.actions();
+    return issue || recordPayment || edit || discard || voidBill;
+  });
 
   protected readonly view = computed(() => {
     if (this.state.status() !== 'ready') return null;
@@ -121,12 +138,37 @@ export class BillPage {
       history.push(
         `${bill.number ? 'Voided' : 'Discarded'}${bill.voidedByName ? ` by ${bill.voidedByName}` : ''} on ${formatDateTime(bill.voidedAtUtc, zone)}`,
       );
-    const progress = bill.kind === 'Progress';
     const draft = bill.status === 'Draft';
+    const issued = bill.status === 'Issued';
+    const due = formatDate(bill.dueDate);
     return {
+      about: `${bill.description}, for ${bill.projectName}`,
       status: billStatus(bill),
       kind: BILL_KIND[bill.kind],
-      issued: bill.status === 'Issued',
+      issued,
+      figure: draft
+        ? { label: 'The client pays', amount: money(bill.netReceivableMinor) }
+        : !issued
+          ? null
+          : bill.outstandingMinor > 0
+            ? { label: 'Still to collect', amount: money(bill.outstandingMinor) }
+            : { label: 'Paid in full', amount: money(bill.paidMinor) },
+      meaning: draft
+        ? `Not issued yet. It is due ${due} if you keep its date.`
+        : issued && bill.outstandingMinor > 0
+          ? `${bill.isOverdue ? 'It was due' : 'Due'} ${due}.`
+          : '',
+      sum: billSum(bill, currency),
+      work: workWords(bill, currency),
+      facts: [
+        { label: 'Project', text: bill.projectName },
+        { label: 'Bill date', text: formatDate(bill.billingDate) },
+        { label: 'Due', text: due },
+        {
+          label: 'Time to pay',
+          text: bill.paymentTermsDays === 1 ? '1 day' : `${bill.paymentTermsDays} days`,
+        },
+      ],
       draft,
       // A down payment draft follows the contract price and the terms; any other draft follows the bills issued before it.
       staleReason:
@@ -135,34 +177,22 @@ export class BillPage {
           : 'Another bill was issued or voided after it was prepared.',
       leftover: draft && bill.canOnlyBeDiscarded,
       archived: bill.projectStatus === 'Archived',
-      description: bill.description,
-      billingDate: formatDate(bill.billingDate),
-      dueDate: formatDate(bill.dueDate),
-      outstanding: money(bill.outstandingMinor),
-      paid: money(bill.paidMinor),
-      receivable: money(bill.netReceivableMinor),
-      work: progress
-        ? [
-            { label: 'Work completed to date', amount: money(bill.cumulativeWorkMinor ?? 0) },
-            { label: 'Billed before this bill', amount: money(bill.previousCumulativeWorkMinor) },
-          ]
-        : [],
-      rows: progress
-        ? breakdownRows(bill, currency)
-        : bill.kind === 'Advance'
-          ? advanceRows(bill, currency)
-          : [
-              { label: 'Retention released', amount: money(bill.grossMinor) },
-              { label: 'The client pays', amount: money(bill.netReceivableMinor), total: true },
-            ],
       history,
-      voidReason: bill.voidReason,
+      ended:
+        bill.status === 'Void'
+          ? {
+              what: bill.number
+                ? 'This bill was voided. It no longer counts in what the client owes.'
+                : 'This draft was discarded before it was issued.',
+              reason: bill.voidReason,
+            }
+          : null,
       payments: bill.payments.map((payment) => ({
         payment,
         id: payment.id,
         amount: money(payment.amountMinor),
         when: formatDate(payment.paidOn),
-        how: [paymentMethodLabel(payment.method), payment.reference].filter(Boolean).join(' · '),
+        how: [paymentMethodLabel(payment.method), payment.reference].filter(Boolean).join(', '),
         note: payment.note,
         voided: payment.isVoided,
         voidReason: payment.voidReason,

@@ -6,7 +6,6 @@ import { formatDate, todayIn } from '../../shared/presentation/business-time';
 import { formatMoney } from '../../shared/presentation/money';
 import { Button } from '../../shared/ui/button/button';
 import { Menu } from '../../shared/ui/menu/menu';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { ChangeRateDialog } from './change-rate-dialog';
 import { rateInForce } from './rate-change';
 import { WorkerDetailState } from './worker-detail-state';
@@ -48,7 +47,7 @@ import { WorkerDetail } from './workforce.models';
           <p class="pay__rate">
             <span class="money">{{ current.amount }}</span> {{ current.unit }}
           </p>
-          <p class="text-muted text-small">{{ current.designation }} · since {{ current.since }}</p>
+          <p class="text-muted text-small">{{ current.designation }}, since {{ current.since }}</p>
         }
         @if (upcoming(); as next) {
           <p class="pay__next text-small">
@@ -67,49 +66,20 @@ import { WorkerDetail } from './workforce.models';
         @if (history().length > 1) {
           <details class="pay__history">
             <summary>Pay history ({{ history().length }})</summary>
-            @if (viewport.isTablet()) {
-              <div class="table-wrap" role="region" aria-label="Pay history" tabindex="0">
-                <table class="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Starts</th>
-                      <th scope="col">Designation</th>
-                      <th scope="col" class="num">Rate</th>
-                      <th scope="col">Change</th>
-                      <th scope="col">Reason</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (line of history(); track line.id) {
-                      <tr>
-                        <th scope="row">{{ line.starts }}</th>
-                        <td>{{ line.designation }}</td>
-                        <td class="num">{{ line.amount }} {{ line.unit }}</td>
-                        <td>{{ line.category }}</td>
-                        <td>{{ line.reason }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            } @else {
-              <ul class="history">
-                @for (line of history(); track line.id) {
-                  <li>
-                    <span class="history__what"
-                      >{{ line.designation }}: <span class="money">{{ line.amount }}</span>
-                      {{ line.unit }}</span
-                    >
-                    <span class="text-muted text-small"
-                      >{{ line.category }} · {{ line.starts }}</span
-                    >
-                    @if (line.reason) {
-                      <span class="text-muted text-small">{{ line.reason }}</span>
-                    }
-                  </li>
-                }
-              </ul>
-            }
+            <ul class="history">
+              @for (line of history(); track line.id) {
+                <li>
+                  <span class="history__what"
+                    >{{ line.designation }}: <span class="money">{{ line.amount }}</span>
+                    {{ line.unit }}</span
+                  >
+                  <span class="text-muted text-small">{{ line.category }}, {{ line.starts }}</span>
+                  @if (line.reason) {
+                    <span class="text-muted text-small">{{ line.reason }}</span>
+                  }
+                </li>
+              }
+            </ul>
           </details>
         }
       }
@@ -146,7 +116,7 @@ import { WorkerDetail } from './workforce.models';
 
     .pay__rate {
       font-size: var(--text-xl);
-      font-weight: 650;
+      font-weight: 600;
     }
 
     .pay__next {
@@ -200,7 +170,6 @@ export class WorkerPayPanel {
   private readonly state = inject(WorkerDetailState);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
-  protected readonly viewport = inject(Viewport);
 
   protected readonly worker = this.state.worker;
   protected readonly showsPay = this.state.showsPay;

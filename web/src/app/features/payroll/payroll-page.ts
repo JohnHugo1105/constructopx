@@ -11,16 +11,15 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { PayrollListState } from './payroll-list-state';
 import { PAYROLL_STATUS } from './payroll-rules';
 import { runLabel } from './premium-rules';
 
 /**
- * The payroll runs, newest first: a table on wide screens and cards on phones, paged by the server. Each shows its period (or the
- * year of a 13th-month payroll), its state and the API's totals. Only people who prepare payroll are offered "New payroll run", the
- * primary action, and "13th-month pay" beside it once there are payrolls to work it out from. The pay rules, the holiday calendar and
- * the contribution tables are quiet links at the foot.
+ * The payroll runs, newest first, one row each, paged by the server: the period (or the year of a 13th-month payroll), its state and the
+ * API's totals. Only people who prepare payroll are offered "New payroll run", the primary action, and "13th-month pay" beside it once there
+ * are payrolls to work it out from. What decides the pay (the rules, the holidays and the contribution tables) is in a panel beside the list,
+ * under it on a phone.
  */
 @Component({
   selector: 'app-payroll-page',
@@ -42,10 +41,23 @@ import { runLabel } from './premium-rules';
 })
 export class PayrollPage {
   protected readonly state = inject(PayrollListState);
-  protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
 
   protected readonly canRun = this.session.permit(Permission.payrollRun);
+
+  protected readonly rules = [
+    {
+      name: 'Pay rules',
+      about: 'What overtime, nights, rest days and holidays pay',
+      link: '/payroll/rules',
+    },
+    { name: 'Holidays', about: 'The days that are paid as holidays', link: '/payroll/holidays' },
+    {
+      name: 'Contribution and tax tables',
+      about: 'SSS, PhilHealth, Pag-IBIG and withholding tax',
+      link: '/payroll/statutory',
+    },
+  ];
 
   /** No runs yet: the empty state carries the one next step, so the toolbar button would only repeat it. */
   protected readonly empty = computed(
@@ -58,9 +70,14 @@ export class PayrollPage {
       id: run.id,
       period: runLabel(run),
       status: PAYROLL_STATUS[run.status],
-      workers: run.workerCount === 1 ? '1 worker' : `${run.workerCount} workers`,
-      gross: formatMoney(run.totalGrossMinor, currency),
-      deductions: formatMoney(run.totalDeductionsMinor, currency),
+      voided: run.status === 'Voided',
+      about: [
+        run.workerCount === 1 ? '1 worker' : `${run.workerCount} workers`,
+        `gross pay ${formatMoney(run.totalGrossMinor, currency)}`,
+        ...(run.totalDeductionsMinor > 0
+          ? [`deductions ${formatMoney(run.totalDeductionsMinor, currency)}`]
+          : []),
+      ].join(', '),
       net: formatMoney(run.totalNetMinor, currency),
     }));
   });

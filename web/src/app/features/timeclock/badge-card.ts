@@ -107,7 +107,7 @@ export class BadgeCard {
   readonly company = input.required<string>();
 
   protected readonly about = computed(() =>
-    [this.badge().employeeNumber, this.badge().jobTitle].filter(Boolean).join(' · '),
+    [this.badge().employeeNumber, this.badge().jobTitle].filter(Boolean).join(', '),
   );
   protected readonly grouped = computed(() => groupedCode(this.badge().code ?? ''));
 }

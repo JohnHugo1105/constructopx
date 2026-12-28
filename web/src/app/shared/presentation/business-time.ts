@@ -1,5 +1,6 @@
 // Dates and times. Business dates ("2026-12-03", no time) are shown as written and never shifted by the browser's time
-// zone; instants are shown in the company's time zone. One style everywhere: "3 Dec 2026", "3 Dec 2026, 2:15 pm".
+// zone; instants are shown in the company's time zone. One style everywhere: "3 Dec 2026", "3 Dec 2026, 2:15 pm" (with a space that
+// does not break before "pm", so it never starts a line of its own).
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -28,7 +29,7 @@ export function formatDateTime(instant: string | null | undefined, timeZone: str
   const parts = new Map<string, string>();
   for (const part of dateTimeFormat(timeZone).formatToParts(date)) parts.set(part.type, part.value);
   const period = (parts.get('dayPeriod') ?? '').toLowerCase();
-  return `${parts.get('day')} ${parts.get('month')} ${parts.get('year')}, ${parts.get('hour')}:${parts.get('minute')} ${period}`.trim();
+  return `${parts.get('day')} ${parts.get('month')} ${parts.get('year')}, ${parts.get('hour')}:${parts.get('minute')}\u00a0${period}`.trim();
 }
 
 /** Today's calendar date ("2026-12-03") where the company works, never the UTC day. */
@@ -55,6 +56,15 @@ export function addDays(date: string, days: number): string | null {
   if (!match) return null;
   const moved = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days));
   return `${pad(moved.getUTCFullYear(), 4)}-${pad(moved.getUTCMonth() + 1, 2)}-${pad(moved.getUTCDate(), 2)}`;
+}
+
+/** Whole days from one business date to another: ("2026-12-20", "2026-12-28") gives 8. 0 when either is not a date. */
+export function daysBetween(from: string, to: string): number {
+  const [start, end] = [from, to].map((date) => {
+    const match = DATE_ONLY.exec(date);
+    return match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+  });
+  return start == null || end == null ? 0 : Math.round((end - start) / 86_400_000);
 }
 
 function pad(value: number, length: number): string {

@@ -51,7 +51,14 @@ const KIND_FILTERS: readonly { value: '' | BondKind; label: string }[] = [
   providers: [BondListState],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header title="Bonds" />
+    <app-page-header title="Bonds">
+      @if (canManage() && !empty()) {
+        <button appButton variant="primary" type="button" (click)="adding.set(true)">
+          <app-icon name="plus" [size]="18" />
+          Add bond
+        </button>
+      }
+    </app-page-header>
 
     <div class="stack">
       @if (!empty()) {
@@ -66,11 +73,8 @@ const KIND_FILTERS: readonly { value: '' | BondKind; label: string }[] = [
             <app-icon name="sliders" [size]="18" />
             Filters
           </button>
-          @if (canManage()) {
-            <button appButton variant="primary" type="button" (click)="adding.set(true)">
-              <app-icon name="plus" [size]="18" />
-              Add bond
-            </button>
+          @if (summary(); as figures) {
+            <p>{{ figures }}</p>
           }
         </div>
 
@@ -153,9 +157,6 @@ const KIND_FILTERS: readonly { value: '' | BondKind; label: string }[] = [
           </div>
         }
 
-        @if (summary(); as figures) {
-          <p class="summary">{{ figures }}</p>
-        }
         @if (totals(); as t) {
           @if (t.expiredCount > 0 || t.expiringSoonCount > 0) {
             <p class="attention" role="group" aria-label="Bonds that need attention">
@@ -253,7 +254,6 @@ const KIND_FILTERS: readonly { value: '' | BondKind; label: string }[] = [
       flex-wrap: wrap;
       gap: var(--space-3);
       align-items: center;
-      justify-content: space-between;
     }
 
     .filters {
@@ -273,10 +273,6 @@ const KIND_FILTERS: readonly { value: '' | BondKind; label: string }[] = [
       color: var(--color-text-muted);
     }
 
-    .summary {
-      margin: 0;
-    }
-
     .attention {
       display: flex;
       flex-wrap: wrap;
@@ -287,12 +283,6 @@ const KIND_FILTERS: readonly { value: '' | BondKind; label: string }[] = [
 
     .refreshing {
       opacity: 0.6;
-    }
-
-    @media (max-width: 47.99rem) {
-      .toolbar .btn--primary {
-        flex: 1 1 auto;
-      }
     }
   `,
 })

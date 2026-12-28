@@ -103,7 +103,7 @@ const HTTPS = /^https:\/\/\S+$/i;
             <div class="choice-list">
               <label class="choice" [class.choice--off]="!uploads().available">
                 @if (uploads().available) {
-                  <input type="radio" formControlName="method" value="file" />
+                  <input type="radio" name="method" formControlName="method" value="file" />
                 } @else {
                   <!-- Not tied to the form: it can't be chosen while file storage isn't working. -->
                   <input type="radio" name="document-method-off" disabled />
@@ -114,7 +114,7 @@ const HTTPS = /^https:\/\/\S+$/i;
                 </span>
               </label>
               <label class="choice">
-                <input type="radio" formControlName="method" value="link" />
+                <input type="radio" name="method" formControlName="method" value="link" />
                 <span class="choice__text">
                   <span class="choice__label">Add a link instead</span>
                   <span class="choice__hint">To where it is kept, for example a shared drive.</span>
@@ -300,7 +300,7 @@ export class DocumentAddDialog implements OnInit {
       return current
         ? `Leave it empty to keep ${formatDate(current)}.`
         : 'If the renewed document has a date it stops being valid.';
-    return 'The last day it is valid. It is listed under Needs action 30 days before.';
+    return 'The last day it is valid. It shows on Today 30 days before.';
   });
 
   ngOnInit(): void {

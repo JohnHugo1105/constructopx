@@ -117,7 +117,7 @@ export function describeBudgetLine(line: BudgetLine, currencyCode: string): stri
             <div class="choice-list">
               @for (choice of kinds; track choice.value) {
                 <label class="choice">
-                  <input type="radio" formControlName="kind" [value]="choice.value" />
+                  <input type="radio" name="kind" formControlName="kind" [value]="choice.value" />
                   <span class="choice__text">
                     <span class="choice__label">{{ choice.label }}</span>
                     <span class="choice__hint">{{ choice.hint }}</span>
@@ -163,7 +163,7 @@ export function describeBudgetLine(line: BudgetLine, currencyCode: string): stri
                     <option value="">Not classified</option>
                     @for (division of ref.divisions; track division.number) {
                       <option [value]="division.number">
-                        {{ division.number }} · {{ division.mainScope }}
+                        {{ division.number }} {{ division.mainScope }}
                       </option>
                     }
                   </select>
@@ -178,7 +178,7 @@ export function describeBudgetLine(line: BudgetLine, currencyCode: string): stri
                   <select appControl formControlName="wbsCode">
                     <option value="">Choose a work item</option>
                     @for (scope of scopes(); track scope.code) {
-                      <option [value]="scope.code">{{ scope.code }} · {{ scope.name }}</option>
+                      <option [value]="scope.code">{{ scope.code }} {{ scope.name }}</option>
                     }
                   </select>
                 </app-form-field>
@@ -232,6 +232,7 @@ export function describeBudgetLine(line: BudgetLine, currencyCode: string): stri
                     <label class="choice">
                       <input
                         type="radio"
+                        name="vatTreatment"
                         formControlName="vatTreatment"
                         [value]="treatment.value"
                       />
@@ -276,6 +277,7 @@ export function describeBudgetLine(line: BudgetLine, currencyCode: string): stri
                     <label class="choice">
                       <input
                         type="radio"
+                        name="budgetLineId"
                         formControlName="budgetLineId"
                         [value]="choice.id"
                         (change)="picked(choice)"

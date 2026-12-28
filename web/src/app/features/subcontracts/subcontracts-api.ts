@@ -25,6 +25,7 @@ export class SubcontractsApi {
     let query = new HttpParams().set('page', params.page).set('pageSize', params.pageSize);
     if (params.projectId) query = query.set('projectId', params.projectId);
     if (params.status) query = query.set('status', params.status);
+    if (params.toPay) query = query.set('toPay', true);
     if (params.search) query = query.set('search', params.search);
     return this.http.get<PagedResult<SubcontractListItem>>(this.base, { params: query });
   }

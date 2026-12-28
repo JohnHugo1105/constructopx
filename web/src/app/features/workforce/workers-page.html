@@ -1,36 +1,31 @@
 <app-page-header title="Workers">
-  @if (canReviewTimeClock()) {
-    <a appButton routerLink="/time-clock">Time clock scans</a>
-  } @else if (canIssueBadges()) {
+  @if (canIssueBadges()) {
     <a appButton routerLink="/time-clock/badges">Badges</a>
+  }
+  @if (canManage() && !nothingYet()) {
+    <a appButton variant="primary" routerLink="/workers/new">
+      <app-icon name="plus" [size]="18" />
+      Hire a worker
+    </a>
   }
 </app-page-header>
 
-<div class="stack">
+<div class="stack stack--flow">
   @if (!nothingYet()) {
-    <div class="toolbar">
-      <app-search-box
-        class="toolbar__search"
-        label="Search workers"
-        placeholder="Search"
-        [value]="state.query.values().search"
-        (searched)="state.query.set({ search: $event }, { replace: true })"
-      />
-      @if (canManage()) {
-        <a appButton variant="primary" routerLink="/workers/new">
-          <app-icon name="plus" [size]="18" />
-          Hire a worker
-        </a>
-      }
-    </div>
+    <app-search-box
+      label="Search workers"
+      placeholder="Search by name, number or trade"
+      [value]="state.query.values().search"
+      (searched)="state.query.set({ search: $event }, { replace: true })"
+    />
 
     <div class="filter-chips" role="group" aria-label="Filter workers">
       @if (showProjectFilter()) {
-        <label class="project-filter">
+        <label>
           <span class="visually-hidden">Filter by project</span>
           <select
-            class="input project-filter__select"
-            [class.project-filter__select--on]="state.query.values().project !== ''"
+            class="input filter-pick"
+            [class.filter-pick--on]="state.query.values().project !== ''"
             [value]="state.query.values().project"
             (change)="projectFilter($event)"
           >
@@ -70,9 +65,6 @@
         </button>
       }
     </div>
-    @if (canManage() && rows().length > 0) {
-      <p class="text-muted text-small">Tick workers to post several to a project at once.</p>
-    }
   }
 
   @if (state.error(); as problem) {
@@ -87,103 +79,81 @@
   @if (state.loadingFirst()) {
     <app-skeleton variant="card" [lines]="4" label="Loading workers" />
   } @else if (rows().length > 0) {
-    <div
-      class="results"
-      [class.results--refreshing]="state.refreshing()"
+    <section
+      class="panel"
+      aria-labelledby="workers-heading"
+      [class.panel--refreshing]="state.refreshing()"
       [attr.aria-busy]="state.refreshing()"
     >
-      @if (viewport.isTablet()) {
-        <div class="table-wrap" role="region" aria-label="Workers" tabindex="0">
-          <table class="data-table">
-            <thead>
-              <tr>
-                @if (canManage()) {
-                  <th scope="col" class="pick">
-                    <label class="pick__label">
-                      <input
-                        type="checkbox"
-                        class="tick"
-                        [checked]="allOnPageSelected()"
-                        (change)="toggleAll(isChecked($event))"
-                      />
-                      <span class="visually-hidden">Select every worker on this page</span>
-                    </label>
-                  </th>
-                }
-                <th scope="col">Worker</th>
-                <th scope="col">Designation</th>
-                <th scope="col">Status</th>
-                <th scope="col">Project</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of rows(); track row.id) {
-                <tr [class.row--selected]="isSelected(row.id)">
-                  @if (canManage()) {
-                    <td class="pick">
-                      <label class="pick__label">
-                        <input
-                          type="checkbox"
-                          class="tick"
-                          [checked]="isSelected(row.id)"
-                          (change)="toggle(row, isChecked($event))"
-                        />
-                        <span class="visually-hidden">Select {{ row.name }}</span>
-                      </label>
-                    </td>
-                  }
-                  <th scope="row">
-                    <a class="row-link" [routerLink]="['/workers', row.id]">{{ row.name }}</a>
-                    <span class="cell-sub">{{ row.number }}</span>
-                  </th>
-                  <td>{{ row.designation }}</td>
-                  <td>
-                    <app-status-chip
-                      [label]="row.status.label"
-                      [tone]="row.status.tone"
-                      [icon]="row.status.icon"
-                    />
-                  </td>
-                  <td [class.text-muted]="!row.posted">{{ row.project }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else {
-        <ul class="card-list">
-          @for (row of rows(); track row.id) {
-            <li class="row-card" [class.row--selected]="isSelected(row.id)">
-              <div class="row-card__head">
-                @if (canManage()) {
-                  <label class="pick__label pick__label--card">
-                    <input
-                      type="checkbox"
-                      class="tick"
-                      [checked]="isSelected(row.id)"
-                      (change)="toggle(row, isChecked($event))"
-                    />
-                    <span class="visually-hidden">Select {{ row.name }}</span>
-                  </label>
-                }
-                <a
-                  class="row-card__title row-link row-link--stretch"
-                  [routerLink]="['/workers', row.id]"
-                  >{{ row.name }}</a
-                >
-                <app-status-chip
-                  [label]="row.status.label"
-                  [tone]="row.status.tone"
-                  [icon]="row.status.icon"
-                />
-              </div>
-              <p class="text-muted text-small">{{ row.number }} · {{ row.designation }}</p>
-              <p class="text-small" [class.text-muted]="!row.posted">{{ row.project }}</p>
-            </li>
+      <div class="panel__head">
+        <h2 id="workers-heading" class="panel__title">
+          {{ picking() ? 'Tick the workers to post' : totalLabel() }}
+        </h2>
+        @if (canManage()) {
+          @if (picking()) {
+            <button type="button" class="text-link" (click)="stopPicking()">Cancel</button>
+          } @else {
+            <button type="button" class="text-link" (click)="picking.set(true)">
+              Post several to a project
+            </button>
           }
-        </ul>
-      }
-    </div>
+        }
+      </div>
+      <ul class="rows">
+        @if (picking()) {
+          <li>
+            <label class="person person--pick">
+              <input
+                type="checkbox"
+                class="tick"
+                [checked]="allOnPageSelected()"
+                (change)="toggleAll(isChecked($event))"
+              />
+              <span class="person__text">Everyone on this page</span>
+            </label>
+          </li>
+        }
+        @for (row of rows(); track row.id) {
+          <li>
+            @if (picking()) {
+              <label class="person person--pick" [class.person--picked]="isSelected(row.id)">
+                <input
+                  type="checkbox"
+                  class="tick"
+                  [checked]="isSelected(row.id)"
+                  (change)="toggle(row, isChecked($event))"
+                />
+                <ng-container
+                  [ngTemplateOutlet]="who"
+                  [ngTemplateOutletContext]="{ $implicit: row }"
+                />
+              </label>
+            } @else {
+              <a class="person person--link" [routerLink]="['/workers', row.id]">
+                <span class="face" aria-hidden="true">{{ row.initials }}</span>
+                <ng-container
+                  [ngTemplateOutlet]="who"
+                  [ngTemplateOutletContext]="{ $implicit: row }"
+                />
+              </a>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+
+    <ng-template #who let-row>
+      <span class="person__text">
+        <span class="person__name">{{ row.name }}</span>
+        <span class="person__sub">{{ row.about }}</span>
+      </span>
+      <span class="place" [class.text-muted]="!row.posted">{{ row.project }}</span>
+      <span class="person__end">
+        @if (row.status; as status) {
+          <app-status-chip [label]="status.label" [tone]="status.tone" [icon]="status.icon" />
+        }
+      </span>
+    </ng-template>
 
     <app-pager
       [page]="state.query.values().page"
@@ -222,14 +192,11 @@
   }
 
   @if (selectedCount() > 0) {
-    <div class="selection-bar" role="region" aria-label="Selected workers">
-      <p class="selection-bar__count">{{ selectedLabel() }}</p>
-      <div class="selection-bar__actions">
-        <button appButton type="button" variant="ghost" (click)="clearSelection()">Clear</button>
-        <button appButton type="button" variant="primary" (click)="assigning.set(true)">
-          Assign selected to a project
-        </button>
-      </div>
+    <div class="action-bar" role="region" aria-label="Selected workers">
+      <p class="action-bar__text">{{ selectedLabel() }}</p>
+      <button appButton type="button" variant="primary" (click)="assigning.set(true)">
+        Post to a project
+      </button>
     </div>
   }
 </div>

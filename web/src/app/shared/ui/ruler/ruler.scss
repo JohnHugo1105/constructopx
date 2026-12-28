@@ -1,0 +1,280 @@
+:host {
+  --move: 0.55s cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  display: block;
+  color: var(--ruler-ink);
+}
+
+i {
+  font-style: normal;
+}
+
+// The dimension line ----------------------------------------------------------------------------------------------------
+.top {
+  position: relative;
+  height: 40px;
+}
+
+.gap {
+  position: absolute;
+  bottom: 6px;
+  height: 11px;
+  transition:
+    left var(--move),
+    width var(--move);
+
+  > i {
+    position: absolute;
+    top: 5px;
+    right: 1px;
+    left: 1px;
+    height: 1px;
+    background: currentColor;
+  }
+
+  > svg {
+    position: absolute;
+    top: 0;
+    width: 8px;
+    height: 11px;
+    fill: currentColor;
+  }
+
+  > svg:first-of-type {
+    left: 0;
+  }
+
+  > svg:last-of-type {
+    right: 0;
+  }
+}
+
+// Centred over the distance, but never past an end of the ruler.
+.gap__text {
+  position: absolute;
+  bottom: 19px;
+  left: clamp(0px, calc(var(--middle) - 5em), calc(100% - 10em));
+  width: 10em;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  transition: left var(--move);
+}
+
+// The bar ---------------------------------------------------------------------------------------------------------------
+.bar {
+  position: relative;
+  display: flex;
+  height: 34px;
+}
+
+:host(.ruler--plain) .bar {
+  height: 24px;
+}
+
+:host(.ruler--mini) .bar {
+  height: 14px;
+}
+
+.part {
+  position: relative;
+  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  background-clip: padding-box;
+  // allow-one-side-border: a transparent gap between two lengths of the bar.
+  border-right: 2px solid transparent;
+  transition: width var(--move);
+
+  &:first-child {
+    border-radius: 4px 0 0 4px;
+  }
+}
+
+.part--solid {
+  background-color: var(--ruler-solid);
+}
+
+.part--soft {
+  background-color: var(--ruler-soft);
+}
+
+.part--faint {
+  background-color: var(--ruler-faint);
+}
+
+.part--asked {
+  background-color: var(--color-brand-soft);
+  box-shadow: inset 0 0 0 2px var(--color-brand);
+}
+
+.part--hatched {
+  color: var(--ruler-over);
+  background-color: var(--ruler-over-back);
+}
+
+.part--open {
+  flex: 1 1 0;
+  border: 1px solid var(--ruler-edge);
+  border-radius: 0 4px 4px 0;
+  background-color: var(--ruler-open);
+}
+
+.part--dim {
+  opacity: 0.35;
+}
+
+.hatch {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pin {
+  position: absolute;
+  top: -5px;
+  bottom: -14px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ruler-ink);
+  transition: left var(--move);
+}
+
+:host(.ruler--mini) .pin {
+  top: -4px;
+  bottom: -4px;
+}
+
+.pin--over {
+  background: var(--ruler-over);
+}
+
+.ticks {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-top: 3px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ruler-tick);
+  stroke-width: 1;
+
+  path {
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.names {
+  display: grid;
+  padding: 2px 0 10px;
+}
+
+.name {
+  padding-inline: 7px;
+  color: var(--ruler-muted);
+  font-size: var(--text-base);
+  line-height: 1.25;
+  white-space: nowrap;
+
+  b {
+    display: block;
+    color: var(--ruler-ink);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+}
+
+.name--end {
+  text-align: right;
+}
+
+.name--end:last-child {
+  padding-right: 0;
+}
+
+.name:first-child {
+  padding-left: 0;
+}
+
+:host(.ruler--plain) .names {
+  padding-top: 16px;
+}
+
+// The key ---------------------------------------------------------------------------------------------------------------
+.key {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+// In the lead panel three figures are enough on a phone; the headline and the marks say the rest.
+:host(.ruler--lead) .key > li:nth-child(n + 4) {
+  display: none;
+}
+
+.key__item {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  width: 100%;
+  min-height: 52px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ruler-muted);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  text-align: left;
+
+  b {
+    display: block;
+    color: var(--ruler-ink);
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+}
+
+.key__item--more {
+  cursor: pointer;
+
+  &:hover,
+  &[aria-expanded='true'] {
+    border-color: var(--ruler-edge);
+    background: var(--ruler-raise);
+  }
+}
+
+.swatch {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 3px;
+  border-radius: 3px;
+
+  &.part--hatched {
+    background-color: var(--ruler-over);
+  }
+}
+
+.note {
+  max-width: 100ch;
+  color: var(--ruler-muted);
+  font-size: var(--text-sm);
+}
+
+@media (min-width: 48rem) {
+  .key {
+    grid-template-columns: repeat(auto-fit, minmax(var(--ruler-key, 150px), 1fr));
+  }
+
+  :host(.ruler--lead) .key > li:nth-child(n + 4) {
+    display: list-item;
+  }
+}

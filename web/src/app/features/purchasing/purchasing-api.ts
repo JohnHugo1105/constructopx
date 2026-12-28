@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { PagedResult } from '../../core/api/paged-result';
 import {
   OpenPurchaseOrderLine,
+  OrderFit,
   ProjectChoice,
   PurchaseOrder,
   PurchaseOrderFields,
@@ -35,6 +36,11 @@ export class PurchasingApi {
 
   getOrder(id: string): Observable<PurchaseOrder> {
     return this.http.get<PurchaseOrder>(`/api/purchase-orders/${id}`);
+  }
+
+  /** Whether a draft order fits its budget. Needs the right to read costs as well as orders. */
+  budgetFit(id: string): Observable<OrderFit> {
+    return this.http.get<OrderFit>(`/api/purchase-orders/${id}/budget-fit`);
   }
 
   createOrder(fields: PurchaseOrderFields, clientRequestId: string): Observable<PurchaseOrder> {

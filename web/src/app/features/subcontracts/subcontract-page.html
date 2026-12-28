@@ -1,4 +1,9 @@
-<app-page-header [title]="title()" backLabel="All subcontracts" [backLink]="['/subcontracts']" />
+<app-page-header
+  [title]="title()"
+  [description]="view()?.about ?? ''"
+  backLabel="All subcontracts"
+  [backLink]="['/subcontracts']"
+/>
 
 @switch (state.status()) {
   @case ('loading') {
@@ -17,182 +22,227 @@
   }
   @case ('ready') {
     @if (view(); as info) {
-      <div class="stack" [attr.aria-busy]="state.refreshing()">
-        <div class="head">
-          <app-status-chip [label]="info.status.label" [tone]="info.status.tone" [icon]="info.status.icon" />
-          <p class="head__who">{{ info.who }}</p>
+      @if (actions(); as can) {
+        <div class="stack stack--flow" [attr.aria-busy]="state.refreshing()">
+          <div class="split">
+            <div class="stack split__lead">
+              <section class="panel" aria-label="Where this subcontract stands">
+                <div class="panel__body verdict">
+                  <div class="cluster">
+                    <app-status-chip
+                      [label]="info.status.label"
+                      [tone]="info.status.tone"
+                      [icon]="info.status.icon"
+                    />
+                    @if (info.certified) {
+                      <span class="text-muted">{{ info.certified }}</span>
+                    }
+                  </div>
+                  @if (info.ruler; as ruler) {
+                    <app-ruler
+                      size="plain"
+                      [label]="ruler.label"
+                      [parts]="ruler.parts"
+                      [max]="ruler.max"
+                    />
+                  } @else {
+                    <p class="verdict__amount">{{ info.sum }}</p>
+                    <p class="text-muted">{{ info.sumWords }}</p>
+                  }
+                  @if (info.cancelReason) {
+                    <p class="verdict__reason">Reason: {{ info.cancelReason }}</p>
+                  }
+                  @if (info.money.length > 0) {
+                    <dl class="sum-list">
+                      @for (line of info.money; track line.label) {
+                        <div [class.sum-list__total]="line.lead">
+                          <dt>{{ line.label }}</dt>
+                          <dd>{{ line.amount }}</dd>
+                        </div>
+                      }
+                    </dl>
+                  }
+                  @if (waiting()) {
+                    <p class="waiting">{{ waiting() }}</p>
+                  }
+                  @if (hasSteps() && viewport.isDesktop()) {
+                    <div class="verdict__steps"><ng-container [ngTemplateOutlet]="steps" /></div>
+                  }
+                </div>
+              </section>
+
+              @if (viewport.isDesktop()) {
+                <ng-container [ngTemplateOutlet]="details" />
+              }
+            </div>
+
+            <div class="stack">
+              @if (info.showClaims) {
+                <section class="panel" aria-labelledby="claims-heading">
+                  <div class="panel__head">
+                    <h2 id="claims-heading" class="panel__title">Claims</h2>
+                  </div>
+                  @if (state.subcontract().claims.length === 0) {
+                    <p class="panel__body text-muted">
+                      No claims yet. When the subcontractor bills for work done, record a claim with the
+                      value of all work done to date.
+                    </p>
+                  } @else {
+                    <ul class="rows">
+                      @for (claim of state.subcontract().claims; track claim.id) {
+                        <li>
+                          <app-claim-row
+                            [subcontract]="state.subcontract()"
+                            [claim]="claim"
+                            [can]="can"
+                            [open]="claim.id === openClaimId()"
+                            [leading]="claim.id === stepClaimId()"
+                            (asked)="open.set({ kind: $event, claim })"
+                          />
+                        </li>
+                      }
+                    </ul>
+                  }
+                </section>
+              }
+
+              @if (info.payments.length > 0) {
+                <section class="panel" aria-labelledby="payments-heading">
+                  <div class="panel__head">
+                    <h2 id="payments-heading" class="panel__title">Payments recorded</h2>
+                  </div>
+                  <ul class="rows">
+                    @for (row of info.payments; track row.payment.id) {
+                      <li
+                        class="list-row list-row--plain list-row--still line"
+                        [class.list-row--void]="row.voided"
+                      >
+                        <div class="list-row__text">
+                          <p class="list-row__title">
+                            {{ row.what }}@if (row.voided) {<span class="text-muted">, voided</span>}
+                          </p>
+                          <p class="list-row__sub">{{ row.detail }}</p>
+                          @if (row.reason) {
+                            <p class="list-row__sub">Reason: {{ row.reason }}</p>
+                          }
+                          @if (!row.voided && can.voidPayment) {
+                            <button
+                              type="button"
+                              class="text-link"
+                              [attr.aria-label]="'Void payment: ' + row.what + ', ' + row.amount"
+                              (click)="open.set({ kind: 'void-payment', payment: row.payment })"
+                            >
+                              Void payment
+                            </button>
+                          }
+                        </div>
+                        <b class="list-row__end">{{ row.amount }}</b>
+                      </li>
+                    }
+                  </ul>
+                </section>
+              }
+
+              @if (info.variations.length > 0) {
+                <details class="fold">
+                  <summary>
+                    Variations
+                    <span class="fold__answer">{{ info.variationsAnswer }}</span>
+                  </summary>
+                  <ul class="rows">
+                    @for (row of info.variations; track row.id) {
+                      <li class="list-row list-row--plain list-row--still line">
+                        <div class="list-row__text">
+                          <p class="list-row__title">{{ row.text }}</p>
+                          <p class="list-row__sub">{{ row.date }}</p>
+                        </div>
+                        <b class="list-row__end">{{ row.amount }}</b>
+                      </li>
+                    }
+                  </ul>
+                </details>
+              }
+
+              @if (!viewport.isDesktop()) {
+                <ng-container [ngTemplateOutlet]="details" />
+              }
+
+              <app-discussion class="card" kind="Subcontract" [targetId]="state.subcontract().id" />
+            </div>
+          </div>
+
+          @if (hasSteps() && !viewport.isDesktop()) {
+            <div class="action-bar"><ng-container [ngTemplateOutlet]="steps" /></div>
+          }
         </div>
 
-        @if (waiting()) {
-          <p class="waiting text-small">{{ waiting() }}</p>
-        }
-        @if (info.cancelReason) {
-          <app-alert tone="warning" title="This subcontract was cancelled">Reason: {{ info.cancelReason }}</app-alert>
-        }
-
-        <dl class="figures">
-          @for (figure of info.figures; track figure.label) {
-            <div class="figures__item" [class.figures__item--lead]="figure.lead">
-              <dt>{{ figure.label }}</dt>
-              <dd class="money">{{ figure.amount }}</dd>
-              @if (figure.note) {
-                <dd class="figures__note">{{ figure.note }}</dd>
-              }
+        <ng-template #details>
+          <section class="panel" aria-labelledby="subcontract-details">
+            <div class="panel__head">
+              <h2 id="subcontract-details" class="panel__title">Terms</h2>
             </div>
-          }
-        </dl>
-        <p class="text-small text-muted">{{ info.terms }}</p>
-
-        @if (actions(); as can) {
-          @if (step() || can.edit || can.addVariation || can.complete || can.reopen || can.cancel) {
-            <div class="actions">
-              @if (step(); as next) {
-                <button appButton variant="primary" type="button" (click)="runStep(next)">{{ next.label }}</button>
+            <div class="panel__body stack">
+              <dl class="sum-list facts">
+                @for (term of info.terms; track term.label) {
+                  <div>
+                    <dt>{{ term.label }}</dt>
+                    <dd>{{ term.text }}</dd>
+                  </div>
+                }
+              </dl>
+              @if (info.notes) {
+                <p class="notes">{{ info.notes }}</p>
               }
-              @if (can.edit) {
-                <a appButton [routerLink]="['/subcontracts', state.subcontract().id, 'edit']">Edit draft</a>
-              }
-              @if (can.addVariation) {
-                <button appButton type="button" (click)="open.set({ kind: 'variation' })">Record variation</button>
-              }
-              @if (can.complete) {
-                <button appButton type="button" (click)="open.set({ kind: 'complete' })">Mark completed</button>
-              }
-              @if (can.reopen) {
-                <button appButton type="button" (click)="open.set({ kind: 'reopen' })">Reopen subcontract</button>
-              }
-              @if (can.cancel) {
-                <button appButton variant="ghost" type="button" (click)="open.set({ kind: 'cancel' })">Cancel subcontract</button>
-              }
-            </div>
-          }
-
-          @if (info.showClaims) {
-            <section class="section" aria-labelledby="claims-heading">
-              <h2 id="claims-heading" class="section__title">Claims</h2>
-              @if (info.claims.length === 0) {
-                <p class="text-muted">
-                  No claims yet. When the subcontractor bills for work done, record a claim with the value of all work done to date.
-                </p>
-              } @else {
-                <p class="text-muted text-small">
-                  To pay is the claim with VAT, less the retention held back and any tax withheld. Still owed is what has not been paid yet.
-                </p>
-                <ul class="card-list">
-                  @for (row of info.claims; track row.claim.id) {
-                    <li class="row-card claim" [class.claim--voided]="row.voided">
-                      <div class="row-card__head">
-                        <p class="row-card__title">{{ row.name }}</p>
-                        <app-status-chip [label]="row.look.label" [tone]="row.look.tone" [icon]="row.look.icon" />
-                      </div>
-                      <p class="text-small text-muted">{{ row.dates }}</p>
-                      <dl class="claim__figures">
-                        <div><dt>Work to date</dt><dd class="money">{{ row.toDate }}</dd></div>
-                        <div><dt>This claim</dt><dd class="money">{{ row.thisClaim }}</dd></div>
-                        <div><dt>With VAT</dt><dd class="money">{{ row.gross }}</dd></div>
-                        <div><dt>To pay</dt><dd class="money">{{ row.payable }}</dd></div>
-                        @if (row.owed) {
-                          <div class="claim__owed"><dt>Still owed</dt><dd class="money">{{ row.owed }}</dd></div>
-                        }
-                      </dl>
-                      @if (row.claim.isStale) {
-                        <p class="text-small">Certified work changed after this draft was made. Save it again to bring it up to date.</p>
-                      }
-                      @if (row.claim.status === 'Certified') {
-                        <p class="text-small text-muted">
-                          Posted to the project's
-                          <a class="claim__link" [routerLink]="['/projects', info.projectId, 'costs']">costs</a>.
-                        </p>
-                      }
-                      @if (row.reason) {
-                        <p class="text-small text-muted">Reason: {{ row.reason }}</p>
-                      }
-                      <div class="claim__actions">
-                        @if (row.claim.status === 'Draft' && can.editDraft) {
-                          <button appButton type="button" (click)="open.set({ kind: 'claim', claim: row.claim })">Edit claim</button>
-                          <button appButton variant="ghost" type="button" (click)="open.set({ kind: 'discard', claim: row.claim })">
-                            Discard
-                          </button>
-                        }
-                        @if (row.owed && can.pay && row.claim.id !== stepClaimId()) {
-                          <button appButton type="button" (click)="open.set({ kind: 'pay', claim: row.claim })">Record payment</button>
-                        }
-                        @if (can.voidableClaimId === row.claim.id) {
-                          <button appButton variant="ghost" type="button" (click)="open.set({ kind: 'void-claim', claim: row.claim })">
-                            Void claim
-                          </button>
-                        }
-                      </div>
-                    </li>
+              @if (info.history.length > 0) {
+                <ul class="history text-muted text-small">
+                  @for (entry of info.history; track entry) {
+                    <li>{{ entry }}</li>
                   }
                 </ul>
               }
-            </section>
-          }
+            </div>
+          </section>
+        </ng-template>
 
-          @if (info.payments.length > 0) {
-            <section class="section" aria-labelledby="payments-heading">
-              <h2 id="payments-heading" class="section__title">Payments recorded</h2>
-              <ul class="lines">
-                @for (row of info.payments; track row.payment.id) {
-                  <li class="line" [class.line--voided]="row.voided">
-                    <div class="line__text">
-                      <p>{{ row.what }}@if (row.voided) { <span class="text-muted"> (voided)</span> }</p>
-                      <p class="text-small text-muted">{{ row.detail }}</p>
-                      @if (row.reason) {
-                        <p class="text-small text-muted">Reason: {{ row.reason }}</p>
-                      }
-                    </div>
-                    <span class="money line__amount">{{ row.amount }}</span>
-                    @if (!row.voided && can.voidPayment) {
-                      <button
-                        appButton
-                        variant="ghost"
-                        type="button"
-                        class="line__action"
-                        [attr.aria-label]="'Void payment: ' + row.what + ', ' + row.amount"
-                        (click)="open.set({ kind: 'void-payment', payment: row.payment })"
-                      >
-                        Void
-                      </button>
-                    }
-                  </li>
-                }
-              </ul>
-            </section>
+        <ng-template #steps>
+          @if (step(); as next) {
+            <button appButton variant="primary" type="button" (click)="runStep(next)">
+              {{ next.label }}
+            </button>
           }
-        }
-
-        @if (info.variations.length > 0) {
-          <details class="section folded">
-            <summary class="folded__summary">Variations ({{ info.variations.length }})</summary>
-            <ul class="lines">
-              @for (row of info.variations; track row.id) {
-                <li class="line">
-                  <div class="line__text">
-                    <p>{{ row.text }}</p>
-                    <p class="text-small text-muted">{{ row.date }}</p>
-                  </div>
-                  <span class="money line__amount">{{ row.amount }}</span>
-                </li>
+          @if (can.edit) {
+            <a appButton [routerLink]="['/subcontracts', state.subcontract().id, 'edit']">Edit draft</a>
+          }
+          @if (can.addVariation || can.complete || can.reopen || can.cancel) {
+            <app-more-menu label="More subcontract actions">
+              @if (can.addVariation) {
+                <button type="button" class="menu__item" (click)="open.set({ kind: 'variation' })">
+                  Record variation
+                </button>
               }
-            </ul>
-          </details>
-        }
-
-        @if (info.notes) {
-          <p class="text-small">{{ info.notes }}</p>
-        }
-        @if (info.history.length > 0) {
-          <p class="text-muted text-small history">
-            @for (entry of info.history; track entry) {
-              <span>{{ entry }}</span>
-            }
-          </p>
-        }
-
-        <app-discussion class="card" kind="Subcontract" [targetId]="state.subcontract().id" />
-      </div>
+              @if (can.complete) {
+                <button type="button" class="menu__item" (click)="open.set({ kind: 'complete' })">
+                  Mark completed
+                </button>
+              }
+              @if (can.reopen) {
+                <button type="button" class="menu__item" (click)="open.set({ kind: 'reopen' })">
+                  Reopen subcontract
+                </button>
+              }
+              @if (can.cancel) {
+                <button
+                  type="button"
+                  class="menu__item menu__item--danger"
+                  (click)="open.set({ kind: 'cancel' })"
+                >
+                  Cancel subcontract
+                </button>
+              }
+            </app-more-menu>
+          }
+        </ng-template>
+      }
     }
   }
 }

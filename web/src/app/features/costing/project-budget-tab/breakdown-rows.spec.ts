@@ -16,7 +16,7 @@ describe('breakdownRows', () => {
   it('says in plain words where money was spent with no budget', () => {
     const rows = breakdownRows(summaryFixture(), 'division');
 
-    expect(rows[0]!.children[0]!.note).toBe('Code 15200 · No budget was set for this.');
+    expect(rows[0]!.children[0]!.note).toBe('Code 15200. No budget was set for this.');
     expect(rows[0]!.children[0]!.figures.health).toBe('Unbudgeted');
   });
 
@@ -49,6 +49,9 @@ describe('breakdownRows', () => {
             remainingMinor: -5000,
             usedBps: null,
             health: 'Unbudgeted',
+            committedMinor: 0,
+            forecastRemainingMinor: -5000,
+            forecastHealth: 'Unbudgeted',
             wbs: [],
           },
         ],
@@ -58,8 +61,36 @@ describe('breakdownRows', () => {
 
     const unclassified = rows.at(-1)!;
     expect(unclassified.name).toBe('Unclassified');
-    expect(unclassified.note).toBe('Budget and costs that have no division yet. Give them one to see where they belong.');
+    expect(unclassified.note).toBe(
+      'Budget, costs and orders that have no division yet. Give them one to see where they belong.',
+    );
     expect(startsOpen(unclassified)).toBe(false);
+  });
+
+  it('counts a work item that only its orders put over budget, and opens its division', () => {
+    const base = summaryFixture();
+    const finishes = base.byDivision[2]!;
+    const rows = breakdownRows(
+      summaryFixture({
+        byDivision: [
+          {
+            ...finishes,
+            wbs: [
+              {
+                ...finishes.wbs[0]!,
+                committedMinor: 320000000,
+                forecastRemainingMinor: -1300000,
+                forecastHealth: 'OverBudget',
+              },
+            ],
+          },
+        ],
+      }),
+      'division',
+    );
+
+    expect(rows[0]!.attention).toBe('1 over budget');
+    expect(startsOpen(rows[0]!)).toBe(true);
   });
 
   it('gives the sub-project and type views with their own names', () => {
@@ -69,7 +100,19 @@ describe('breakdownRows', () => {
       'Material',
     ]);
     expect(breakdownRows(summary, 'itemType')[0]!.note).toBe('No budget was set for this.');
-    expect(breakdownRows(summary, 'subProject').map((row) => row.name)).toEqual(['Whole project']);
+  });
+
+  it('does not call the money outside every sub-project by the name of the total under it', () => {
+    const summary = summaryFixture();
+    const [outside] = summary.bySubProject;
+    const names = breakdownRows(
+      {
+        ...summary,
+        bySubProject: [{ ...outside!, subProjectId: 'sub-1', name: 'Tower A' }, outside!],
+      },
+      'subProject',
+    ).map((row) => row.name);
+    expect(names).toEqual(['Tower A', 'Not in a sub-project']);
   });
 });
 

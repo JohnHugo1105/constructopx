@@ -91,7 +91,7 @@
           <div class="choice-list">
             @for (item of agencies; track item) {
               <label class="choice">
-                <input type="radio" formControlName="agency" [value]="item" [attr.value]="item" />
+                <input type="radio" name="agency" formControlName="agency" [value]="item" [attr.value]="item" />
                 <span class="choice__text">
                   <span class="choice__label">{{ agencyLabel[item] }}</span>
                 </span>
@@ -145,7 +145,7 @@
             <div class="choice-list">
               @for (item of methods(); track item) {
                 <label class="choice">
-                  <input type="radio" formControlName="method" [value]="item" [attr.value]="item" />
+                  <input type="radio" name="method" formControlName="method" [value]="item" [attr.value]="item" />
                   <span class="choice__text">
                     <span class="choice__label">{{ methodLabel[item] }}</span>
                     <span class="choice__hint">{{ methodHint[item] }}</span>
@@ -166,6 +166,7 @@
               <label class="choice">
                 <input
                   type="radio"
+                  name="periodBasis"
                   formControlName="periodBasis"
                   [value]="item"
                   [attr.value]="item"

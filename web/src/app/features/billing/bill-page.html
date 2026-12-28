@@ -1,4 +1,9 @@
-<app-page-header [title]="title()" [backLabel]="backLabel()" [backLink]="backLink()" />
+<app-page-header
+  [title]="title()"
+  [description]="view()?.about ?? ''"
+  [backLabel]="backLabel()"
+  [backLink]="backLink()"
+/>
 
 @switch (state.status()) {
   @case ('loading') {
@@ -12,58 +17,12 @@
         reloadLabel="Try again"
         (reload)="reload()"
       />
-      <p><a appButton routerLink="/billing">Back to billing</a></p>
+      <p><a appButton routerLink="/billing">Back to client bills</a></p>
     </div>
   }
   @case ('ready') {
     @if (view(); as info) {
-      <div class="stack" [attr.aria-busy]="state.refreshing()">
-        <div class="head">
-          <div class="head__info">
-            <app-status-chip
-              [label]="info.status.label"
-              [tone]="info.status.tone"
-              [icon]="info.status.icon"
-            />
-            <p class="head__kind">{{ info.kind }} · {{ info.billingDate }}</p>
-          </div>
-          <div class="head__actions">
-            @if (actions().issue) {
-              <button
-                appButton
-                variant="primary"
-                type="button"
-                [busy]="issuing()"
-                (click)="issue()"
-              >
-                Issue bill
-              </button>
-            }
-            @if (actions().recordPayment) {
-              <button appButton variant="primary" type="button" (click)="paying.set(true)">
-                Record payment
-              </button>
-            }
-            @if (actions().edit) {
-              <button appButton type="button" [busy]="opening()" (click)="edit()">
-                Change draft
-              </button>
-            }
-            @if (actions().discard) {
-              <button appButton variant="ghost" type="button" (click)="reasonFor.set('discard')">
-                Discard draft
-              </button>
-            }
-            @if (actions().void) {
-              <button appButton variant="ghost" type="button" (click)="reasonFor.set('void')">
-                Void bill
-              </button>
-            }
-          </div>
-        </div>
-
-        <p class="description">{{ info.description }}</p>
-
+      <div class="stack stack--flow" [attr.aria-busy]="state.refreshing()">
         @if (issueError(); as problem) {
           <app-api-error-alert
             [error]="problem"
@@ -73,124 +32,190 @@
           />
         }
 
-        @if (info.archived) {
-          <p class="text-muted text-small">
-            This project is archived, so its bills can't change. Restore the project to make
-            changes.
-          </p>
-        }
-
-        @if (info.leftover) {
-          <p class="text-muted text-small">
-            A progress bill has been issued, so this down payment can no longer be billed. Discard
-            this draft.
-          </p>
-        } @else if (state.bill().isStale && info.draft) {
-          <app-alert tone="warning" title="This draft is out of date">
-            {{ info.staleReason }} Change the draft and save it again before it is issued.
-          </app-alert>
-        }
-
-        @if (actions().approverNote) {
-          <app-alert tone="info" title="An accountant issues bills">
-            Check the figures, then ask an accountant to issue this bill. It gets its number when it
-            is issued.
-          </app-alert>
-        }
-
-        @if (info.voidReason) {
-          <app-alert
-            tone="warning"
-            [title]="
-              info.issued || state.bill().number
-                ? 'This bill was voided'
-                : 'This draft was discarded'
-            "
-          >
-            Reason: {{ info.voidReason }}. It no longer counts in what the client owes.
-          </app-alert>
-        }
-
-        @if (info.issued) {
-          <dl class="totals">
-            <div class="totals__item totals__item--main">
-              <dt>Still to collect</dt>
-              <dd class="money">{{ info.outstanding }}</dd>
-            </div>
-            <div class="totals__item">
-              <dt>Paid</dt>
-              <dd class="money">{{ info.paid }}</dd>
-            </div>
-            <div class="totals__item">
-              <dt>Due</dt>
-              <dd>{{ info.dueDate }}</dd>
-            </div>
-          </dl>
-        }
-
-        <section class="panel" aria-labelledby="breakdown-heading">
-          <h2 id="breakdown-heading" class="panel__title">Breakdown</h2>
-          <dl class="rows">
-            @for (row of info.work; track row.label) {
-              <div class="rows__row">
-                <dt>{{ row.label }}</dt>
-                <dd class="money">{{ row.amount }}</dd>
-              </div>
-            }
-            @for (row of info.rows; track row.label) {
-              <div class="rows__row" [class.rows__row--total]="row.total">
-                <dt>{{ row.label }}</dt>
-                <dd class="money">{{ row.amount }}</dd>
-              </div>
-            }
-          </dl>
-          @if (!info.issued) {
-            <p class="text-muted text-small">Due {{ info.dueDate }} once issued on this date.</p>
-          }
-        </section>
-
-        @if (info.payments.length > 0) {
-          <section class="panel" aria-labelledby="payments-heading">
-            <h2 id="payments-heading" class="panel__title">Payments received</h2>
-            <ul class="payments">
-              @for (item of info.payments; track item.id) {
-                <li class="payment" [class.payment--void]="item.voided">
-                  <div class="payment__main">
-                    <span class="money payment__amount">{{ item.amount }}</span>
-                    <span class="text-small">{{ item.when }} · {{ item.how }}</span>
-                    @if (item.note) {
-                      <span class="text-small text-muted">{{ item.note }}</span>
-                    }
-                    @if (item.voided) {
-                      <span class="text-small text-muted">Voided: {{ item.voidReason }}</span>
-                    }
-                  </div>
-                  @if (actions().voidPayment && !item.voided) {
-                    <button
-                      appButton
-                      variant="ghost"
-                      type="button"
-                      (click)="reasonFor.set({ payment: item.payment })"
-                    >
-                      Void payment
-                    </button>
+        <div class="split">
+          <div class="stack split__lead">
+            <section class="panel" aria-label="Where this bill stands">
+              <div class="panel__body verdict">
+                <div class="cluster">
+                  <app-status-chip
+                    [label]="info.status.label"
+                    [tone]="info.status.tone"
+                    [icon]="info.status.icon"
+                  />
+                  <span class="text-muted">{{ info.kind }}</span>
+                </div>
+                @if (info.figure; as figure) {
+                  <p class="text-muted">{{ figure.label }}</p>
+                  <p class="verdict__amount">{{ figure.amount }}</p>
+                }
+                @if (info.meaning) {
+                  <p class="text-muted">{{ info.meaning }}</p>
+                }
+                @if (info.ended; as ended) {
+                  <p class="text-muted">{{ ended.what }}</p>
+                  @if (ended.reason) {
+                    <p class="verdict__reason">Reason: {{ ended.reason }}</p>
                   }
-                </li>
-              }
-            </ul>
-          </section>
-        }
+                }
+                @if (info.archived) {
+                  <p class="text-muted">
+                    This project is archived, so its bills can't change. Restore the project to make
+                    changes.
+                  </p>
+                }
+                @if (info.leftover) {
+                  <p class="leftover">
+                    A progress bill has been issued, so this down payment can no longer be billed.
+                    Discard this draft.
+                  </p>
+                }
+                @if (hasSteps() && viewport.isDesktop()) {
+                  <div class="verdict__steps"><ng-container [ngTemplateOutlet]="steps" /></div>
+                }
+              </div>
+            </section>
 
-        @if (info.history.length > 0) {
-          <p class="text-muted text-small history">
-            @for (entry of info.history; track entry) {
-              <span>{{ entry }}</span>
+            @if (!info.leftover && state.bill().isStale && info.draft) {
+              <app-alert tone="warning" title="This draft is out of date">
+                {{ info.staleReason }} Change the draft and save it again before it is issued.
+              </app-alert>
             }
-          </p>
-        }
+            @if (actions().approverNote) {
+              <app-alert tone="info" title="An accountant issues bills">
+                Check the figures, then ask an accountant to issue this bill. It gets its number
+                when it is issued.
+              </app-alert>
+            }
+            @if (viewport.isDesktop()) {
+              <ng-container [ngTemplateOutlet]="details" />
+            }
+          </div>
 
-        <app-discussion class="card" kind="ClientBill" [targetId]="state.bill().id" />
+          <div class="stack">
+            <section class="panel" aria-labelledby="breakdown-heading">
+              <div class="panel__head">
+                <h2 id="breakdown-heading" class="panel__title">How it adds up</h2>
+              </div>
+              <div class="panel__body">
+                <app-waterfall [steps]="info.sum" />
+              </div>
+              @if (info.work) {
+                <p class="rows__note">{{ info.work }}</p>
+              }
+            </section>
+
+            @if (info.payments.length > 0) {
+              <section class="panel" aria-labelledby="payments-heading">
+                <div class="panel__head">
+                  <h2 id="payments-heading" class="panel__title">Payments received</h2>
+                </div>
+                <ul class="rows">
+                  @for (item of info.payments; track item.id) {
+                    <li
+                      class="list-row list-row--plain list-row--still payment"
+                      [class.list-row--void]="item.voided"
+                    >
+                      <div class="list-row__text">
+                        <p class="list-row__title">{{ item.when }}</p>
+                        <p class="list-row__sub">{{ item.how }}</p>
+                        @if (item.note) {
+                          <p class="list-row__sub">{{ item.note }}</p>
+                        }
+                        @if (item.voided) {
+                          <p class="list-row__sub">Voided: {{ item.voidReason }}</p>
+                        } @else if (actions().voidPayment) {
+                          <button
+                            type="button"
+                            class="text-link"
+                            [attr.aria-label]="'Void payment of ' + item.amount"
+                            (click)="reasonFor.set({ payment: item.payment })"
+                          >
+                            Void payment
+                          </button>
+                        }
+                      </div>
+                      <b class="list-row__end">{{ item.amount }}</b>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+
+            @if (!viewport.isDesktop()) {
+              <ng-container [ngTemplateOutlet]="details" />
+            }
+
+            <app-discussion class="card" kind="ClientBill" [targetId]="state.bill().id" />
+          </div>
+        </div>
+
+        @if (hasSteps() && !viewport.isDesktop()) {
+          <div class="action-bar"><ng-container [ngTemplateOutlet]="steps" /></div>
+        }
       </div>
+
+      <ng-template #details>
+        <section class="panel" aria-labelledby="bill-details">
+          <div class="panel__head">
+            <h2 id="bill-details" class="panel__title">Bill details</h2>
+          </div>
+          <div class="panel__body stack">
+            <dl class="sum-list facts">
+              @for (fact of info.facts; track fact.label) {
+                <div>
+                  <dt>{{ fact.label }}</dt>
+                  <dd>{{ fact.text }}</dd>
+                </div>
+              }
+            </dl>
+            @if (info.history.length > 0) {
+              <ul class="history text-muted text-small">
+                @for (entry of info.history; track entry) {
+                  <li>{{ entry }}</li>
+                }
+              </ul>
+            }
+          </div>
+        </section>
+      </ng-template>
+
+      <ng-template #steps>
+        @if (actions().issue) {
+          <button appButton variant="primary" type="button" [busy]="issuing()" (click)="issue()">
+            Issue bill
+          </button>
+        }
+        @if (actions().recordPayment) {
+          <button appButton variant="primary" type="button" (click)="paying.set(true)">
+            Record payment
+          </button>
+        }
+        @if (actions().edit) {
+          <button appButton type="button" [busy]="opening()" (click)="edit()">Change draft</button>
+        }
+        @if (actions().discard || actions().void) {
+          <app-more-menu label="More bill actions">
+            @if (actions().discard) {
+              <button
+                type="button"
+                class="menu__item menu__item--danger"
+                (click)="reasonFor.set('discard')"
+              >
+                Discard draft
+              </button>
+            }
+            @if (actions().void) {
+              <button
+                type="button"
+                class="menu__item menu__item--danger"
+                (click)="reasonFor.set('void')"
+              >
+                Void bill
+              </button>
+            }
+          </app-more-menu>
+        }
+      </ng-template>
     }
   }
 }

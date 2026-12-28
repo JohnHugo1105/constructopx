@@ -18,7 +18,6 @@ import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
-import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { ChangeStatusDialog } from './change-status-dialog';
 import { ReinstateDialog } from './reinstate-dialog';
 import { WorkerBadgePanel } from '../timeclock/worker-badge-panel';
@@ -44,7 +43,6 @@ import { WorkerDetail } from './workforce.models';
     ApiErrorAlert,
     Button,
     Skeleton,
-    StatusChip,
     ChangeStatusDialog,
     ReinstateDialog,
     WorkerPostingPanel,
@@ -76,7 +74,8 @@ export class WorkerDetailPage {
     const left = hasLeft(worker.status);
     return {
       status: WORKER_STATUS[worker.status],
-      about: [worker.designation, worker.employeeNumber].filter(Boolean).join(' · '),
+      about: [worker.designation, worker.employeeNumber].filter(Boolean).join(', '),
+      active: worker.status === 'Active',
       left,
       since: this.statusSince(worker),
       reason: worker.statusReason,

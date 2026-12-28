@@ -3,82 +3,21 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Observable, of } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
+import { ApiError } from '../../core/api/api-error';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { buttonNamed, flushMicrotasks, settle, text, texts } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
+import { NeedsActionApi } from '../needs-action/needs-action-api';
+import { actionGroup, actionRow } from '../needs-action/needs-action.fixtures';
 import { TimeClockApi } from './timeclock-api';
 import { TimeClockReviewPage } from './time-clock-review-page';
-import { ConfirmResult, TimeClockDayList, TimeClockDayRow } from './timeclock.models';
+import { dayOf as day, dayRow as row } from './timeclock.fixtures';
+import { ConfirmResult, TimeClockDayList } from './timeclock.models';
 
 type Call = (...args: unknown[]) => Observable<unknown>;
-
-const row = (overrides: Partial<TimeClockDayRow> = {}): TimeClockDayRow => ({
-  workerId: 'w1',
-  workerName: 'Juan Dela Cruz',
-  firstIn: '2026-10-31T23:02:00Z',
-  firstInLocal: '07:02',
-  lastOut: '2026-11-01T09:03:00Z',
-  lastOutLocal: '17:03',
-  breakMinutes: 60,
-  regularHours: 8,
-  proposedOvertimeHours: 0,
-  nightHours: 0,
-  exceptions: [],
-  alreadyRecorded: false,
-  canConfirm: true,
-  isClean: true,
-  scanStamp: 'fp1',
-  punches: [
-    {
-      id: 's1',
-      punchedAtUtc: '2026-10-31T23:02:00Z',
-      localTime: '07:02',
-      direction: 'In',
-      source: 'Kiosk',
-      deviceName: 'Main gate',
-      notPostedHere: false,
-      reason: null,
-      version: 1,
-    },
-    {
-      id: 's2',
-      punchedAtUtc: '2026-11-01T09:03:00Z',
-      localTime: '17:03',
-      direction: 'Out',
-      source: 'Manual',
-      deviceName: null,
-      notPostedHere: false,
-      reason: 'Badge left at home',
-      version: 1,
-    },
-  ],
-  ...overrides,
-});
-
-const day = (
-  items: readonly TimeClockDayRow[],
-  overrides: Partial<TimeClockDayList> = {},
-): TimeClockDayList => ({
-  projectId: 'p1',
-  projectName: 'Riverside Residences',
-  projectArchived: false,
-  workDate: '2026-11-01',
-  items,
-  total: items.length,
-  page: 1,
-  pageSize: 25,
-  summary: {
-    projectId: 'p1',
-    daysWaiting: 1,
-    rowsWaiting: items.length,
-    rowsWithExceptions: 0,
-    earliestDate: '2026-11-01',
-  },
-  ...overrides,
-});
 
 const crew = [
   row(),
@@ -111,12 +50,20 @@ const crew = [
   }),
 ];
 
+const RIVERSIDE = { id: 'p1', name: 'Riverside Residences', status: 'Active' };
+const ANNEX = { id: 'p2', name: 'Annex', status: 'Active' };
+
 async function open(
   options: {
     url?: string;
     list?: TimeClockDayList;
     confirm?: Mock<Call>;
     permissions?: readonly string[];
+    /** The project whose scans the waiting list names first, if any wait. */
+    waiting?: string;
+    /** Answers for the waiting list, when a test needs it to fail. */
+    look?: Mock<Call>;
+    projects?: readonly { id: string; name: string; status: string }[];
   } = {},
 ) {
   const days = vi.fn<Call>(() => of(options.list ?? day(crew)));
@@ -138,7 +85,21 @@ async function open(
         useValue: {
           days,
           confirm,
-          projects: () => of([{ id: 'p1', name: 'Riverside Residences', status: 'Active' }]),
+          projects: () => of(options.projects ?? [RIVERSIDE]),
+        },
+      },
+      {
+        provide: NeedsActionApi,
+        useValue: {
+          get:
+            options.look ??
+            (() =>
+              of({
+                total: options.waiting ? 1 : 0,
+                groups: options.waiting
+                  ? [actionGroup('time-clock-to-review', [actionRow({ id: options.waiting })], 1)]
+                  : [],
+              })),
         },
       },
     ],
@@ -159,10 +120,60 @@ const card = (root: HTMLElement, name: string) =>
   )!;
 
 describe('TimeClockReviewPage', () => {
-  it('asks for a project first', async () => {
-    const { root, days } = await open({ url: '/time-clock' });
+  it('opens the project whose scans have waited longest when none was chosen', async () => {
+    const { root, days } = await open({
+      url: '/time-clock',
+      waiting: 'p2',
+      projects: [RIVERSIDE, ANNEX],
+    });
 
-    expect(text(root, '.empty__title')).toBe('Choose a project to see its scans');
+    expect(days).toHaveBeenCalledWith('p2', null, 1);
+    expect(root.querySelector<HTMLSelectElement>('.review-bar select')!.value).toBe('p2');
+  });
+
+  it('never says that no scans wait when it could not find out', async () => {
+    const failure = new ApiError({
+      status: 503,
+      title: 'Something went wrong',
+      detail: 'Try again.',
+    });
+    const look = vi
+      .fn<Call>(() =>
+        of({
+          total: 1,
+          groups: [actionGroup('time-clock-to-review', [actionRow({ id: 'p2' })], 1)],
+        }),
+      )
+      .mockReturnValueOnce(throwError(() => failure));
+    const { harness, root, days } = await open({
+      url: '/time-clock',
+      projects: [RIVERSIDE, ANNEX],
+      look,
+    });
+
+    expect(root.textContent).not.toContain('No scans wait for review');
+    expect(text(root, '.alert__title')).toBe('Something went wrong');
+    // A project can still be chosen by hand.
+    expect(texts(root, '.review-bar option')).toContain('Annex');
+    expect(days).not.toHaveBeenCalled();
+
+    buttonNamed(root, 'Try again').click();
+    await settle(harness.fixture);
+    expect(days).toHaveBeenCalledWith('p2', null, 1);
+  });
+
+  it('opens the only project there is, and asks which one when several have nothing waiting', async () => {
+    const only = await open({ url: '/time-clock' });
+    expect(only.days).toHaveBeenCalledWith('p1', null, 1);
+    TestBed.resetTestingModule();
+
+    const { root, days } = await open({ url: '/time-clock', projects: [RIVERSIDE, ANNEX] });
+    expect(text(root, '.empty__title')).toBe('No scans wait for review');
+    expect(texts(root, '.review-bar option')).toEqual([
+      'Choose a project',
+      'Riverside Residences',
+      'Annex',
+    ]);
     expect(days).not.toHaveBeenCalled();
   });
 
@@ -178,7 +189,11 @@ describe('TimeClockReviewPage', () => {
 
     const pedro = card(root, 'Pedro Reyes');
     expect(texts(pedro, '.chip')).toEqual(['No time out']);
-    expect(pedro.textContent).toContain('Add the missing time out, or remove an extra time in.');
+    // What is wrong and what would settle it, with that step first.
+    expect(text(pedro, '.review-row__problem')).toBe(
+      "Clocked in at 7:02 am and never clocked out, so these hours can't be confirmed yet. Add the missing time out, or remove an extra time in.",
+    );
+    expect(texts(pedro, '.review-row__actions button')).toEqual(['Add the time out']);
     expect(() => buttonNamed(pedro, 'Confirm Pedro Reyes')).toThrow();
 
     expect(card(root, 'Ana Bautista').textContent).toContain(
@@ -189,6 +204,18 @@ describe('TimeClockReviewPage', () => {
     expect(texts(maria, '.chip')).toEqual(['Already recorded']);
     expect(maria.classList).toContain('review-row--done');
     expect(maria.querySelector('button')).toBeNull();
+    // What needs a look comes first and stands open; what is recorded comes last.
+    expect(texts(root, '.review-row__name')).toEqual([
+      'Ana Bautista',
+      'Pedro Reyes',
+      'Juan Dela Cruz',
+      'Maria Santos',
+    ]);
+    expect(
+      Array.from(root.querySelectorAll<HTMLDetailsElement>('.review-row > details')).map(
+        (row) => row.open,
+      ),
+    ).toEqual([true, true, false, false]);
     // Hours only: no amount anywhere.
     expect(root.textContent).not.toContain('₱');
   });
@@ -221,13 +248,13 @@ describe('TimeClockReviewPage', () => {
   it('counts the matching rows for the one primary action, counting a row once its overtime is approved', async () => {
     const { harness, root, confirm } = await open();
 
-    expect(text(root, '.review-confirm span')).toBe('1 worker ready to confirm');
+    expect(text(root, '.action-bar')).toBe('Confirm 1 worker');
     card(root, 'Ana Bautista').querySelector<HTMLInputElement>('.review-overtime input')!.click();
     await settle(harness.fixture);
-    expect(text(root, '.review-confirm span')).toBe('2 workers ready to confirm');
+    expect(text(root, '.action-bar')).toBe('Confirm 2 workers');
     expect(root.querySelectorAll('.btn--primary')).toHaveLength(1);
 
-    buttonNamed(root, 'Confirm all matching rows').click();
+    buttonNamed(root, 'Confirm 2 workers').click();
     await settle(harness.fixture);
     expect(confirm).toHaveBeenLastCalledWith({
       projectId: 'p1',
@@ -286,13 +313,13 @@ describe('TimeClockReviewPage', () => {
       'Scans wait for review on 3 days, from 30 Oct 2026',
     ]);
     expect(buttonNamed(root, 'Go to 30 Oct 2026')).toBeTruthy();
-    expect(root.querySelector('.review-confirm')).toBeNull();
+    expect(root.querySelector('.action-bar')).toBeNull();
     expect(root.querySelector('.review-row__actions')).toBeNull();
   });
 
   it('shows the badges and import only to people who issue badges', async () => {
     const { root } = await open();
     expect(() => buttonNamed(root, 'Badges')).toThrow();
-    expect(() => buttonNamed(root, "Import a machine's file")).toThrow();
+    expect(() => buttonNamed(root, 'Import a file')).toThrow();
   });
 });

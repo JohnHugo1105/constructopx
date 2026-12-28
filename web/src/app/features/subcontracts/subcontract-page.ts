@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -13,24 +14,25 @@ import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { formatDate, formatDateTime } from '../../shared/presentation/business-time';
-import { formatMoney } from '../../shared/presentation/money';
-import { formatBps } from '../../shared/presentation/percent';
-import { Alert } from '../../shared/ui/alert/alert';
+import { formatMoney, formatMoneyShort } from '../../shared/presentation/money';
+import { formatBps, formatBpsWhole } from '../../shared/presentation/percent';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
+import { MoreMenu } from '../../shared/ui/menu/more-menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { Ruler, RulerPart } from '../../shared/ui/ruler/ruler';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
+import { Viewport } from '../../shared/ui/viewport/viewport';
 import { ConfirmActionDialog, VariationDialog } from './action-dialogs';
 import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
 import { ClaimDialog } from './claim-dialog';
+import { ClaimRow } from './claim-row';
 import { PaymentDialog } from './payment-dialog';
 import {
   NextStep,
   SUBCONTRACT_STATUS,
   VAT_WORDS,
-  claimLook,
-  claimName,
   methodLabel,
   nextStep,
   subcontractActions,
@@ -51,20 +53,24 @@ type OpenDialog =
   | { readonly kind: 'void-payment'; readonly payment: SubcontractPayment };
 
 /**
- * One subcontract: who does the work and where, the money position (revised sum, certified, still to claim, owed, retention held),
- * the one next step for this person, then the claims, payments and variations. What a person can do follows what they hold and the
- * subcontract's state; a person who may only read sees the figures and no buttons. Every figure is the server's.
+ * One subcontract, named by its work: how much of it is certified, what is owed and held, and the one next step for this person; then the
+ * claims, each with how it adds up, the payments and the variations. On a phone the step stays in reach at the bottom of the screen. What a
+ * person can do follows what they hold and the subcontract's state; a person who may only read sees the figures and no buttons. Every
+ * figure is the server's.
  */
 @Component({
   selector: 'app-subcontract-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     PageHeader,
-    Alert,
     ApiErrorAlert,
     Button,
     Skeleton,
     StatusChip,
+    MoreMenu,
+    Ruler,
+    ClaimRow,
     ConfirmActionDialog,
     ReasonDialog,
     VariationDialog,
@@ -85,6 +91,7 @@ export class SubcontractPage {
   private readonly api = inject(SubcontractsApi);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
+  protected readonly viewport = inject(Viewport);
 
   protected readonly open = signal<OpenDialog | null>(null);
 
@@ -94,7 +101,7 @@ export class SubcontractPage {
 
   protected readonly title = computed(() => {
     const value = this.ready();
-    return value ? `${value.number} ${value.title}` : 'Subcontract';
+    return value ? value.title : 'Subcontract';
   });
 
   protected readonly actions = computed(() => {
@@ -113,6 +120,14 @@ export class SubcontractPage {
     return value && actions ? nextStep(value, actions) : null;
   });
 
+  protected readonly hasSteps = computed(() => {
+    const can = this.actions();
+    return (
+      this.step() !== null ||
+      (can !== null && (can.edit || can.addVariation || can.complete || can.reopen || can.cancel))
+    );
+  });
+
   protected readonly waiting = computed(() => {
     const value = this.ready();
     const actions = this.actions();
@@ -128,70 +143,55 @@ export class SubcontractPage {
     const place = value.subProjectName
       ? `${value.projectName}, ${value.subProjectName}`
       : value.projectName;
-    const figures: { label: string; amount: string; note?: string; lead?: boolean }[] = [];
     const vat = VAT_WORDS[value.vatTreatment];
-    if (value.status === 'Draft' || value.status === 'Cancelled') {
-      figures.push({
-        label: 'Contract sum',
-        amount: money(value.revisedSumMinor),
-        note: vat,
-        lead: true,
-      });
-    } else {
-      figures.push({
-        label: 'Certified',
-        amount: money(value.certifiedWorkMinor),
-        note:
-          value.percentCertifiedBps === null
-            ? vat
-            : `${formatBps(value.percentCertifiedBps)} of ${money(value.revisedSumMinor)} ${vat}`,
-        lead: true,
-      });
-      if (value.remainingWorkMinor > 0 && value.status === 'Active')
-        figures.push({
-          label: 'Still to claim',
-          amount: money(value.remainingWorkMinor),
-          note: vat,
-        });
-      // Show what is still owed; once everything certified is paid, say what was paid instead of a zero.
+    const awarded = value.status === 'Active' || value.status === 'Completed';
+    // Only what there is something to say about: what is owed, or once nothing is, what was paid; and the retention.
+    const moneyLines: { label: string; amount: string; lead: boolean }[] = [];
+    if (awarded) {
       if (value.outstandingMinor > 0)
-        figures.push({
-          label: 'Owed',
+        moneyLines.push({
+          label: 'Owed on certified claims',
           amount: money(value.outstandingMinor),
-          note: 'on certified claims',
+          lead: true,
         });
       else if (value.paidOnClaimsMinor > 0)
-        figures.push({
-          label: 'Paid',
+        moneyLines.push({
+          label: 'Paid on certified claims',
           amount: money(value.paidOnClaimsMinor),
-          note: 'all certified claims',
+          lead: false,
         });
       if (value.retentionBalanceMinor > 0)
-        figures.push({
-          label: 'Retention held',
+        moneyLines.push({
+          label: 'Retention held until completion',
           amount: money(value.retentionBalanceMinor),
-          note:
-            value.retentionReleasedMinor > 0
-              ? `${money(value.retentionReleasedMinor)} released`
-              : 'paid at completion',
+          lead: false,
         });
-      else if (value.retentionReleasedMinor > 0)
-        figures.push({
+      if (value.retentionReleasedMinor > 0)
+        moneyLines.push({
           label: 'Retention released',
           amount: money(value.retentionReleasedMinor),
-          note: 'nothing more held',
+          lead: false,
         });
     }
     const terms = [
-      value.workItem ? `Counted under ${value.workItem}` : 'Not assigned to a division',
-      `Retention ${formatBps(value.retentionBps)}`,
-      `Withholding tax ${formatBps(value.withholdingBps)}`,
-      value.vatTreatment === 'Exempt' ? 'No VAT' : `VAT ${formatBps(value.vatRateBps)}`,
+      { label: 'Subcontractor', text: value.subcontractorName },
+      { label: 'Project', text: place },
+      { label: 'Counted under', text: value.workItem ?? 'No division yet' },
+      { label: `Contract sum, ${vat}`, text: money(value.contractSumMinor) },
+      ...(value.variationsMinor === 0
+        ? []
+        : [
+            {
+              label: 'Variations',
+              text: `${value.variationsMinor > 0 ? '+' : '-'}${money(Math.abs(value.variationsMinor))}`,
+            },
+          ]),
+      { label: 'Retention', text: formatBps(value.retentionBps) },
+      { label: 'Withholding tax', text: formatBps(value.withholdingBps) },
+      ...(value.vatTreatment === 'Exempt'
+        ? []
+        : [{ label: 'VAT', text: formatBps(value.vatRateBps) }]),
     ];
-    if (value.variationsMinor !== 0)
-      terms.push(
-        `Original sum ${money(value.contractSumMinor)}, variations ${value.variationsMinor > 0 ? '+' : '-'}${money(Math.abs(value.variationsMinor))}`,
-      );
     const history: string[] = [];
     if (value.createdByName)
       history.push(
@@ -211,30 +211,29 @@ export class SubcontractPage {
       );
     return {
       status: SUBCONTRACT_STATUS[value.status],
-      who: `${value.subcontractorName} · ${place}`,
-      projectId: value.projectId,
-      figures,
-      terms: terms.join(' · '),
+      about: `${value.number}, ${value.subcontractorName}, for ${place}`,
+      certified:
+        awarded && value.percentCertifiedBps !== null
+          ? `${formatBpsWhole(value.percentCertifiedBps)} certified`
+          : '',
+      ruler: awarded && value.revisedSumMinor > 0 ? this.ruler(value, vat, currency) : null,
+      sum: money(value.revisedSumMinor),
+      sumWords: [
+        `Contract sum, ${vat}.`,
+        value.status === 'Cancelled'
+          ? 'It was cancelled, so it does not count in the project.'
+          : awarded
+            ? ''
+            : 'Nothing counts in the project until it is awarded.',
+      ]
+        .filter(Boolean)
+        .join(' '),
+      money: moneyLines,
+      terms,
       notes: value.notes,
       history,
       cancelReason: value.cancelReason,
       showClaims: value.claims.length > 0 || value.status === 'Active',
-      claims: value.claims.map((claim) => ({
-        claim,
-        name: claimName(claim),
-        look: claimLook(claim),
-        dates: `${formatDate(claim.claimDate)} · work up to ${formatDate(claim.periodEnd)}`,
-        toDate: money(claim.cumulativeWorkMinor),
-        thisClaim: money(claim.thisClaimBaseMinor),
-        gross: money(claim.grossMinor),
-        payable: money(claim.netPayableMinor),
-        owed:
-          claim.status === 'Certified' && claim.outstandingMinor > 0
-            ? money(claim.outstandingMinor)
-            : '',
-        voided: claim.status === 'Voided',
-        reason: claim.voidReason,
-      })),
       payments: value.payments.map((payment) => ({
         payment,
         what:
@@ -243,11 +242,12 @@ export class SubcontractPage {
             : `Claim ${payment.claimNumber}`,
         detail: [formatDate(payment.paidOn), methodLabel(payment.method), payment.reference]
           .filter(Boolean)
-          .join(' · '),
+          .join(', '),
         amount: money(payment.amountMinor),
         voided: payment.status === 'Voided',
         reason: payment.voidReason,
       })),
+      variationsAnswer: `${value.variations.length} recorded, ${value.variationsMinor < 0 ? '-' : '+'}${money(Math.abs(value.variationsMinor))}`,
       variations: value.variations.map((variation) => ({
         id: variation.id,
         text: `${variation.number}. ${variation.description}`,
@@ -264,10 +264,45 @@ export class SubcontractPage {
     });
   }
 
-  /** The claim the primary button already pays, so its card doesn't offer the same step a second time. */
+  /** How much of the contract sum is certified, on the contract's own basis (before or with VAT). */
+  private ruler(value: Subcontract, vat: string, currency: string) {
+    const short = (minor: number) => formatMoneyShort(minor, currency);
+    const parts: RulerPart[] = [
+      {
+        fill: 'solid',
+        length: value.certifiedWorkMinor,
+        name: 'Certified',
+        text: short(value.certifiedWorkMinor),
+      },
+      {
+        fill: 'faint',
+        length: Math.max(0, value.remainingWorkMinor),
+        name: 'Still to claim',
+        text: short(value.remainingWorkMinor),
+      },
+    ];
+    return {
+      label: `${formatMoney(value.certifiedWorkMinor, currency)} certified of ${formatMoney(value.revisedSumMinor, currency)}, ${vat}.`,
+      parts: parts.filter((part) => part.length > 0),
+      max: Math.max(value.revisedSumMinor, value.certifiedWorkMinor),
+    };
+  }
+
+  /** The claim the primary button is already about, so its row doesn't offer the same step a second time. */
   protected readonly stepClaimId = computed(() => {
     const step = this.step();
-    return step?.kind === 'pay' ? step.claimId : null;
+    return step && 'claimId' in step ? step.claimId : null;
+  });
+
+  /** The claim shown open: the one the next step is about, else a draft, else the latest. */
+  protected readonly openClaimId = computed(() => {
+    const claims = this.ready()?.claims ?? [];
+    return (
+      this.stepClaimId() ??
+      claims.find((claim) => claim.status === 'Draft')?.id ??
+      claims.find((claim) => claim.status === 'Certified')?.id ??
+      null
+    );
   });
 
   protected runStep(step: NextStep): void {

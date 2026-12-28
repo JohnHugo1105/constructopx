@@ -50,25 +50,26 @@ export const ROLES: readonly RoleInfo[] = [
 ];
 
 /**
- * The pages each role opens most, in order. The phone's bottom bar gives these the first slots, and everything else stays one tap
- * away under "More". A person holding several roles uses the first of their roles that is listed here.
+ * What sits in the phone's bottom bar for each role, in order: a section of the menu by its key ("money"), or one page of a section by
+ * its address when that page is a main job of its own ("/receiving" for the warehouse). Everything else a person may open is in the
+ * account menu. A person holding several roles uses the first of their roles that is listed here.
  */
-export const MAIN_JOB_LINKS: Readonly<Record<string, readonly string[]>> = {
-  Administrator: ['/dashboard', '/needs-action', '/projects', '/payroll'],
-  ProjectManager: ['/projects', '/needs-action', '/tasks', '/dashboard'],
-  CostEngineer: ['/projects', '/dashboard', '/purchasing', '/subcontracts'],
-  Accountant: ['/payroll', '/billing', '/purchasing', '/projects'],
-  WarehouseKeeper: ['/stock', '/receiving', '/projects', '/needs-action'],
-  HrOfficer: ['/workers', '/payroll', '/time-clock', '/needs-action'],
-  ShopClerk: ['/shop', '/projects'],
-  Viewer: ['/dashboard', '/projects', '/workers', '/stock'],
+export const PHONE_BAR: Readonly<Record<string, readonly string[]>> = {
+  Administrator: ['today', 'projects', 'money', 'people'],
+  ProjectManager: ['today', 'projects', 'money', 'people'],
+  CostEngineer: ['today', 'projects', 'money', 'stock'],
+  Accountant: ['today', 'projects', 'money', 'people'],
+  WarehouseKeeper: ['today', 'projects', '/receiving', '/stock'],
+  HrOfficer: ['today', 'projects', 'people', '/payroll'],
+  ShopClerk: ['money', 'projects'],
+  Viewer: ['today', 'projects', 'money', 'people', 'stock'],
 };
 
-/** The links the person's role uses most, or none for a role that is not listed. */
-export function mainJobLinks(roles: readonly string[]): readonly string[] {
+/** The bottom bar of the person's role, or nothing for a role that is not listed (the menu's own order is used then). */
+export function phoneBar(roles: readonly string[]): readonly string[] {
   for (const role of roles) {
-    const links = MAIN_JOB_LINKS[role];
-    if (links) return links;
+    const places = PHONE_BAR[role];
+    if (places) return places;
   }
   return [];
 }

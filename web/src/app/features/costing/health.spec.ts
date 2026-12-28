@@ -1,11 +1,14 @@
 import { describeRemaining, describeUsed, barWidthPercent, describeBasis } from './figures';
 import {
+  BudgetSlice,
   HEALTH_PRESENTATION,
   countAttention,
   describeAttention,
   healthOf,
   presentHealth,
+  presentSlice,
   presentStatus,
+  sliceHealth,
   sortBySeverity,
 } from './health';
 
@@ -123,14 +126,66 @@ describe('figures', () => {
 });
 
 describe('presentStatus', () => {
+  const chip = (health: string, source: 'Spent' | 'Committed' | 'Forecast', overBudgetMinor = 0) =>
+    presentStatus({ health, source, overBudgetMinor } as never, 'OnTrack', 'PHP');
+
   it('words a forecast over budget with how far, instead of the plain money-spent health', () => {
-    const chip = presentStatus({ health: 'OverBudget', source: 'Forecast', overBudgetMinor: 1_083_929_329 }, 'OnTrack', 'PHP');
-    expect(chip.label).toBe('Forecast: over budget by ₱10,839,293.29');
-    expect(chip.tone).toBe(presentHealth('OverBudget').tone);
+    const over = chip('OverBudget', 'Forecast', 1_083_929_329);
+
+    expect(over.label).toBe('Likely ₱10.84M over budget');
+    expect(over.tone).toBe(presentHealth('OverBudget').tone);
+    expect(chip('NearLimit', 'Forecast').label).toBe('Likely near the limit');
+    expect(chip('OnTrack', 'Forecast').label).toBe('On course');
+  });
+
+  it('says when it is the orders that go over', () => {
+    expect(chip('OverBudget', 'Committed', 25_000_000).label).toBe('₱250K over budget with orders');
+    expect(chip('Unbudgeted', 'Committed').label).toBe('Ordered without a budget');
+    expect(chip('NearLimit', 'Committed').label).toBe('Near the limit with orders');
+    expect(chip('OnTrack', 'Committed').label).toBe('On track');
   });
 
   it('keeps the plain words when money already spent is the worst signal, and falls back without a status', () => {
-    expect(presentStatus({ health: 'OverBudget', source: 'Spent', overBudgetMinor: 100 }, 'OnTrack', 'PHP').label).toBe('Over budget');
+    expect(chip('OverBudget', 'Spent', 100).label).toBe('Over budget');
     expect(presentStatus(null, 'NearLimit', 'PHP').label).toBe(presentHealth('NearLimit').label);
+  });
+});
+
+describe('one slice of the budget', () => {
+  const slice = (values: Partial<BudgetSlice>): BudgetSlice => ({
+    budgetMinor: 100_000,
+    actualMinor: 40_000,
+    remainingMinor: 60_000,
+    usedBps: 4000,
+    health: 'OnTrack',
+    committedMinor: 0,
+    forecastRemainingMinor: 60_000,
+    forecastHealth: 'OnTrack',
+    ...values,
+  });
+
+  it('is as healthy as the worse of what is spent and what is spent with orders', () => {
+    expect(sliceHealth(slice({ forecastHealth: 'OverBudget' }))).toBe('OverBudget');
+    expect(sliceHealth(slice({ health: 'OverBudget' }))).toBe('OverBudget');
+    // A split that does not know its orders (a sub-project) is judged by what is spent.
+    expect(sliceHealth(slice({ health: 'NearLimit', forecastHealth: undefined }))).toBe('NearLimit');
+  });
+
+  it('says so when only the orders break the budget', () => {
+    const ordered = { committedMinor: 70_000, forecastRemainingMinor: -10_000 };
+
+    expect(presentSlice(slice({ ...ordered, forecastHealth: 'OverBudget' })).label).toBe('Over with orders');
+    expect(presentSlice(slice({ health: 'OverBudget', forecastHealth: 'OverBudget' })).label).toBe('Over budget');
+    expect(presentSlice(slice({ ...ordered, health: 'NoActivity', forecastHealth: 'Unbudgeted' })).label).toBe(
+      'Ordered, no budget',
+    );
+    expect(presentSlice(slice({ health: 'Unbudgeted', forecastHealth: 'Unbudgeted' })).label).toBe('No budget');
+  });
+
+  it('calls a budget nothing has touched "Not started", not "On track"', () => {
+    const untouched = slice({ actualMinor: 0, remainingMinor: 100_000, usedBps: 0 });
+
+    expect(presentSlice(untouched).label).toBe('Not started');
+    expect(presentSlice({ ...untouched, committedMinor: 5_000 }).label).toBe('On track');
   });
 });

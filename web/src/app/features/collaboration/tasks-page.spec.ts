@@ -84,26 +84,26 @@ describe('TasksPage', () => {
       page: 1,
       pageSize: 25,
     });
-    expect(texts(root, '.row-card__title')).toEqual([
+    expect(texts(root, '.list-row__title')).toEqual([
       'Check the rebar quantities',
       'Send the revised schedule',
     ]);
-    expect(texts(root, '.row-card app-status-chip')).toEqual(['Overdue', 'Open']);
-    expect(texts(root, '.row-card:first-child .row-card__meta span')).toEqual([
-      '2 days overdue, due 31 Oct 2026',
-      'From Pia Santos',
-      'Riverside Residences',
-    ]);
-    expect(texts(root, '.row-card:last-child .row-card__meta span')).toEqual([
-      'No due date',
+    expect(texts(root, '.list-row__sub')).toEqual([
+      'From Pia Santos, Riverside Residences',
       'From you',
     ]);
-    expect(root.querySelector('.row-card a')?.getAttribute('href')).toBe('/tasks/t1');
+    // Every task here is open, so only one that is late says a state.
+    expect(texts(root, '.list-row__tag')).toEqual([
+      '2 days overdue, due 31 Oct 2026 Overdue',
+      'No due date',
+    ]);
+    expect(texts(root, '.list-row app-status-chip')).toEqual(['Overdue']);
+    expect(root.querySelector('.list-row')?.getAttribute('href')).toBe('/tasks/t1');
     expect(root.querySelectorAll('.btn--primary').length).toBe(1);
     expect(text(root, '.btn--primary')).toBe('Add task');
-    // Folded until asked for; only an Administrator sees every task.
-    expect(root.querySelector('#task-filters')).toBeNull();
+    // Only an Administrator sees every task, and a pick stands out only once it is changed.
     expect(texts(root, '.filter-chip')).toEqual(['Assigned to me', 'Created by me']);
+    expect(root.querySelector('.filter-pick--on')).toBeNull();
   });
 
   it('switches to the tasks I created, naming who each is for', async () => {
@@ -119,7 +119,7 @@ describe('TasksPage', () => {
     expect(calls['listTasks']).toHaveBeenLastCalledWith(
       expect.objectContaining({ scope: 'created' }),
     );
-    expect(text(root, '.row-card__meta')).toContain('For Ben Cruz');
+    expect(text(root, '.list-row__sub')).toBe('For Ben Cruz, Riverside Residences');
     expect(root.querySelector('.filter-chip[aria-pressed="true"]')?.textContent?.trim()).toBe(
       'Created by me',
     );
@@ -139,7 +139,11 @@ describe('TasksPage', () => {
       pageSize: 25,
     });
     expect(texts(root, '.filter-chip')).toContain('Every task');
-    expect(root.querySelector('#task-filters')).not.toBeNull();
+    const picks = Array.from(root.querySelectorAll<HTMLSelectElement>('.filter-pick--on'));
+    expect(picks.map((pick) => pick.selectedOptions[0]!.textContent?.trim())).toEqual([
+      'Done',
+      'Riverside Residences',
+    ]);
     expect(text(root, 'app-empty-state')).toContain('No tasks match');
   });
 

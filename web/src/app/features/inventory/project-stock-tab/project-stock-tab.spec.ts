@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -9,7 +9,6 @@ import type { Mock } from 'vitest';
 import { ApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { SessionState } from '../../../core/session/session-state';
-import { Viewport } from '../../../shared/ui/viewport/viewport';
 import { buttonNamed, flushMicrotasks, settle, text, texts } from '../../../testing/dom';
 import { VIEWER_PERMISSIONS, pageOf, signInForTest } from '../../../testing/session-fixture';
 import { ProjectContext } from '../../projects/project-context';
@@ -59,7 +58,6 @@ interface Options {
   readonly rows?: readonly ProjectStock[];
   readonly total?: number;
   readonly permissions?: readonly string[];
-  readonly tablet?: boolean;
   readonly url?: string;
   readonly api?: Record<string, Mock<Call>>;
 }
@@ -90,10 +88,6 @@ async function open(options: Options = {}) {
       provideHttpClientTesting(),
       ProjectContext,
       { provide: InventoryApi, useValue: api },
-      {
-        provide: Viewport,
-        useValue: { isTablet: signal(options.tablet ?? true), isDesktop: signal(true) },
-      },
     ],
   });
   await signInForTest(
@@ -116,6 +110,8 @@ async function open(options: Options = {}) {
 }
 
 const readOnly = { permissions: VIEWER_PERMISSIONS };
+const rowsOf = (root: HTMLElement) => root.querySelectorAll<HTMLElement>('.list-row');
+const shortcuts = (root: HTMLElement) => texts(root, '.list-row button');
 const archived = { ...riverside, status: 'Archived' as const };
 
 describe('ProjectStockTab: what is on the project', () => {
@@ -125,29 +121,17 @@ describe('ProjectStockTab: what is on the project', () => {
     expect(projectStock).toHaveBeenCalledWith(RIVERSIDE_ID, 1, 25);
   });
 
-  it('lists each item with its category and quantity with unit, linking to the item', async () => {
+  it('lists each item with what it is and how many are here, linking to the item', async () => {
     const { root } = await open();
 
-    const rows = root.querySelectorAll('tbody tr');
+    const rows = rowsOf(root);
     expect(rows).toHaveLength(2);
-    expect(text(rows[0]!, 'th a')).toBe('Claw hammer 16 oz');
-    expect(rows[0]!.querySelector('th a')!.getAttribute('href')).toBe('/stock/item-hammer');
-    expect(text(rows[0]!, 'th .cell-sub')).toBe('Stanley');
-    expect(text(rows[0]!, 'app-status-chip')).toBe('Tool');
-    expect(text(rows[0]!, 'td.num')).toBe('10 pc');
-    expect(text(rows[1]!, 'th .cell-sub')).toBe('Komatsu · Serial PC200-8-A41127');
-    expect(text(rows[1]!, 'app-status-chip')).toBe('Machinery');
-    expect(text(rows[1]!, 'td.num')).toBe('1 unit');
-  });
-
-  it('shows cards on a phone, with the shortcut full width', async () => {
-    const { root } = await open({ tablet: false });
-
-    expect(root.querySelector('table')).toBeNull();
-    const cards = root.querySelectorAll('.row-card');
-    expect(cards).toHaveLength(2);
-    expect(text(cards[0]!, '.row-card__quantity')).toBe('10 pc');
-    expect(text(cards[0]!, '.row-card__action .btn')).toBe('Move to the warehouse');
+    expect(text(rows[0]!, 'a')).toBe('Claw hammer 16 oz');
+    expect(rows[0]!.querySelector('a')!.getAttribute('href')).toBe('/stock/item-hammer');
+    expect(text(rows[0]!, '.list-row__sub')).toBe('Tool, Stanley');
+    expect(text(rows[0]!, '.list-row__end')).toBe('10 pc');
+    expect(text(rows[1]!, '.list-row__sub')).toBe('Machinery, Komatsu, serial PC200-8-A41127');
+    expect(text(rows[1]!, '.list-row__end')).toBe('1 unit');
   });
 
   it('pages on the server', async () => {
@@ -183,7 +167,7 @@ describe('ProjectStockTab: what is on the project', () => {
     buttonNamed(root, 'Try again').click();
     await settle(harness.fixture);
 
-    expect(root.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(rowsOf(root)).toHaveLength(2);
   });
 });
 
@@ -191,25 +175,24 @@ describe('ProjectStockTab: who can move stock', () => {
   it('gives people who manage stock a "Move to the warehouse" shortcut on every row', async () => {
     const { root } = await open();
 
-    expect(texts(root, 'tbody .btn')).toEqual(['Move to the warehouse', 'Move to the warehouse']);
-    expect(root.querySelector('tbody .btn')!.getAttribute('aria-label')).toBe(
-      'Move Claw hammer 16 oz to the warehouse',
+    expect(shortcuts(root)).toEqual(['Move to the warehouse', 'Move to the warehouse']);
+    expect(root.querySelector('.list-row button')!.getAttribute('aria-label')).toBe(
+      'Move to the warehouse, Claw hammer 16 oz',
     );
   });
 
   it('shows people who can only read stock the list without any shortcut', async () => {
     const { root } = await open({ ...readOnly });
 
-    expect(root.querySelectorAll('tbody tr')).toHaveLength(2);
-    expect(root.querySelector('tbody .btn')).toBeNull();
-    expect(root.querySelector('thead th .visually-hidden')).toBeNull();
+    expect(rowsOf(root)).toHaveLength(2);
+    expect(shortcuts(root)).toEqual([]);
     expect(root.textContent).not.toContain('Move to the warehouse');
   });
 
   it('opens the shortcut with both places fixed and the whole quantity ready', async () => {
     const { harness, root, api } = await open();
 
-    buttonNamed(root.querySelector('tbody tr')!, 'Move to the warehouse').click();
+    buttonNamed(rowsOf(root)[0]!, 'Move to the warehouse').click();
     await settle(harness.fixture);
 
     expect(api['get']).toHaveBeenCalledWith('item-hammer');
@@ -226,7 +209,7 @@ describe('ProjectStockTab: who can move stock', () => {
       api: { transfer, get: stub(() => of(hammers({ version: 3 }))) },
     });
 
-    buttonNamed(root.querySelector('tbody tr')!, 'Move to the warehouse').click();
+    buttonNamed(rowsOf(root)[0]!, 'Move to the warehouse').click();
     await settle(harness.fixture);
     root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!.click();
     await settle(harness.fixture);
@@ -253,7 +236,7 @@ describe('ProjectStockTab: who can move stock', () => {
     const transfer = stub(() => throwError(() => ruleViolation(message)));
     const { harness, root, projectStock } = await open({ api: { transfer } });
 
-    buttonNamed(root.querySelector('tbody tr')!, 'Move to the warehouse').click();
+    buttonNamed(rowsOf(root)[0]!, 'Move to the warehouse').click();
     await settle(harness.fixture);
     root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!.click();
     await settle(harness.fixture);
@@ -278,7 +261,7 @@ describe('ProjectStockTab: who can move stock', () => {
     );
     const { harness, root } = await open({ api: { get } });
 
-    buttonNamed(root.querySelector('tbody tr')!, 'Move to the warehouse').click();
+    buttonNamed(rowsOf(root)[0]!, 'Move to the warehouse').click();
     await settle(harness.fixture);
 
     expect(root.querySelector('dialog')).toBeNull();
@@ -295,7 +278,7 @@ describe('ProjectStockTab: an archived project', () => {
     expect(text(root, 'app-alert')).toContain(
       'Nothing can be moved onto it until it is restored. Stock can still be moved off it to the warehouse.',
     );
-    expect(texts(root, 'tbody .btn')).toEqual(['Move to the warehouse', 'Move to the warehouse']);
+    expect(shortcuts(root)).toEqual(['Move to the warehouse', 'Move to the warehouse']);
   });
 
   it('shows no banner on a project that is not archived', async () => {
@@ -308,8 +291,8 @@ describe('ProjectStockTab: an archived project', () => {
     const { root } = await open({ project: archived, ...readOnly });
 
     expect(text(root, 'app-alert .alert__title')).toBe('Stock on an archived project');
-    expect(root.querySelectorAll('tbody tr')).toHaveLength(2);
-    expect(root.querySelector('tbody .btn')).toBeNull();
+    expect(rowsOf(root)).toHaveLength(2);
+    expect(shortcuts(root)).toEqual([]);
   });
 });
 
@@ -353,7 +336,7 @@ describe('ProjectStockTab: items that are not tools', () => {
       api: { transfer, get: stub(() => of(excavator())) },
     });
 
-    buttonNamed(root.querySelectorAll('tbody tr')[1]!, 'Move to the warehouse').click();
+    buttonNamed(rowsOf(root)[1]!, 'Move to the warehouse').click();
     await settle(harness.fixture);
     expect(root.querySelector('dialog app-number-input')).toBeNull();
     root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!.click();

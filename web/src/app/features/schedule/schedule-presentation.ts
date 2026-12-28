@@ -18,21 +18,26 @@ export interface ActivityStatus {
   readonly icon: IconName;
 }
 
-/** The activity's state as a chip: words and an icon, never colour alone. The server decides "behind" and "needs lines". */
-export function activityStatus(activity: ScheduleActivity): ActivityStatus {
+/**
+ * The activity's state as a chip: words and an icon, never colour alone. The server decides "behind" and "needs lines"; work whose planned
+ * start is still ahead of `today` is not called on track before it begins.
+ */
+export function activityStatus(activity: ScheduleActivity, today: string): ActivityStatus {
   if (activity.needsLines) return { label: 'No budget lines', tone: 'info', icon: 'info' };
   if (activity.percentCompleteBps === 10_000)
     return { label: 'Done', tone: 'success', icon: 'check-circle' };
   if (activity.isBehind) return { label: 'Behind', tone: 'danger', icon: 'warning' };
+  if (activity.plannedStart > today && !activity.percentCompleteBps)
+    return { label: 'Not started', tone: 'neutral', icon: 'calendar' };
   return { label: 'On track', tone: 'neutral', icon: 'clock' };
 }
 
-/** "3 Dec 2026 to 9 Jan 2027 · 38 days", or "3 Dec 2026 · 1 day" for a one-day activity. */
+/** "3 Dec 2026 to 9 Jan 2027, 38 days", or "3 Dec 2026, 1 day" for a one-day activity. */
 export function datesText(activity: ScheduleActivity): string {
   const days = `${activity.plannedDays} ${activity.plannedDays === 1 ? 'day' : 'days'}`;
   return activity.plannedStart === activity.plannedFinish
-    ? `${formatDate(activity.plannedStart)} · ${days}`
-    : `${formatDate(activity.plannedStart)} to ${formatDate(activity.plannedFinish)} · ${days}`;
+    ? `${formatDate(activity.plannedStart)}, ${days}`
+    : `${formatDate(activity.plannedStart)} to ${formatDate(activity.plannedFinish)}, ${days}`;
 }
 
 /** How the planned finish stands against the baseline; empty without a baseline. */
@@ -129,6 +134,40 @@ function clampPercent(value: number): number {
   return Math.min(100, Math.max(0, value));
 }
 
+/** A name on an axis, placed in percent of its length. */
+export interface AxisTick {
+  readonly at: number;
+  readonly label: string;
+}
+
+/** Month names along a date axis: at most `most`, evenly apart, with the year on the first one and wherever it changes. */
+export function monthTicks(span: TimelineSpan, most: number): readonly AxisTick[] {
+  const monthOf = (day: number) => {
+    const date = new Date(day * DAY_MS);
+    return date.getUTCFullYear() * 12 + date.getUTCMonth();
+  };
+  const first = monthOf(span.first);
+  const months = monthOf(span.end) - first + 1;
+  const step = [1, 2, 3, 6, 12, 24].find((size) => months / size <= most) ?? 60;
+  const ticks: AxisTick[] = [];
+  let year = -1;
+  for (let month = first; month <= first + months; month += step) {
+    const starts = `${Math.floor(month / 12)}-${(month % 12) + 1}-1`;
+    const at = ((dayNumber(starts) - span.first) / Math.max(1, span.end - span.first)) * 100;
+    const [, name, named] = formatDate(isoDate(dayNumber(starts))).split(' ');
+    const label = Number(named) === year ? name! : `${name} ${named}`;
+    // A name that would run past the end of the axis is left out.
+    if (at < 0 || at + label.length * 2 > 100) continue;
+    year = Number(named);
+    ticks.push({ at, label });
+  }
+  return ticks.length > 0 ? ticks : [{ at: 0, label: formatDate(isoDate(span.first)) }];
+}
+
+function isoDate(day: number): string {
+  return new Date(day * DAY_MS).toISOString().slice(0, 10);
+}
+
 // ---- The S-curve -----------------------------------------------------------------------------------------------------------
 
 /** The point that stands for today: the one marked today, else the last one with earned value (today after the plan). */
@@ -153,104 +192,110 @@ export function curveSummary(curve: ScheduleCurve, currency: string): string {
     point.baselinePlannedMinor === null
       ? ''
       : ` The baseline planned ${money(point.baselinePlannedMinor)} by then.`;
-  return `${by}, ${money(point.plannedMinor)} of work was planned, ${money(point.earnedMinor)} was earned and ${money(point.actualMinor)} was spent.${baseline}`;
+  return `${by}, ${money(point.plannedMinor)} of work was planned, ${money(point.earnedMinor)} was done and ${money(point.actualMinor)} was spent.${baseline}`;
 }
 
 export interface CurveSeries {
   readonly key: 'planned' | 'baseline' | 'earned' | 'actual';
   readonly label: string;
-  /** The SVG polyline points. */
+  /** The SVG polyline points, on a drawing 1000 wide and 1000 high that is stretched over the plot. */
   readonly points: string;
 }
 
-export interface CurveTick {
-  readonly at: number;
-  readonly label: string;
-}
-
 export interface CurveGeometry {
-  readonly width: number;
-  readonly height: number;
   readonly series: readonly CurveSeries[];
-  readonly xTicks: readonly CurveTick[];
-  readonly yTicks: readonly CurveTick[];
-  /** The x of today's vertical line, or null. */
-  readonly todayX: number | null;
-  readonly plot: {
-    readonly left: number;
-    readonly top: number;
-    readonly right: number;
-    readonly bottom: number;
-  };
+  readonly xTicks: readonly AxisTick[];
+  /** Placed from the top of the plot. */
+  readonly yTicks: readonly AxisTick[];
+  /** Where each of the server's dates sits, in percent of the width. */
+  readonly places: readonly number[];
+  /** Where today sits, or null when the schedule does not reach it. */
+  readonly todayAt: number | null;
+  /** The amount at the top of the plot. */
+  readonly topMinor: number;
 }
 
 const SERIES: readonly {
-  key: CurveSeries['key'];
-  label: string;
-  read: (point: ScheduleCurvePoint) => number | null;
+  readonly key: CurveSeries['key'];
+  readonly label: string;
+  readonly read: (point: ScheduleCurvePoint) => number | null;
 }[] = [
   { key: 'planned', label: 'Planned', read: (point) => point.plannedMinor },
   { key: 'baseline', label: 'Baseline', read: (point) => point.baselinePlannedMinor },
-  { key: 'earned', label: 'Earned', read: (point) => point.earnedMinor },
-  { key: 'actual', label: 'Actual cost', read: (point) => point.actualMinor },
+  { key: 'actual', label: 'Spent', read: (point) => point.actualMinor },
+  { key: 'earned', label: 'Work done', read: (point) => point.earnedMinor },
 ];
 
 /**
- * Lays the server's points out on a drawing of the given size: time across (by date, so today between two weekly points sits
- * where it belongs), money up from zero. Series with no value at a point stop there (earned and actual stop at today).
+ * Lays the server's points out on the plot: time across (by date, so today between two weekly points sits where it belongs), money up from
+ * zero. A series with no value at a point stops there (work done and spending stop at today).
  */
 export function curveGeometry(
   curve: ScheduleCurve,
   currency: string,
-  width = 640,
-  height = 280,
+  months: number,
 ): CurveGeometry | null {
   if (curve.points.length < 2) return null;
-  const narrow = width < 480;
-  const plot = { left: narrow ? 52 : 72, top: 12, right: width - 16, bottom: height - 32 };
   const first = dayNumber(curve.points[0]!.date);
   const last = dayNumber(curve.points[curve.points.length - 1]!.date);
   const days = Math.max(1, last - first);
   const values = curve.points.flatMap((point) => SERIES.map((series) => series.read(point) ?? 0));
-  const top = niceCeiling(Math.max(1, ...values));
-  const x = (date: string) =>
-    plot.left + ((dayNumber(date) - first) / days) * (plot.right - plot.left);
-  const y = (minor: number) => plot.bottom - (minor / top) * (plot.bottom - plot.top);
+  const topMinor = niceCeiling(Math.max(1, ...values));
+  const places = curve.points.map((point) => ((dayNumber(point.date) - first) / days) * 100);
   const round = (value: number) => Math.round(value * 10) / 10;
 
   const series = SERIES.map((item) => ({
     key: item.key,
     label: item.label,
     points: curve.points
-      .map((point) => ({ point, value: item.read(point) }))
-      .filter(
-        (entry): entry is { point: ScheduleCurvePoint; value: number } => entry.value !== null,
-      )
-      .map((entry) => `${round(x(entry.point.date))},${round(y(entry.value))}`)
+      .map((point, index) => ({ at: places[index]!, value: item.read(point) }))
+      .filter((entry): entry is { at: number; value: number } => entry.value !== null)
+      .map((entry) => `${round(entry.at * 10)},${round((1 - entry.value / topMinor) * 1000)}`)
       .join(' '),
   })).filter((item) => item.points !== '');
-
-  const xTickCount = Math.min(narrow ? 3 : 5, curve.points.length);
-  const xTicks = Array.from({ length: xTickCount }, (_, index) => {
-    const point =
-      curve.points[Math.round((index * (curve.points.length - 1)) / Math.max(1, xTickCount - 1))]!;
-    return { at: round(x(point.date)), label: shortDate(point.date) };
-  });
-  const yTicks = [0, 0.5, 1].map((share) => ({
-    at: round(y(top * share)),
-    label: compactMoney(top * share, currency),
-  }));
-  const today = curve.points.find((point) => point.isToday);
+  const today = curve.points.findIndex((point) => point.isToday);
 
   return {
-    width,
-    height,
     series,
-    xTicks,
-    yTicks,
-    todayX: today ? round(x(today.date)) : null,
-    plot,
+    places,
+    topMinor,
+    todayAt: today < 0 ? null : places[today]!,
+    xTicks: monthTicks({ first, end: last }, months),
+    yTicks: [1, 0.75, 0.5, 0.25, 0].map((share) => ({
+      at: (1 - share) * 100,
+      label: compactMoney(topMinor * share, currency),
+    })),
   };
+}
+
+/** What one line of the chart stands at on the chosen date. */
+export interface CurveReading {
+  readonly key: CurveSeries['key'];
+  readonly label: string;
+  readonly text: string;
+  /** Percent from the top of the plot; null when there is no figure for that date yet. */
+  readonly top: number | null;
+}
+
+/** The figures of one of the server's dates, in the order of the legend. */
+export function curveReadings(
+  curve: ScheduleCurve,
+  index: number,
+  topMinor: number,
+  currency: string,
+): readonly CurveReading[] {
+  const point = curve.points[index]!;
+  return [SERIES[0]!, SERIES[1]!, SERIES[3]!, SERIES[2]!]
+    .filter((item) => item.key !== 'baseline' || curve.hasBaseline)
+    .map((item) => {
+      const value = item.read(point);
+      return {
+        key: item.key,
+        label: item.label,
+        text: value === null ? 'Not yet' : formatMoney(value, currency),
+        top: value === null ? null : (1 - value / topMinor) * 100,
+      };
+    });
 }
 
 /** A round number at or above the value, so the axis reads ₱2M rather than ₱1,873,412. */
@@ -258,12 +303,6 @@ function niceCeiling(value: number): number {
   const magnitude = 10 ** Math.floor(Math.log10(value));
   const steps = [1, 2, 2.5, 5, 10];
   return (steps.find((step) => step * magnitude >= value) ?? 10) * magnitude;
-}
-
-/** "Dec 2026" for an axis label. */
-function shortDate(date: string): string {
-  const [, month, year] = formatDate(date).split(' ');
-  return `${month} ${year}`;
 }
 
 /** "₱2.5M", "₱750K", "₱0" for an axis label. Whole pesos from minor units. */

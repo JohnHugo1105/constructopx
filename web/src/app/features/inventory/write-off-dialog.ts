@@ -40,8 +40,9 @@ import { greaterThanZero, notBlank } from './stock-validators';
     >
       <div class="stack">
         <p>
-          <strong>{{ item().description }}</strong>
-          <span class="text-muted"> · Stock that was lost, broken or used up.</span>
+          <strong>{{ item().description }}</strong
+          ><br />
+          <span class="text-muted">Stock that was lost, broken or used up.</span>
         </p>
 
         @if (singlePiece()) {

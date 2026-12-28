@@ -1,6 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
-import { Permission } from './permissions';
+import { pathOf } from '../navigation/address';
+import { NEEDS_ACTION_PERMISSIONS, Permission } from './permissions';
 import { SessionState } from './session-state';
 
 /** Where a signed-in person lands when nothing else was asked for. The home route sends them to the page that suits what they may do. */
@@ -8,10 +9,6 @@ export const HOME_URL = '/';
 export const SIGN_IN_URL = '/sign-in';
 export const CHANGE_PASSWORD_URL = '/change-password';
 export const NOT_ALLOWED_URL = '/not-allowed';
-
-function pathOf(url: string): string {
-  return url.split(/[?#]/)[0] ?? url;
-}
 
 /**
  * A return URL is followed after sign-in, so it must stay inside this app: it has to start with a single slash and may not be
@@ -77,19 +74,17 @@ export function permissionGuard(...permissions: readonly string[]): CanActivateF
 }
 
 /**
- * The home address: people who see money start on the dashboard (every project's position at a glance), everyone else on the project
- * list, which every role may open.
+ * The home address: a shop clerk starts in the shop, everyone who sees how projects stand or acts on something starts on Today, and
+ * anyone else on the project list, which every role may open.
  */
-export const homeGuard: CanActivateFn = () =>
-  inject(Router).createUrlTree([
-    inject(SessionState).hasAnyPermission(Permission.costsRead)
-      ? '/dashboard'
-      : inject(SessionState).can(Permission.shopManage)
-        ? '/shop'
-        : '/projects',
-  ]);
+export const homeGuard: CanActivateFn = () => {
+  const session = inject(SessionState);
+  const sellsOnly = session.can(Permission.shopManage) && !session.can(Permission.costsRead);
+  const hasToday = session.hasAnyPermission(Permission.costsRead, ...NEEDS_ACTION_PERMISSIONS);
+  return inject(Router).createUrlTree([sellsOnly ? '/shop' : hasToday ? '/today' : '/projects']);
+};
 
-/** The Administration area opens for anyone who may use at least one of its pages. */
+/** The Company area opens for anyone who may use at least one of its pages. */
 export const adminGuard: CanActivateFn = permissionGuard(
   Permission.usersManage,
   Permission.settingsManage,

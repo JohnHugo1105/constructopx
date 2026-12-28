@@ -50,6 +50,26 @@ export function formatMoney(
   return `${minor < 0 ? '-' : ''}${currencySymbol(currencyCode)}${digits}`;
 }
 
+/**
+ * An amount shortened for a headline, a ruler or a chart: "₱10.84M", "₱435K", "₱8,500". Only where the exact amount is on the same page
+ * or one step away; lists, forms and documents always use formatMoney. Less than one peso is written exactly, so it never reads "₱0".
+ */
+export function formatMoneyShort(minor: number, currencyCode: string): string {
+  if (minor !== 0 && Math.abs(minor) < 100) return formatMoney(minor, currencyCode);
+  const major = Math.abs(minor) / 100;
+  // The unit is chosen after rounding, so 999,996 reads "1M" and never "1,000K".
+  const [size, unit, decimals] =
+    major >= 999_995_000
+      ? [1_000_000_000, 'B', 2]
+      : major >= 999_500
+        ? [1_000_000, 'M', 2]
+        : major >= 10_000
+          ? [1_000, 'K', major >= 99_950 ? 0 : 1]
+          : [1, '', 0];
+  const digits = Number((major / size).toFixed(decimals)).toLocaleString('en');
+  return `${minor < 0 ? '-' : ''}${currencySymbol(currencyCode)}${digits}${unit}`;
+}
+
 /** The amount alone, for an input to show again after editing: 125050 gives "1,250.50". */
 export function formatMoneyInput(minor: number): string {
   return formatScaledDecimal(minor, MINOR_DECIMALS);

@@ -130,20 +130,19 @@ describe('StatutoryPage', () => {
       list: stub(() => of(pageOf([listItem()]))),
     });
 
-    expect(texts(root, '.agencies__row app-status-chip')).toEqual([
+    expect(texts(root, '.agency app-status-chip')).toEqual([
       'Worked out',
       'Needs setup',
       'Needs setup',
       'Needs setup',
     ]);
-    expect(texts(root, '.agencies__text .text-muted')[1]).toBe(
+    expect(texts(root, '.agency .list-row__sub')[1]).toBe(
       'Entered by hand as a deduction until a table is set up.',
     );
-    expect(text(root, '.row-card__title')).toBe('SSS');
-    expect(text(root, '.row-card app-status-chip')).toBe('In force');
-    expect(texts(root, '.row-card .text-muted')).toEqual([
-      'From 1 Jan 2026 · Brackets · per month',
-    ]);
+    const table = root.querySelector('[aria-labelledby="tables-heading"] a.list-row')!;
+    expect(text(table, '.list-row__title')).toBe('SSS');
+    expect(text(table, 'app-status-chip')).toBe('In force');
+    expect(texts(table, '.list-row__sub').at(-1)).toBe('From 1 Jan 2026, brackets, per month');
     expect(texts(root, 'a.btn')).toContain('Add a table');
   });
 
@@ -325,6 +324,6 @@ describe('StatutorySchedulePage', () => {
 
     expect(root.querySelector('form')).toBeNull();
     expect(root.querySelector('.form__actions')).toBeNull();
-    expect(text(root, '.text-muted')).toBe('In force from 1 Jan 2026 · Brackets · per month');
+    expect(text(root, '.text-muted')).toBe('In force from 1 Jan 2026. Brackets, per month');
   });
 });

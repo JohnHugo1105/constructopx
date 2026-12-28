@@ -20,181 +20,134 @@
     @if (!info.hasPrice && !info.hasBills) {
       <app-empty-state
         title="Add the contract price to bill the client"
-        message="Bills are worked out from the contract price. Someone who manages projects adds it on the project's details."
+        [message]="
+          canAddPrice()
+            ? 'Bills are worked out from the contract price.'
+            : isArchived()
+              ? 'This project was archived without one.'
+              : 'Bills are worked out from the contract price. A project manager can add it.'
+        "
         icon="receipt"
-      />
+      >
+        @if (canAddPrice()) {
+          <a appButton variant="primary" [routerLink]="['/projects', projectId(), 'edit']"
+            >Add the contract price</a
+          >
+        }
+      </app-empty-state>
     } @else {
-      <dl class="money-line">
-        <div class="money-line__item money-line__item--main">
-          <dt>Still to collect</dt>
-          <dd class="money">{{ info.outstanding }}</dd>
-          @if (info.overdue) {
-            <dd class="money-line__overdue">{{ info.overdue }}</dd>
-          }
-        </div>
-        <div class="money-line__item">
-          <dt>Billed to date</dt>
-          <dd class="money">{{ info.billed }}</dd>
-          @if (info.percentBilled) {
-            <dd class="money-line__note">{{ info.percentBilled }}</dd>
-          }
-        </div>
-        <div class="money-line__item">
-          <dt>Collected</dt>
-          <dd class="money">{{ info.collected }}</dd>
-        </div>
-        @if (info.showAdvance) {
-          <div class="money-line__item">
-            <dt>Down payment still to recover</dt>
-            <dd class="money">{{ info.advanceToRecover }}</dd>
-            <dd class="money-line__note">{{ info.advanceBilled }}</dd>
-          </div>
-        }
-        @if (info.hasPrice) {
-          <div class="money-line__item">
-            <dt>Contract price</dt>
-            <dd class="money">{{ info.price }}</dd>
-          </div>
-        }
-        @if (info.showRetention) {
-          <div class="money-line__item">
-            <dt>Retention held</dt>
-            <dd class="money">{{ info.retentionHeld }}</dd>
-          </div>
-        }
-      </dl>
-
-      @if ((info.canBill && info.hasBills) || info.canRelease) {
-        <div class="toolbar">
-          @if (info.canRelease) {
-            <button
-              appButton
-              [variant]="info.canBill && info.hasBills ? 'secondary' : 'primary'"
-              type="button"
-              (click)="newBill.set('RetentionRelease')"
-            >
-              Release retention
-            </button>
-          }
-          @if (info.canBill && info.hasBills) {
-            <button
-              appButton
-              [variant]="info.canBillAdvance ? 'secondary' : 'primary'"
-              type="button"
-              (click)="newBill.set('Progress')"
-            >
-              <app-icon name="plus" [size]="18" />
-              New bill
-            </button>
-          }
-          @if (info.canBillAdvance && info.hasBills) {
-            <button appButton variant="primary" type="button" (click)="newBill.set('Advance')">
-              Bill the down payment
-            </button>
-          }
-        </div>
-      } @else if (info.fullyBilled && !info.canRelease) {
-        <p class="text-muted text-small">The whole contract price has been billed.</p>
-      }
-
-      <details class="terms">
-        <summary class="terms__summary">
-          <span>Billing terms: {{ info.terms }}{{ info.termsDefault ? ' (standard)' : '' }}</span>
-        </summary>
-        <div class="terms__body">
-          @for (note of info.termsNotes; track note) {
-            <p class="text-small text-muted">{{ note }}</p>
-          }
-          @if (info.canEditTerms) {
-            <button appButton type="button" (click)="editingTerms.set(true)">
-              Change billing terms
-            </button>
-          }
-        </div>
-      </details>
-
       @if (info.hasBills) {
-        <section class="bills" aria-labelledby="bills-heading">
-          <h2 id="bills-heading" class="bills__title">Bills</h2>
-          @if (viewport.isTablet()) {
-            <div class="table-wrap" role="region" aria-label="Bills" tabindex="0">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Bill</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Billed on</th>
-                    <th scope="col">Due</th>
-                    <th scope="col" class="num">Amount</th>
-                    <th scope="col" class="num">Still to collect</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (row of info.rows; track row.id) {
-                    <tr>
-                      <th scope="row">
-                        <a class="row-link" [routerLink]="['/billing/bills', row.id]">{{
-                          row.name
-                        }}</a>
-                        <span class="cell-sub">{{ row.kind }}</span>
-                      </th>
-                      <td>
-                        <app-status-chip
-                          [label]="row.status.label"
-                          [tone]="row.status.tone"
-                          [icon]="row.status.icon"
-                        />
-                      </td>
-                      <td>{{ row.date }}</td>
-                      <td>{{ row.due }}</td>
-                      <td class="num">{{ row.amount }}</td>
-                      <td class="num">{{ row.outstanding }}</td>
-                    </tr>
-                  }
-                </tbody>
-              </table>
+        <section class="panel" aria-labelledby="owed-heading">
+          <div class="panel__head">
+            <div>
+              <h2 id="owed-heading" class="panel__title">{{ info.title }}</h2>
+              @if (info.percentBilled) {
+                <p class="text-muted">{{ info.percentBilled }}</p>
+              }
             </div>
-          } @else {
-            <ul class="card-list">
-              @for (row of info.rows; track row.id) {
-                <li class="row-card">
-                  <div class="row-card__head">
-                    <a
-                      class="row-card__title row-link row-link--stretch"
-                      [routerLink]="['/billing/bills', row.id]"
-                      >{{ row.name }}</a
-                    >
+            @if (info.canBill || info.canRelease) {
+              <div class="cluster">
+                @if (info.canRelease) {
+                  <button
+                    appButton
+                    [variant]="info.canBill ? 'secondary' : 'primary'"
+                    type="button"
+                    (click)="newBill.set('RetentionRelease')"
+                  >
+                    Release retention
+                  </button>
+                }
+                @if (info.canBill) {
+                  <button
+                    appButton
+                    [variant]="info.canBillAdvance ? 'secondary' : 'primary'"
+                    type="button"
+                    (click)="newBill.set('Progress')"
+                  >
+                    <app-icon name="plus" [size]="18" />
+                    New bill
+                  </button>
+                }
+                @if (info.canBillAdvance) {
+                  <button
+                    appButton
+                    variant="primary"
+                    type="button"
+                    (click)="newBill.set('Advance')"
+                  >
+                    Bill the down payment
+                  </button>
+                }
+              </div>
+            } @else if (info.fullyBilled) {
+              <p class="text-muted">The whole contract price has been billed.</p>
+            }
+          </div>
+          @if (info.ruler; as ruler) {
+            <div class="panel__body">
+              <app-ruler [label]="ruler.label" [parts]="ruler.parts" [max]="ruler.max" />
+              @if (info.downPayment) {
+                <p class="text-small text-muted">{{ info.downPayment }}</p>
+              }
+            </div>
+          }
+          <details class="amounts">
+            <summary>Every amount</summary>
+            <dl class="sum-list">
+              @for (amount of info.amounts; track amount.label) {
+                <div>
+                  <dt>{{ amount.label }}</dt>
+                  <dd>{{ amount.text }}</dd>
+                </div>
+              }
+            </dl>
+          </details>
+        </section>
+
+        <section class="panel" aria-labelledby="bills-heading">
+          <div class="panel__head">
+            <h2 id="bills-heading" class="panel__title">Bills</h2>
+          </div>
+          <ul class="rows">
+            @for (row of info.rows; track row.id) {
+              <li>
+                <a
+                  class="list-row list-row--plain"
+                  [class.list-row--void]="row.voided"
+                  [routerLink]="['/billing/bills', row.id]"
+                >
+                  <span class="list-row__text">
+                    <span class="list-row__title">{{ row.what }}</span>
+                    <span class="list-row__sub">{{ row.about }}</span>
+                  </span>
+                  <span class="list-row__tag">
                     <app-status-chip
                       [label]="row.status.label"
                       [tone]="row.status.tone"
                       [icon]="row.status.icon"
                     />
-                  </div>
-                  <p class="text-small text-muted">{{ row.kind }} · {{ row.date }}</p>
-                  <dl class="bill-figures">
-                    <div>
-                      <dt>Amount</dt>
-                      <dd class="money">{{ row.amount }}</dd>
-                    </div>
-                    @if (row.outstanding) {
-                      <div>
-                        <dt>Still to collect</dt>
-                        <dd class="money">{{ row.outstanding }}</dd>
-                      </div>
+                    @if (row.toCollect) {
+                      <span class="phone-only">{{ row.toCollect }}</span>
                     }
-                  </dl>
-                </li>
-              }
-            </ul>
-          }
-          <app-pager
-            [page]="page()"
-            [pageSize]="info.pageSize"
-            [total]="info.total"
-            noun="bills"
-            (pageChange)="goTo($event)"
-          />
+                  </span>
+                  <span class="list-row__end">
+                    <b>{{ row.amount }}</b>
+                    @if (row.toCollect) {
+                      <span class="list-row__note wide-only">{{ row.toCollect }}</span>
+                    }
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
         </section>
+        <app-pager
+          [page]="page()"
+          [pageSize]="info.pageSize"
+          [total]="info.total"
+          noun="bills"
+          (pageChange)="goTo($event)"
+        />
       } @else if (info.canBillAdvance) {
         <app-empty-state
           title="Start with the down payment"
@@ -224,6 +177,27 @@
           }
         </app-empty-state>
       }
+
+      <details class="fold">
+        <summary>
+          Billing terms
+          <span class="fold__answer"
+            >{{ info.terms }}{{ info.termsDefault ? ' (standard)' : '' }}</span
+          >
+        </summary>
+        <div class="fold__body">
+          @for (note of info.termsNotes; track note) {
+            <p class="text-muted">{{ note }}</p>
+          }
+          @if (info.canEditTerms) {
+            <div>
+              <button appButton type="button" (click)="editingTerms.set(true)">
+                Change billing terms
+              </button>
+            </div>
+          }
+        </div>
+      </details>
     }
 
     @if (projectId(); as id) {

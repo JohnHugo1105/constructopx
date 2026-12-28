@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { Button } from '../../shared/ui/button/button';
 import { PayrollDeduction, PayrollLine } from './payroll.models';
 import { BreakdownRow } from './premium-rules';
 
@@ -12,6 +11,8 @@ export interface LineView {
   readonly hours: string;
   readonly gross: string;
   readonly deductions: string;
+  /** The same with its minus sign, for a sum. */
+  readonly taken: string;
   readonly net: string;
   /** How the gross is made up (regular, overtime and premium, night, holiday pay), parts that are zero left out. */
   readonly breakdown: readonly BreakdownRow[];
@@ -39,7 +40,6 @@ export interface LineView {
 /** What is behind a worker's pay: how it is made up, what is deducted, and which projects it is charged to. */
 @Component({
   selector: 'app-payroll-line-detail',
-  imports: [Button],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="detail">
@@ -71,21 +71,21 @@ export interface LineView {
                 <span class="detail__place">
                   {{ row.description }}
                   @if (row.source) {
-                    <span class="text-muted text-small">{{ row.source }}</span>
+                    <span class="detail__source text-small">
+                      <span class="text-muted">{{ row.source }}</span>
+                      @if (canAdjust()) {
+                        <button
+                          type="button"
+                          class="text-link"
+                          (click)="adjust.emit(row.deduction)"
+                        >
+                          Adjust<span class="visually-hidden"> {{ row.description }}</span>
+                        </button>
+                      }
+                    </span>
                   }
                   @if (row.reason) {
                     <span class="text-muted text-small">Reason: {{ row.reason }}</span>
-                  }
-                  @if (canAdjust() && row.source) {
-                    <button
-                      appButton
-                      variant="ghost"
-                      type="button"
-                      class="detail__adjust"
-                      (click)="adjust.emit(row.deduction)"
-                    >
-                      Adjust<span class="visually-hidden"> {{ row.description }}</span>
-                    </button>
                   }
                 </span>
                 <span class="money">{{ row.amount }}</span>
@@ -126,23 +126,16 @@ export interface LineView {
 
     .detail {
       display: grid;
-      gap: var(--space-4);
-      padding: var(--space-3) 0 var(--space-1);
-    }
-
-    @media (min-width: 48rem) {
-      .detail {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: var(--space-6);
-        padding: var(--space-2) var(--space-2);
-      }
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: var(--space-4) var(--space-6);
+      padding: var(--space-1) 0;
     }
 
     .detail__title {
       margin-bottom: var(--space-2);
       color: var(--color-text-muted);
       font-size: var(--text-sm);
-      font-weight: 650;
+      font-weight: 600;
     }
 
     .detail__pairs {
@@ -184,6 +177,16 @@ export interface LineView {
       justify-items: start;
       min-width: 0;
       overflow-wrap: anywhere;
+    }
+
+    .detail__source {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+
+      .text-link {
+        margin: -10px 0;
+      }
     }
 
     .detail__note {

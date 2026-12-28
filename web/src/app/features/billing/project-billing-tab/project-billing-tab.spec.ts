@@ -9,7 +9,7 @@ import type { Mock } from 'vitest';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
 import { Viewport } from '../../../shared/ui/viewport/viewport';
-import { settle, text, texts } from '../../../testing/dom';
+import { buttonNamed, settle, text, texts } from '../../../testing/dom';
 import { signInForTest } from '../../../testing/session-fixture';
 import { PROJECT_ID, projectFixture } from '../../costing/testing/costing-fixtures';
 import { ProjectContext } from '../../projects/project-context';
@@ -54,37 +54,47 @@ async function open(
   return { root: harness.fixture.nativeElement as HTMLElement, api, fixture: harness.fixture };
 }
 
+/** The buttons beside the first panel's title. */
+const steps = (root: HTMLElement) => texts(root, '.panel__head .btn');
+
 describe('ProjectBillingTab', () => {
-  it('leads with what is still to collect and shows the server’s money line and bills', async () => {
+  it('leads with what is still to collect, with the server’s figures one tap away, then the bills', async () => {
     const { root, api } = await open(projectBilling(), MANAGER);
 
     expect(api.projectBilling).toHaveBeenCalledWith(PROJECT_ID, 1, 25);
-    expect(texts(root, '.money-line__item')).toEqual([
-      'Still to collect₱976,000.00₱976,000.00 overdue on 1 bill',
-      'Billed to date₱2,240,000.0020% of the contract',
-      'Collected₱1,000,000.00',
-      'Contract price₱11,200,000.00',
-      'Retention held₱224,000.00',
-    ]);
-    expect(text(root, '.terms__summary')).toBe(
-      'Billing terms: 10% retention, 2% withholding, payment due in 30 days',
+    expect(text(root, '#owed-heading')).toBe('₱976,000.00 still to collect, all of it late');
+    expect(text(root, '.panel__head .text-muted')).toBe(
+      '20% of the ₱11,200,000.00 contract price is billed',
     );
-    expect(texts(root, '.row-card .row-card__title')).toEqual(['BILL-0001']);
-    expect(text(root, '.row-card app-status-chip')).toBe('Overdue');
-    expect(texts(root, '.toolbar .btn')).toEqual(['New bill']);
-    expect(texts(root, '.money-line__item dt')).not.toContain('Down payment still to recover');
+    expect(texts(root, '.amounts .sum-list > div')).toEqual([
+      'Contract price₱11,200,000.00',
+      'Billed to date₱2,240,000.00',
+      'Collected₱1,000,000.00',
+      'Still to collect₱976,000.00',
+      'Late, on 1 bill₱976,000.00',
+      'Retention held₱224,000.00',
+      'Not billed yet₱8,960,000.00',
+    ]);
+    expect(text(root, '.fold__answer')).toBe(
+      '10% retention, 2% withholding, payment due in 30 days',
+    );
+    expect(texts(root, '.list-row__title')).toEqual(['Progress billing no. 1']);
+    expect(texts(root, '.list-row__sub')).toEqual(['BILL-0001, 30 Sep 2026, due 30 Oct 2026']);
+    expect(text(root, '.list-row app-status-chip')).toBe('Overdue');
+    expect(text(root, '.list-row__end')).toBe('₱2,240,000.00₱976,000.00 to collect');
+    expect(steps(root)).toEqual(['New bill']);
   });
 
   it('offers nothing to a person who may only read, and nothing on an archived project', async () => {
     const reader = await open(projectBilling(), READER);
-    expect(reader.root.querySelector('.toolbar')).toBeNull();
+    expect(steps(reader.root)).toEqual([]);
     expect(texts(reader.root, 'button')).not.toContain('Change billing terms');
     TestBed.resetTestingModule();
 
     const archived = await open(projectBilling({ projectStatus: 'Archived' }), MANAGER, {
       status: 'Archived',
     });
-    expect(archived.root.querySelector('.toolbar')).toBeNull();
+    expect(steps(archived.root)).toEqual([]);
     expect(text(archived.root, 'p.text-muted')).toContain('This project is archived');
   });
 
@@ -101,7 +111,27 @@ describe('ProjectBillingTab', () => {
     );
 
     expect(text(root, 'app-empty-state h2')).toBe('Add the contract price to bill the client');
-    expect(root.querySelector('.money-line')).toBeNull();
+    expect(root.querySelector('app-ruler, .amounts')).toBeNull();
+    // Preparing bills does not come with changing the project, so this person is told who does.
+    expect(text(root, 'app-empty-state')).toContain('A project manager can add it.');
+    expect(root.querySelector('app-empty-state a')).toBeNull();
+  });
+
+  it('leads the people who may change the project straight to adding the price', async () => {
+    const { root } = await open(
+      projectBilling({
+        contractPriceMinor: 0,
+        percentBilledBps: null,
+        remainingToBillMinor: null,
+        billedToDateMinor: 0,
+        bills: { items: [], total: 0, page: 1, pageSize: 25 },
+      }),
+      [...MANAGER, Permission.projectsManage],
+    );
+
+    expect(buttonNamed(root, 'Add the contract price').getAttribute('href')).toMatch(
+      /^\/projects\/[^/]+\/edit$/,
+    );
   });
 
   it('puts "New bill" in the empty list, and offers releasing retention once the project is completed', async () => {
@@ -120,7 +150,7 @@ describe('ProjectBillingTab', () => {
     );
     expect(text(empty.root, 'app-empty-state h2')).toBe('No bills yet');
     expect(texts(empty.root, 'app-empty-state button')).toEqual(['New bill']);
-    expect(empty.root.querySelector('.toolbar')).toBeNull();
+    expect(empty.root.querySelector('app-ruler, .amounts')).toBeNull();
     TestBed.resetTestingModule();
 
     const done = await open(
@@ -138,7 +168,7 @@ describe('ProjectBillingTab', () => {
       MANAGER,
       { status: 'Completed' },
     );
-    expect(texts(done.root, '.toolbar .btn')).toEqual(['Release retention']);
+    expect(steps(done.root)).toEqual(['Release retention']);
   });
 
   const NOTHING_BILLED: Partial<ProjectBilling> = {
@@ -169,8 +199,8 @@ describe('ProjectBillingTab', () => {
     expect(root.querySelector('app-empty-state .btn--primary')?.textContent?.trim()).toBe(
       'Bill the down payment',
     );
-    expect(text(root, '.terms__summary')).toBe(
-      'Billing terms: 10% retention, 2% withholding, 15% down payment, payment due in 30 days',
+    expect(text(root, '.fold__answer')).toBe(
+      '10% retention, 2% withholding, 15% down payment, payment due in 30 days',
     );
     TestBed.resetTestingModule();
 
@@ -187,10 +217,9 @@ describe('ProjectBillingTab', () => {
       }),
       MANAGER,
     );
-    expect(texts(withDraft.root, '.toolbar .btn')).toEqual(['New bill', 'Bill the down payment']);
-    expect(withDraft.root.querySelector('.toolbar .btn--primary')?.textContent?.trim()).toBe(
-      'Bill the down payment',
-    );
+    expect(text(withDraft.root, '#owed-heading')).toBe('Nothing is billed yet');
+    expect(steps(withDraft.root)).toEqual(['New bill', 'Bill the down payment']);
+    expect(text(withDraft.root, '.panel__head .btn--primary')).toBe('Bill the down payment');
     TestBed.resetTestingModule();
 
     // A reader is told nothing they can't act on.
@@ -210,9 +239,14 @@ describe('ProjectBillingTab', () => {
       MANAGER,
     );
 
-    expect(texts(root, '.money-line__item')).toContain(
-      'Down payment still to recover₱1,344,000.00of the ₱1,680,000.00 down payment',
+    expect(texts(root, '.amounts .sum-list > div').slice(-3)).toEqual([
+      'Down payment billed₱1,680,000.00',
+      'Down payment still to recover₱1,344,000.00',
+      'Not billed yet₱8,960,000.00',
+    ]);
+    expect(root.textContent).toContain(
+      '₱1,344,000.00 of this is a down payment. It is taken off later bills as the work is done.',
     );
-    expect(texts(root, '.toolbar .btn')).toEqual(['New bill']);
+    expect(steps(root)).toEqual(['New bill']);
   });
 });

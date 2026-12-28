@@ -29,6 +29,7 @@ import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
 import { ClientRequestId } from '../../shared/request-id';
 import { describeFormFailure } from '../../shared/forms/form-failure';
+import { contractPriceOf } from '../projects/contract-price';
 import { BillingApi } from './billing-api';
 import { percentCompleteFrom } from './billing-rules';
 import { Bill, BillKind, BillPreview } from './billing.models';
@@ -350,10 +351,8 @@ export class BillFormDialog implements OnInit {
   protected readonly workHint = computed(() => {
     const context = this.context();
     const money = (minor: number): string => formatMoney(minor, this.currency());
-    const price =
-      context.contractPriceMinor === null
-        ? ''
-        : ` of the ${money(context.contractPriceMinor)} contract`;
+    const contract = contractPriceOf(context.contractPriceMinor);
+    const price = contract === null ? '' : ` of the ${money(contract)} contract`;
     return `Already billed: ${money(context.billedToDateMinor)}${price}. This bill is the difference.`;
   });
   protected readonly releaseHint = computed(

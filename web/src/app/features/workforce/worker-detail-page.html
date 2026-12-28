@@ -1,8 +1,19 @@
 <app-page-header
   [title]="state.status() === 'ready' ? state.worker().fullName : 'Worker'"
+  [description]="summary()?.about ?? ''"
   backLabel="All workers"
   [backLink]="['/workers']"
-/>
+>
+  @if (canManage() && summary(); as info) {
+    @if (info.left) {
+      <button appButton variant="primary" type="button" (click)="reinstating.set(true)">
+        Reinstate worker
+      </button>
+    } @else {
+      <button appButton type="button" (click)="changingStatus.set(true)">Change status</button>
+    }
+  }
+</app-page-header>
 
 @switch (state.status()) {
   @case ('loading') {
@@ -21,36 +32,8 @@
   }
   @case ('ready') {
     @if (summary(); as info) {
-      <div class="stack detail-stack">
-        <div class="summary">
-          <div class="summary__info">
-            <app-status-chip
-              [label]="info.status.label"
-              [tone]="info.status.tone"
-              [icon]="info.status.icon"
-            />
-            @if (info.about) {
-              <p class="summary__about">{{ info.about }}</p>
-            }
-          </div>
-
-          @if (canManage()) {
-            <div class="summary__actions">
-              @if (info.left) {
-                <button appButton variant="primary" type="button" (click)="reinstating.set(true)">
-                  Reinstate worker
-                </button>
-              }
-              @if (!info.left) {
-                <button appButton type="button" (click)="changingStatus.set(true)">
-                  Change status
-                </button>
-              }
-            </div>
-          }
-        </div>
-
-        @if (info.since || info.reason) {
+      <div class="stack">
+        @if (!info.active) {
           <app-alert [tone]="info.left ? 'warning' : 'info'" [title]="info.status.label">
             @if (info.since) {
               <span>{{ info.since }}.</span>
@@ -64,28 +47,36 @@
           </app-alert>
         }
 
-        <app-worker-posting-panel />
-        <app-worker-pay-panel />
-        <app-worker-attendance-panel />
-        <app-worker-badge-panel />
-        <app-worker-cases-panel />
-
-        <section class="card" aria-labelledby="profile-heading">
-          <div class="panel-head">
-            <h2 id="profile-heading" class="card__title">Personal details</h2>
-            @if (canManage()) {
-              <a appButton [routerLink]="['/workers', state.worker().id, 'edit']">Edit profile</a>
-            }
+        <div class="split">
+          <div class="stack split__lead">
+            <app-worker-posting-panel />
+            <app-worker-pay-panel />
           </div>
-          <dl class="def-list">
-            @for (item of info.details; track item.label) {
-              <div>
-                <dt>{{ item.label }}</dt>
-                <dd>{{ item.value }}</dd>
+
+          <div class="stack">
+            <app-worker-attendance-panel />
+            <app-worker-cases-panel />
+            <section class="card" aria-labelledby="profile-heading">
+              <div class="panel-head">
+                <h2 id="profile-heading" class="card__title">Personal details</h2>
+                @if (canManage()) {
+                  <a appButton [routerLink]="['/workers', state.worker().id, 'edit']"
+                    >Edit profile</a
+                  >
+                }
               </div>
-            }
-          </dl>
-        </section>
+              <dl class="def-list">
+                @for (item of info.details; track item.label) {
+                  <div>
+                    <dt>{{ item.label }}</dt>
+                    <dd>{{ item.value }}</dd>
+                  </div>
+                }
+              </dl>
+            </section>
+            <app-worker-badge-panel />
+          </div>
+        </div>
       </div>
     }
   }

@@ -59,7 +59,7 @@ export class CostsState {
   readonly filters = computed(() => toCostFilters(this.query.values()));
   readonly pageSize = DEFAULT_PAGE_SIZE;
 
-  /** Filters in use besides the search box (which is always on screen): how many, for the "Filters (2)" button. */
+  /** Filters in use besides the search box: how many, for the "Filters (2)" button. Listing the voided costs hides nothing, so it is not one. */
   readonly activeFilterCount = computed(() => {
     const filters = this.filters();
     return [
@@ -69,9 +69,11 @@ export class CostsState {
       filters.origin !== '',
       filters.from !== '',
       filters.to !== '',
-      filters.includeVoided,
     ].filter(Boolean).length;
   });
+  /** The search or a filter leaves some costs out. */
+  readonly narrowed = computed(() => this.filters().search !== '' || this.activeFilterCount() > 0);
+  readonly showsVoided = computed(() => this.filters().includeVoided);
 
   private readonly resource = rxResource({
     params: () => {
@@ -90,7 +92,8 @@ export class CostsState {
   readonly result = latestValue<TotaledPage<CostEntry>>(this.resource);
   readonly entries = computed(() => this.result()?.items ?? []);
   readonly total = computed(() => this.result()?.total ?? 0);
-  readonly totals = computed(() => this.result()?.totals ?? null);
+  /** Voided costs that match, listed or not. */
+  readonly voidedCount = computed(() => this.result()?.voidedCount ?? 0);
   readonly loadingFirst = computed(() => this.resource.isLoading() && this.result() === undefined);
   readonly refreshing = computed(() => this.resource.isLoading() && this.result() !== undefined);
   readonly error = computed(() => {
@@ -111,8 +114,11 @@ export class CostsState {
       origin: '',
       from: '',
       to: '',
-      voided: false,
     });
+  }
+
+  toggleVoided(): void {
+    this.query.set({ voided: !this.showsVoided() });
   }
 
   /**

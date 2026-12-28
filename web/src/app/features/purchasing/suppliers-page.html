@@ -1,26 +1,22 @@
-<app-page-header title="Suppliers" />
-<app-purchasing-tabs />
+<app-page-header title="Suppliers">
+  @if (canManage() && !bare()) {
+    <a appButton variant="primary" routerLink="/purchasing/suppliers/new">
+      <app-icon name="plus" [size]="18" />
+      Add a supplier
+    </a>
+  }
+</app-page-header>
 
-<div class="stack">
+<div class="stack stack--flow">
   @if (!bare()) {
-  <div class="filters">
-    <div class="toolbar">
-      <app-search-box
-        class="toolbar__search"
-        label="Search suppliers by name or contact person"
-        placeholder="Search firms"
-        [value]="state.query.values().search"
-        (searched)="state.query.set({ search: $event }, { replace: true })"
-      />
-      @if (canManage()) {
-        <a appButton variant="primary" routerLink="/purchasing/suppliers/new">
-          <app-icon name="plus" [size]="18" />
-          Add a supplier
-        </a>
-      }
-    </div>
+    <app-search-box
+      label="Search suppliers by name or contact person"
+      placeholder="Search suppliers"
+      [value]="state.query.values().search"
+      (searched)="state.query.set({ search: $event }, { replace: true })"
+    />
 
-    <div class="filter-chips" role="group" aria-label="Filter by kind of supplier">
+    <div class="filter-chips" role="group" aria-label="Filter suppliers">
       @for (kind of kinds; track kind) {
         <button
           type="button"
@@ -31,14 +27,15 @@
           {{ kind === 'All' ? 'All' : kind + 's' }}
         </button>
       }
+      <button
+        type="button"
+        class="filter-chip"
+        [attr.aria-pressed]="state.query.values().archived"
+        (click)="state.query.set({ archived: !state.query.values().archived })"
+      >
+        Include archived
+      </button>
     </div>
-
-    <label class="toggle">
-      <input type="checkbox" [checked]="state.query.values().archived" (change)="archivedChanged($event)" />
-      <span>Show archived suppliers</span>
-    </label>
-  </div>
-
   }
 
   @if (state.error(); as problem) {
@@ -48,54 +45,41 @@
   @if (state.loadingFirst()) {
     <app-skeleton variant="card" [lines]="4" label="Loading suppliers" />
   } @else if (rows().length > 0) {
-    <div class="results" [class.results--refreshing]="state.refreshing()" [attr.aria-busy]="state.refreshing()">
-      @if (viewport.isTablet()) {
-        <div class="table-wrap" role="region" aria-label="Suppliers" tabindex="0">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Supplier</th>
-                <th scope="col">Kind</th>
-                <th scope="col">Contact</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of rows(); track row.id) {
-                <tr>
-                  <th scope="row">
-                    <a class="row-link" [routerLink]="['/purchasing/suppliers', row.id]">{{ row.name }}</a>
-                    @if (row.archived) {
-                      <app-status-chip label="Archived" tone="neutral" icon="archive" />
-                    }
-                  </th>
-                  <td>{{ row.kind }}</td>
-                  <td>{{ row.contact }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      } @else {
-        <ul class="card-list">
-          @for (row of rows(); track row.id) {
-            <li class="row-card">
-              <div class="row-card__head">
-                <a class="row-card__title row-link row-link--stretch" [routerLink]="['/purchasing/suppliers', row.id]">{{ row.name }}</a>
-                @if (row.archived) {
+    <section
+      class="panel"
+      aria-labelledby="suppliers-heading"
+      [class.results--refreshing]="state.refreshing()"
+      [attr.aria-busy]="state.refreshing()"
+    >
+      <div class="panel__head">
+        <h2 id="suppliers-heading" class="panel__title">{{ totalLabel() }}</h2>
+      </div>
+      <ul class="rows">
+        @for (row of rows(); track row.id) {
+          <li>
+            <a class="list-row list-row--plain" [routerLink]="['/purchasing/suppliers', row.id]">
+              <span class="list-row__text">
+                <span class="list-row__title">{{ row.name }}</span>
+                <span class="list-row__sub">{{ row.about }}</span>
+              </span>
+              @if (row.archived) {
+                <span class="list-row__tag">
                   <app-status-chip label="Archived" tone="neutral" icon="archive" />
-                }
-              </div>
-              <p class="text-muted text-small">{{ row.kind }}</p>
-              @if (row.contact) {
-                <p class="text-small">{{ row.contact }}</p>
+                </span>
               }
-            </li>
-          }
-        </ul>
-      }
-    </div>
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
 
-    <app-pager [page]="state.query.values().page" [pageSize]="state.pageSize" [total]="state.total()" noun="suppliers" (pageChange)="state.query.setPage($event)" />
+    <app-pager
+      [page]="state.query.values().page"
+      [pageSize]="state.pageSize"
+      [total]="state.total()"
+      noun="suppliers"
+      (pageChange)="state.query.setPage($event)"
+    />
   } @else if (!state.error()) {
     @if (state.query.isFiltered()) {
       <app-empty-state icon="search" title="No suppliers match" message="Try a different search or kind of supplier.">
@@ -105,7 +89,7 @@
       <app-empty-state
         icon="building"
         title="No suppliers yet"
-        [message]="canManage() ? 'Add the suppliers you buy from or hire, so orders and invoices always name them the same way.' : 'A cost engineer or accountant can add the first supplier.'"
+        [message]="canManage() ? 'Add the suppliers you buy from or hire, so orders and bills always name them the same way.' : 'A cost engineer or accountant can add the first supplier.'"
       >
         @if (canManage()) {
           <a appButton variant="primary" routerLink="/purchasing/suppliers/new">
