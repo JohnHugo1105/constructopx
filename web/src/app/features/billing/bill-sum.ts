@@ -67,5 +67,12 @@ function first(bill: Bill, money: (minor: number) => string): SumStep {
 export function workWords(bill: Bill, currency: string): string {
   if (bill.kind !== 'Progress') return '';
   const money = (minor: number) => formatMoney(minor, currency);
-  return `${money(bill.cumulativeWorkMinor ?? 0)} of work is done to date and ${money(bill.previousCumulativeWorkMinor)} of it was billed before. This bill includes ${money(bill.vatMinor)} of VAT (${formatBps(bill.vatRateBps)}).`;
+  const before = bill.previousCumulativeWorkMinor;
+  const billed =
+    before === 0 ? ', all of it in this bill' : ` and ${money(before)} of it was billed before`;
+  const vat =
+    bill.vatMinor === 0
+      ? 'no VAT'
+      : `${money(bill.vatMinor)} of VAT (${formatBps(bill.vatRateBps)})`;
+  return `${money(bill.cumulativeWorkMinor ?? 0)} of work is done to date${billed}. This bill includes ${vat}.`;
 }

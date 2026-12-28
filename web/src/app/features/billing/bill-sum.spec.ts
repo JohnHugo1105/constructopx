@@ -47,4 +47,10 @@ describe('workWords', () => {
     );
     expect(workWords(advanceBill(), 'PHP')).toBe('');
   });
+
+  it('does not count what is not there: an earlier bill, or VAT', () => {
+    expect(workWords(bill({ previousCumulativeWorkMinor: 0, vatMinor: 0 }), 'PHP')).toBe(
+      '₱5,600,000.00 of work is done to date, all of it in this bill. This bill includes no VAT.',
+    );
+  });
 });
