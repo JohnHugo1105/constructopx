@@ -71,13 +71,13 @@ async function open(locked: boolean, tablet: boolean) {
 }
 
 describe('Budget tab with a budget baseline', () => {
-  it('marks the line a change order added, on the table and on the cards', async () => {
+  it('marks the line a change order added, at any width', async () => {
     const wide = await open(false, true);
-    expect(texts(wide, '.line__change-order')).toEqual(['Change order CO-001']);
+    expect(texts(wide, 'app-budget-lines-list app-status-chip')).toEqual(['CO-001']);
     TestBed.resetTestingModule();
 
     const phone = await open(false, false);
-    expect(texts(phone, '.line__change-order')).toEqual(['Change order CO-001']);
+    expect(texts(phone, 'app-budget-lines-list app-status-chip')).toEqual(['CO-001']);
   });
 
   it('replaces add, edit and void with one line pointing to Changes while the budget is locked', async () => {

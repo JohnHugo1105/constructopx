@@ -6,16 +6,15 @@ import { CommitmentPosition, Figures, HealthSignal } from '../costing.models';
 import { describeRemaining, describeUsed } from '../figures';
 import { presentStatus } from '../health';
 import { CommitmentLine } from './commitment-line';
-import { UsedBar } from './used-bar';
+import { BudgetBar } from './budget-bar';
 
 /**
- * Budget, spent, remaining and how much is used, with the health chip and a thin bar. The dashboard shows one for all the
- * projects on screen and the Budget tab one for the open project, from the same shape, so the two can never word it differently.
- * Anything projected into it (for example the margins) sits below the figures.
+ * Budget, spent, remaining and how much is used, with the health chip and a thin bar: all the projects together, on the Projects page.
+ * Anything projected into it sits below the figures.
  */
 @Component({
   selector: 'app-cost-position',
-  imports: [StatusChip, UsedBar, CommitmentLine],
+  imports: [StatusChip, BudgetBar, CommitmentLine],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dl class="position">
@@ -46,10 +45,10 @@ import { UsedBar } from './used-bar';
       </div>
     </dl>
     @if (showBar()) {
-      <app-used-bar
-        class="position__bar"
-        [usedBps]="figures().usedBps"
-        [health]="figures().health"
+      <app-budget-bar
+        [budget]="figures().budgetMinor"
+        [spent]="figures().actualMinor"
+        [ordered]="commitments()?.committedMinor ?? 0"
       />
     }
     @if (commitments()) {

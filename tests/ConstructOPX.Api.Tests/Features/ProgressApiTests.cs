@@ -160,6 +160,69 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
     }
 
     [SqlServerFact]
+    public async Task Trying_a_percent_shows_what_saving_it_would_show_and_saves_nothing()
+    {
+        var (client, _) = await AdminAsync();
+        using var _c = client;
+        var (project, footings, columns, _) = await WorkedProjectAsync(client);
+        await RecordOkAsync(client, project.Id, Feb10, Entry(footings.Id, 5_000));
+        var saved = await ReadAsync(client, project.Id, Feb10);
+        Assert.Equal((2, 1), (saved.Divisions[0].LineCount, saved.Divisions[0].NotUpdatedCount));
+        Task<HttpResponseMessage> TryAsync(string asOf, params object[] lines) =>
+            client.PostAsync($"/api/projects/{project.Id}/progress/preview", new { asOfDate = asOf, lines });
+
+        var tried = await client.ReadAsync<EarnedValueDto>(await TryAsync(Feb10, Entry(footings.Id, 6_000), Entry(columns.Id, 4_000)));
+
+        // 600,000 + 200,000 of work for 400,000 spent: the project would finish for 850,000.
+        Assert.Equal((800_000L, 850_000L), (tried.EarnedMinor, tried.ForecastMinor));
+        var after = await ReadAsync(client, project.Id, Feb10);
+        Assert.Equal(saved.EarnedValue, after.EarnedValue);
+        Assert.Equal(saved.LastUpdatedOn, after.LastUpdatedOn);
+        Assert.Equal(1, (await client.GetAsync<PagedResult<ProgressHistoryItemDto>>($"/api/budget-lines/{footings.Id}/progress")).Total);
+        Assert.Equal(0, (await client.GetAsync<PagedResult<ProgressHistoryItemDto>>($"/api/budget-lines/{columns.Id}/progress")).Total);
+
+        // Saving the same percentages gives the figures that were announced, to the centavo.
+        await RecordOkAsync(client, project.Id, Feb10, Entry(footings.Id, 6_000), Entry(columns.Id, 4_000));
+        var recorded = await ReadAsync(client, project.Id, Feb10);
+        Assert.Equal(tried, recorded.EarnedValue);
+        Assert.Equal(0, recorded.Divisions[0].NotUpdatedCount);
+
+        // Nothing tried is the report itself; a line of another project changes nothing.
+        Assert.Equal(recorded.EarnedValue, await client.ReadAsync<EarnedValueDto>(await TryAsync(Feb10)));
+        Assert.Equal(recorded.EarnedValue, await client.ReadAsync<EarnedValueDto>(await TryAsync(Feb10, Entry(Guid.NewGuid(), 9_000))));
+
+        // The same limits as saving: a percent from 0 to 100, no future date, up to 200 lines.
+        foreach (var percent in new int?[] { null, -1, 10_001 })
+            Assert.Equal(new HashSet<string> { "lines" }, await ErrorFieldsAsync(await TryAsync(Feb10, Entry(footings.Id, percent))));
+        Assert.Equal(new HashSet<string> { "asOfDate" }, await ErrorFieldsAsync(await TryAsync(Today.AddDays(1).ToString("yyyy-MM-dd"), Entry(footings.Id, 6_000))));
+        Assert.Equal(new HashSet<string> { "lines" },
+            await ErrorFieldsAsync(await TryAsync(Feb10, Enumerable.Range(0, 201).Select(_ => Entry(Guid.NewGuid(), 100)).ToArray())));
+    }
+
+    [SqlServerFact]
+    public async Task Trying_a_percent_needs_the_right_to_read_progress_of_ones_own_company()
+    {
+        var (admin, user) = await AdminAsync();
+        using var _a = admin;
+        var (project, footings, _, _) = await WorkedProjectAsync(admin);
+        var url = $"/api/projects/{project.Id}/progress/preview";
+        var body = new { asOfDate = Feb10, lines = new[] { Entry(footings.Id, 6_000) } };
+
+        var (viewer, _) = await SignedInAsync(_factory, AccessRole.Viewer, user.TenantId);
+        using var _v = viewer;
+        Assert.Equal(HttpStatusCode.OK, (await viewer.PostAsync(url, body)).StatusCode);
+        foreach (var role in new[] { AccessRole.HrOfficer, AccessRole.WarehouseKeeper })
+        {
+            var (outsider, _) = await SignedInAsync(_factory, role, user.TenantId);
+            using var _o = outsider;
+            Assert.Equal(HttpStatusCode.Forbidden, (await outsider.PostAsync(url, body)).StatusCode);
+        }
+        var (theirs, _) = await AdminAsync();
+        using var _t = theirs;
+        Assert.Equal(HttpStatusCode.NotFound, (await theirs.PostAsync(url, body)).StatusCode);
+    }
+
+    [SqlServerFact]
     public async Task A_lines_current_percent_is_its_latest_entry_on_or_before_the_date_asked_for()
     {
         var (client, _) = await AdminAsync();
@@ -292,12 +355,15 @@ public sealed class ProgressApiTests : IClassFixture<ConstructOpxApiFactory>
         // 900,000 of work for 400,000 spent: a forecast of 1,700,000 x 400,000 / 900,000 = 755,556, under the budget, so it flags nothing.
         Assert.Equal(new ProgressForecastDto(755_556, -944_444, 5_294), dashboardAfter.Projects.Single().ProgressForecast);
         Assert.Equal(dashboardAfter.Projects.Single().ProgressForecast, summaryAfter.ProgressForecast);
+        // The margin that goes with it: 3,000,000 - 755,556. Before any progress there is none.
+        Assert.Null(dashboardBefore.Projects.Single().ForecastMarginMinor);
+        Assert.Equal(2_244_444, dashboardAfter.Projects.Single().ForecastMarginMinor);
         Assert.Equal(0, dashboardAfter.Totals.ForecastOverBudgetCount);
 
         // Every other figure and every health is what it was. The lists inside the DTOs compare by reference, so compare what the API sent.
         string Sent<T>(T value) => JsonSerializer.Serialize(value, ApiClient.Json);
         Assert.Equal(Sent(dashboardBefore with { Projects = [dashboardBefore.Projects.Single()] }),
-            Sent(dashboardAfter with { Projects = [dashboardAfter.Projects.Single() with { ProgressForecast = null }] }));
+            Sent(dashboardAfter with { Projects = [dashboardAfter.Projects.Single() with { ProgressForecast = null, ForecastMarginMinor = null }] }));
         Assert.Equal(Sent(summaryBefore), Sent(summaryAfter with { ProgressForecast = null }));
     }
 

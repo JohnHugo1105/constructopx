@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,16 +23,21 @@ import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { ConfirmDialog } from '../../shared/ui/dialog/confirm-dialog';
 import { Icon } from '../../shared/ui/icon/icon';
+import { MoreMenu } from '../../shared/ui/menu/more-menu';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
+import { Viewport } from '../../shared/ui/viewport/viewport';
 import { formatQuantity } from '../costing/costing-labels';
 import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
+import { contractPriceOf } from '../projects/contract-price';
 import { ProjectContext } from '../projects/project-context';
 import { ChangeOrderFormDialog } from './change-order-form-dialog';
 import { ChangeOrderLineDialog } from './change-order-line-dialog';
 import {
   REASON_LABELS,
   allowedActions,
+  budgetGoesBy,
+  effectRows,
   effectSummary,
   governmentLimitNotice,
   signedMoney,
@@ -45,7 +51,6 @@ type ReasonAction = 'reject' | 'void' | 'discard';
 
 interface LineRow {
   readonly line: ChangeOrderLine;
-  readonly kind: string;
   readonly detail: string;
   readonly effect: string;
 }
@@ -80,18 +85,21 @@ const REASON_DIALOGS: Record<
 };
 
 /**
- * One change order: what it changes line by line, its effect on the budget and the contract price, who did what, and the one next
- * step the person may take (submit, approve or reject, void). Lines are added and edited one at a time in a dialog while a draft.
+ * One change order: what it does to the budget, the contract price and the margin, and the one next step the person may take (submit,
+ * approve or reject, void), then what it changes line by line and who did what. On a phone the step stays in reach at the bottom of the
+ * screen. Lines are added and edited one at a time in a dialog while a draft.
  */
 @Component({
   selector: 'app-change-order-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     Alert,
     ApiErrorAlert,
     Button,
     ConfirmDialog,
     Icon,
+    MoreMenu,
     Skeleton,
     StatusChip,
     ReasonDialog,
@@ -112,6 +120,7 @@ export class ChangeOrderPage {
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
   protected readonly context = inject(ProjectContext);
+  protected readonly viewport = inject(Viewport);
 
   protected readonly order = signal<ChangeOrder | null>(null);
   protected readonly loadError = signal<ApiError | null>(null);
@@ -134,11 +143,13 @@ export class ChangeOrderPage {
     if (!order) return null;
     const currency = this.session.currencyCode();
     const zone = this.session.timeZoneId();
-    const actions = allowedActions(
+    const allowed = allowedActions(
       order.status,
       { manage: this.mayManage(), approve: this.mayApprove() },
       this.context.isArchived(),
     );
+    // Only the newest approved order can be voided; the page says which one stands in the way instead of offering the button.
+    const actions = { ...allowed, void: allowed.void && order.voidBlockedBy === null };
     const trail = [
       `Started by ${order.createdBy ?? 'someone'} on ${formatDateTime(order.createdAtUtc, zone)}`,
       order.submittedAtUtc
@@ -153,30 +164,35 @@ export class ChangeOrderPage {
     ].filter((part): part is string => part !== null);
     return {
       order,
-      title: order.number ?? 'Draft change order',
+      name: order.number ?? 'this change order',
+      about: order.number
+        ? `${order.number}, ${REASON_LABELS[order.reason].toLowerCase()}`
+        : REASON_LABELS[order.reason],
       status: statusLook(order.status, order.voidedFromStatus),
-      reason: REASON_LABELS[order.reason],
-      budget: signedMoney(order.budgetEffectGrossMinor, currency),
-      budgetNet: signedMoney(order.budgetEffectNetMinor, currency),
-      price:
-        order.contractPriceDeltaMinor === 0
-          ? null
-          : signedMoney(order.contractPriceDeltaMinor, currency),
-      estimate: order.status === 'Draft' || order.status === 'Submitted',
+      effect: effectRows(
+        order,
+        contractPriceOf(this.context.project().contractPriceMinor) !== null,
+        currency,
+      ),
+      budgetNet: budgetGoesBy(order, currency),
+      decisionNote: order.decisionReason
+        ? `${order.status === 'Rejected' ? 'Why rejected' : 'Approval note'}: ${order.decisionReason}`
+        : '',
+      reversed: order.voidedFromStatus === 'Approved',
+      voidNote: order.voidReason
+        ? `${order.voidedFromStatus === 'Approved' ? 'Why voided' : 'Why discarded'}: ${order.voidReason}`
+        : '',
       rows: order.lines.map((line) => this.row(line)),
       trail: trail.join(', ') + '.',
-      actions: {
-        ...actions,
-        // Only the newest approved order can be voided; the page says which one stands in the way instead of offering the button.
-        void: actions.void && order.voidBlockedBy === null,
-      },
+      actions,
+      hasSteps: Object.values(actions).some(Boolean),
       blockedBy: order.status === 'Approved' ? order.voidBlockedBy : null,
       governmentNotice: governmentLimitNotice(order.governmentLimit),
-      approveMessage: `The lines are applied to the budget now: ${effectSummary(
+      approveMessage: `${effectSummary(
         order.budgetEffectGrossMinor,
         order.contractPriceDeltaMinor,
         currency,
-      )}. It can be voided later, which reverses it.`,
+      )} at once. It can be voided later, which reverses it.`,
     };
   });
 
@@ -294,29 +310,17 @@ export class ChangeOrderPage {
     const amount = (quantity: number | null, cost: number | null) =>
       quantity === null || cost === null
         ? ''
-        : `${formatQuantity(quantity)} ${line.unit} × ${formatMoney(cost, currency)}`;
-    switch (line.kind) {
-      case 'Add':
-        return {
-          line,
-          kind: 'Add',
-          detail: `${amount(line.quantity, line.unitCostMinor)} = ${formatMoney(line.grossMinor, currency)} with VAT · ${formatDate(line.entryDate)}`,
-          effect: signedMoney(line.effectGrossMinor, currency),
-        };
-      case 'Revise':
-        return {
-          line,
-          kind: 'Revise',
-          detail: `From ${amount(line.previousQuantity, line.previousUnitCostMinor)} to ${amount(line.quantity, line.unitCostMinor)}`,
-          effect: signedMoney(line.effectGrossMinor, currency),
-        };
-      case 'Omit':
-        return {
-          line,
-          kind: 'Omit',
-          detail: `Removes ${amount(line.quantity, line.unitCostMinor)} = ${formatMoney(line.grossMinor, currency)} with VAT`,
-          effect: signedMoney(line.effectGrossMinor, currency),
-        };
-    }
+        : `${formatQuantity(quantity)} ${line.unit} at ${formatMoney(cost, currency)}`;
+    const now = amount(line.quantity, line.unitCostMinor);
+    const details = {
+      Add: `Adds ${now}, dated ${formatDate(line.entryDate)}`,
+      Revise: `Changes ${amount(line.previousQuantity, line.previousUnitCostMinor)} to ${now}`,
+      Omit: `Removes ${now}`,
+    };
+    return {
+      line,
+      detail: details[line.kind],
+      effect: signedMoney(line.effectGrossMinor, currency),
+    };
   }
 }

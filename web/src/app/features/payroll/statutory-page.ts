@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,7 +33,17 @@ import { StatutoryScheduleListItem, StatutoryStatus } from './statutory.models';
  */
 @Component({
   selector: 'app-statutory-page',
-  imports: [RouterLink, PageHeader, ApiErrorAlert, Button, EmptyState, Icon, Skeleton, StatusChip],
+  imports: [
+    NgTemplateOutlet,
+    RouterLink,
+    PageHeader,
+    ApiErrorAlert,
+    Button,
+    EmptyState,
+    Icon,
+    Skeleton,
+    StatusChip,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header
@@ -40,7 +51,14 @@ import { StatutoryScheduleListItem, StatutoryStatus } from './statutory.models';
       backLabel="Payroll"
       [backLink]="['/payroll']"
       description="Payroll works out SSS, PhilHealth, Pag-IBIG and withholding tax from these tables. Enter them from the official schedules."
-    />
+    >
+      @if (canManage() && rows().length > 0) {
+        <a appButton variant="primary" routerLink="/payroll/statutory/new">
+          <app-icon name="plus" [size]="18" />
+          Add a table
+        </a>
+      }
+    </app-page-header>
 
     <div class="stack">
       @if (error(); as problem) {
@@ -55,127 +73,118 @@ import { StatutoryScheduleListItem, StatutoryStatus } from './statutory.models';
       @if (loading() && !status()) {
         <app-skeleton variant="card" [lines]="4" label="Loading tables" />
       } @else if (status(); as current) {
-        <section class="card" aria-labelledby="status-heading">
-          <h2 id="status-heading" class="card__title">What payroll works out</h2>
-          <ul class="agencies">
-            @for (agency of current.agencies; track agency.agency) {
-              <li class="agencies__row">
-                <app-status-chip
-                  [label]="agency.state === 'Available' ? 'Worked out' : 'Needs setup'"
-                  [tone]="agency.state === 'Available' ? 'success' : 'neutral'"
-                  [icon]="agency.state === 'Available' ? 'check-circle' : 'minus-circle'"
-                />
-                <span class="agencies__text">
-                  <strong>{{ agency.label }}</strong>
-                  <span class="text-muted text-small">{{
-                    agency.state === 'Available'
-                      ? agency.message
-                      : 'Entered by hand as a deduction until a table is set up.'
-                  }}</span>
-                </span>
-              </li>
-            }
-          </ul>
-        </section>
-
-        <section aria-labelledby="tables-heading" class="stack">
-          <div class="panel-head">
-            <h2 id="tables-heading" class="section-title">Tables</h2>
-            @if (canManage() && rows().length > 0) {
-              <a appButton variant="primary" routerLink="/payroll/statutory/new">
-                <app-icon name="plus" [size]="18" />
-                Add a table
-              </a>
-            }
-          </div>
-
-          @if (rows().length === 0) {
-            <app-empty-state
-              icon="payroll"
-              [title]="retired() ? 'No tables yet' : 'No tables in use'"
-              [message]="
-                canManage()
-                  ? 'Add a table from the official schedule, with the date it takes effect. Until then payroll asks for these amounts by hand.'
-                  : 'An accountant adds these tables. Until then, enter contributions and tax as deductions.'
-              "
-            >
-              @if (canManage()) {
-                <a appButton variant="primary" routerLink="/payroll/statutory/new">
-                  <app-icon name="plus" [size]="18" />
-                  Add a table
-                </a>
-              }
-            </app-empty-state>
-          } @else {
-            <ul class="card-list">
-              @for (row of rows(); track row.id) {
-                <li class="row-card">
-                  <div class="row-card__head">
-                    <a
-                      class="row-card__title row-link row-link--stretch"
-                      [routerLink]="['/payroll/statutory', row.id]"
-                    >
-                      {{ row.agency }}
-                    </a>
-                    @if (row.chip; as chip) {
-                      <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />
-                    }
-                  </div>
-                  <p class="table__name">{{ row.name }}</p>
-                  <p class="text-muted text-small">{{ row.detail }}</p>
+        <div class="split">
+          <section class="panel split__lead" aria-labelledby="status-heading">
+            <div class="panel__head">
+              <h2 id="status-heading" class="panel__title">What payroll works out</h2>
+            </div>
+            <ul class="rows">
+              @for (agency of current.agencies; track agency.agency) {
+                <li class="list-row list-row--plain list-row--still agency">
+                  <span class="list-row__text">
+                    <span class="list-row__title">{{ agency.label }}</span>
+                    <span class="list-row__sub">{{
+                      agency.state === 'Available'
+                        ? agency.message
+                        : 'Entered by hand as a deduction until a table is set up.'
+                    }}</span>
+                  </span>
+                  <span class="list-row__tag">
+                    <app-status-chip
+                      [label]="agency.state === 'Available' ? 'Worked out' : 'Needs setup'"
+                      [tone]="agency.state === 'Available' ? 'success' : 'neutral'"
+                      [icon]="agency.state === 'Available' ? 'check-circle' : 'minus-circle'"
+                    />
+                  </span>
                 </li>
               }
             </ul>
-          }
+          </section>
 
-          <p>
-            <a
-              class="quiet-link"
-              [routerLink]="[]"
-              [queryParams]="{ retired: retired() ? null : '1' }"
-            >
-              {{ retired() ? 'Hide retired tables' : 'Show retired tables' }}
-            </a>
-          </p>
-        </section>
+          <div class="stack">
+            @if (rows().length === 0) {
+              <app-empty-state
+                icon="payroll"
+                [title]="retired() ? 'No tables yet' : 'No tables in use'"
+                [message]="
+                  canManage()
+                    ? 'Add a table from the official schedule, with the date it takes effect. Until then payroll asks for these amounts by hand.'
+                    : 'An accountant adds these tables. Until then, enter contributions and tax as deductions.'
+                "
+              >
+                @if (canManage()) {
+                  <a appButton variant="primary" routerLink="/payroll/statutory/new">
+                    <app-icon name="plus" [size]="18" />
+                    Add a table
+                  </a>
+                }
+              </app-empty-state>
+              <p>
+                <ng-container [ngTemplateOutlet]="retiredLink" />
+              </p>
+            } @else {
+              <section class="panel" aria-labelledby="tables-heading">
+                <div class="panel__head">
+                  <h2 id="tables-heading" class="panel__title">Tables</h2>
+                  <ng-container [ngTemplateOutlet]="retiredLink" />
+                </div>
+                <ul class="rows">
+                  @for (row of rows(); track row.id) {
+                    <li>
+                      <a
+                        class="list-row list-row--plain"
+                        [routerLink]="['/payroll/statutory', row.id]"
+                      >
+                        <span class="list-row__text">
+                          <span class="list-row__title">{{ row.agency }}</span>
+                          <span class="list-row__sub">{{ row.name }}</span>
+                          <span class="list-row__sub">{{ row.detail }}</span>
+                        </span>
+                        <span class="list-row__tag">
+                          @if (row.chip; as chip) {
+                            <app-status-chip
+                              [label]="chip.label"
+                              [tone]="chip.tone"
+                              [icon]="chip.icon"
+                            />
+                          }
+                        </span>
+                      </a>
+                    </li>
+                  }
+                </ul>
+              </section>
+            }
+          </div>
+        </div>
+
+        <ng-template #retiredLink>
+          <a
+            class="text-link"
+            [routerLink]="[]"
+            [queryParams]="{ retired: retired() ? null : '1' }"
+          >
+            {{ retired() ? 'Hide retired tables' : 'Show retired tables' }}
+          </a>
+        </ng-template>
       }
     </div>
   `,
   styles: `
-    .agencies {
-      display: grid;
-      gap: var(--space-3);
-      margin: 0;
-      padding: 0;
-      list-style: none;
+    // In the narrow column beside the tables the state goes under the words, as on a phone.
+    .agency {
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .agencies__row {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      align-items: start;
-      gap: var(--space-3);
+    .agency .list-row__tag {
+      grid-row: 2;
+      grid-column: 1;
+      justify-self: start;
+      margin-top: 2px;
     }
 
-    .agencies__text {
-      display: grid;
-      min-width: 0;
+    .list-row__sub {
       overflow-wrap: anywhere;
-    }
-
-    .section-title {
-      font-size: var(--text-lg);
-      font-weight: 650;
-    }
-
-    .table__name {
-      overflow-wrap: anywhere;
-    }
-
-    .quiet-link {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
     }
   `,
 })
@@ -199,7 +208,7 @@ export class StatutoryPage {
       id: item.id,
       agency: item.agencyLabel,
       name: item.name,
-      detail: `From ${formatDate(item.effectiveFrom)} · ${METHOD_LABEL[item.method]} · ${BASIS_LABEL[item.periodBasis].toLowerCase()}`,
+      detail: `From ${formatDate(item.effectiveFrom)}, ${METHOD_LABEL[item.method].toLowerCase()}, ${BASIS_LABEL[item.periodBasis].toLowerCase()}`,
       chip:
         item.status === 'Retired'
           ? { label: 'Retired', tone: 'neutral' as const, icon: 'archive' as const }

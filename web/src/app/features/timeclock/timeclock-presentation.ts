@@ -75,6 +75,17 @@ export const EXCEPTION_CHIPS: Readonly<Record<TimeClockException, ExceptionChip>
   },
 };
 
+/** What is odd about a person's day, what it holds up, and what the reviewer can do about it. */
+export function exceptionWords(row: TimeClockDayRow, exception: TimeClockException): string {
+  const at = (time: string | null) => (time ? ` at ${clockTime(time)}` : '');
+  const { help } = EXCEPTION_CHIPS[exception];
+  if (exception === 'MissingTimeOut')
+    return `Clocked in${at(row.firstInLocal)} and never clocked out, so these hours can't be confirmed yet. ${help}`;
+  if (exception === 'MissingTimeIn')
+    return `Clocked out${at(row.lastOutLocal)} without clocking in, so these hours can't be confirmed yet. ${help}`;
+  return help;
+}
+
 /** "Time in" and "Time out" on the kiosk: words, an icon and a tone together. */
 export function kioskDirection(direction: PunchDirection | null): {
   readonly words: string;

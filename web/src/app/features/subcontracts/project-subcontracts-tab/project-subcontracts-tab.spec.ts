@@ -57,9 +57,9 @@ describe('ProjectSubcontractsTab', () => {
     const { root, list } = await open([listItem()], READER);
 
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'p1', page: 1 }));
-    expect(text(root, '.row-card__title')).toBe('SC-0001 Electrical works');
+    expect(text(root, '.row-card__title')).toBe('Electrical works');
     expect(texts(root, '.row-card p')).toEqual([
-      'Dela Cruz Electrical',
+      'SC-0001, Dela Cruz Electrical',
       'Certified ₱250,000.00 of ₱1,000,000.00 before VAT (25%)',
       'Owed ₱247,000.00',
     ]);

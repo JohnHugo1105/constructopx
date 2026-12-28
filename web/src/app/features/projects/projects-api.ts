@@ -5,6 +5,7 @@ import { PagedResult } from '../../core/api/paged-result';
 import {
   ArchiveRequest,
   Project,
+  ProjectChoice,
   ProjectDetails,
   ProjectListItem,
   ProjectListParams,
@@ -22,6 +23,11 @@ export class ProjectsApi {
     if (params.search) query = query.set('search', params.search);
     if (params.status) query = query.set('status', params.status);
     return this.http.get<PagedResult<ProjectListItem>>('/api/projects', { params: query });
+  }
+
+  /** Every project that is not archived, by name, for choosing one. */
+  lookup(): Observable<readonly ProjectChoice[]> {
+    return this.http.get<readonly ProjectChoice[]>('/api/projects/lookup');
   }
 
   get(id: string): Observable<Project> {

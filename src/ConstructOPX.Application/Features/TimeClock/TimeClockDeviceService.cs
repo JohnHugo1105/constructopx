@@ -14,7 +14,7 @@ public sealed class TimeClockDeviceService(ITimeClockDeviceRepository devices, I
 {
     public const string AvailableMessage = "Time clock: Available. Scans come in from your registered machines; confirm each day on the review page.";
     public const string NeedsSetupMessage =
-        "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab.";
+        "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance in the project, under Site, Crew.";
 
     public async Task<TimeClockDeviceListDto> ListAsync(CancellationToken cancellationToken)
     {

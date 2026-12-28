@@ -89,7 +89,9 @@ describe('RecordDeliveryDialog', () => {
   it('says in the opening words that a delivery moves no money', async () => {
     const { root } = await open({});
 
-    expect(text(root, 'p.text-muted')).toContain('This does not change what is committed');
+    expect(text(root, 'p.text-muted')).toContain(
+      "The cost is counted when the supplier's bill is recorded, not here.",
+    );
   });
 
   it('sends the day, the supplier’s number, the note and only the lines that came, with a request id', async () => {

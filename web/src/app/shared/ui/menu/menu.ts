@@ -25,8 +25,9 @@ const EDGE = 8;
  * Arrow keys move between the actions. Fill it with `<button type="button" class="menu__item">` rows. Choosing an action
  * closes the menu first, so a dialog the action opens remembers the menu button as the place to return to.
  *
- * The list is positioned against the screen (not its parent), so a table or card that scrolls never clips it, and it is kept
- * inside the screen: it opens upward when there is no room below. It follows its button when the page scrolls or resizes. It
+ * The list opens in the browser's top layer and is positioned against the screen (not its parent), so nothing on the page covers it or
+ * clips it: not the row below, not the page beside a narrow side rail, not a table that scrolls. It is kept
+ * inside the screen: it opens upward when there is no room below, the phone's bottom bar counted. It follows its button when the page scrolls or resizes. It
  * listens to the document and the window only while it is open, so a page with many closed menus adds no listeners.
  *
  *     <app-menu label="More" align="end">
@@ -42,13 +43,14 @@ const EDGE = 8;
     '(focusout)': 'handleFocusOut($event)',
   },
   template: `
-    <div class="menu">
+    <div class="menu" [class.menu--block]="block()">
       <button
         appButton
         #trigger
         type="button"
         [variant]="variant()"
         [icon]="iconOnly()"
+        [block]="block()"
         [attr.aria-expanded]="open()"
         [attr.aria-controls]="open() ? panelId : null"
         [attr.aria-label]="ariaLabel() || null"
@@ -65,6 +67,7 @@ const EDGE = 8;
       @if (open()) {
         <div
           class="menu__panel"
+          [attr.popover]="topLayer ? 'manual' : null"
           [id]="panelId"
           [style.top.px]="position()?.top ?? 0"
           [style.left.px]="position()?.left ?? 0"
@@ -89,12 +92,16 @@ export class Menu {
   readonly ariaLabel = input('');
   readonly variant = input<ButtonVariant>('secondary');
   readonly iconOnly = input(false);
+  /** The button fills the width it is given (the account card in the side rail). */
+  readonly block = input(false);
   /** Which edge of the button the list lines up with: "end" is the right edge. */
   readonly align = input<'start' | 'end'>('end');
 
   protected readonly open = signal(false);
   protected readonly position = signal<{ top: number; left: number } | null>(null);
   protected readonly panelId = `menu-${++nextMenuId}`;
+  /** The browser can show the list above everything else on the page. An older one shows it where it stands. */
+  protected readonly topLayer = 'showPopover' in HTMLElement.prototype;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -174,12 +181,22 @@ export class Menu {
   private show(): void {
     this.position.set(null);
     this.open.set(true);
-    afterNextRender(() => this.place(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        if (this.topLayer) this.panel()?.showPopover();
+        this.place();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private panel(): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>('.menu__panel');
   }
 
   /** Puts the list under (or over) the button, inside the screen. It stays hidden until this has run. */
   private place(): void {
-    const panel = this.host.nativeElement.querySelector<HTMLElement>('.menu__panel');
+    const panel = this.panel();
     if (!panel) return;
     const anchor = this.trigger().nativeElement.getBoundingClientRect();
     const width = panel.offsetWidth;
@@ -191,8 +208,11 @@ export class Menu {
       Math.max(EDGE, window.innerWidth - width - EDGE),
     );
     const below = anchor.bottom + 4;
+    const covered = parseFloat(getComputedStyle(panel).scrollMarginBottom) || 0;
     const top =
-      below + height > window.innerHeight - EDGE ? Math.max(EDGE, anchor.top - height - 4) : below;
+      below + height > window.innerHeight - covered - EDGE
+        ? Math.max(EDGE, anchor.top - height - 4)
+        : below;
     this.position.set({ top, left });
   }
 

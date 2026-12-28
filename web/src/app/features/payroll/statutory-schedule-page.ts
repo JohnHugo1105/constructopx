@@ -221,7 +221,7 @@ export class StatutorySchedulePage {
         : [];
     return {
       name: schedule.name,
-      facts: `In force from ${formatDate(schedule.effectiveFrom)} · ${METHOD_LABEL[schedule.method]} · ${BASIS_LABEL[schedule.periodBasis].toLowerCase()}`,
+      facts: `In force from ${formatDate(schedule.effectiveFrom)}. ${METHOD_LABEL[schedule.method]}, ${BASIS_LABEL[schedule.periodBasis].toLowerCase()}`,
       chip:
         schedule.status === 'Retired'
           ? { label: 'Retired', tone: 'neutral' as const, icon: 'archive' as const }

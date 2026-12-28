@@ -293,6 +293,50 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
     }
 
     [SqlServerFact]
+    public async Task The_dashboard_keeps_to_a_search_or_a_status_and_its_totals_follow_what_is_listed()
+    {
+        var (client, _) = await AdminAsync();
+        using var _c = client;
+        async Task<ProjectDto> ProjectAsync(string name, string customer, long budget)
+        {
+            var project = await client.PostAsync<ProjectDto>("/api/projects", new
+            {
+                name, client = customer, location = "Cebu City", contractPriceMinor = 600_000, startDate = "2026-01-05", targetEndDate = "2026-12-05"
+            });
+            await AddLine(client, project.Id, "Budget", "Material", budget, "3300");
+            return project;
+        }
+        var tower = await ProjectAsync("Riverside Tower", "ACME Realty", 100_000);
+        tower = await client.PostAsync<ProjectDto>($"/api/projects/{tower.Id}/start", new { version = tower.Version });
+        var annex = await ProjectAsync("Annex 100% green", "Riverside Holdings", 20_000);
+        var old = await ProjectAsync("Old Mill", "ACME Realty", 7_000);
+        await ArchiveAsync(client, old);
+
+        Task<DashboardDto> ReadAsync(string query) => client.GetAsync<DashboardDto>($"/api/reports/dashboard?{query}");
+
+        // The project's name or the client's name, in any case; the totals add up only what is listed.
+        var riverside = await ReadAsync("search=riverSIDE");
+        Assert.Equal([annex.Id, tower.Id], riverside.Projects.Select(row => row.Id));
+        Assert.Equal((2, 120_000L), (riverside.Totals.ProjectCount, riverside.Totals.BudgetMinor));
+        var row = riverside.Projects.Single(item => item.Id == tower.Id);
+        Assert.Equal(("ACME Realty", "Cebu City", new DateOnly(2026, 1, 5), new DateOnly(2026, 12, 5)), (row.Client, row.Location, row.StartDate, row.TargetEndDate));
+
+        // What is typed is taken literally, and nothing found is an empty list, not an error.
+        Assert.Equal([annex.Id], (await ReadAsync("search=100%25")).Projects.Select(item => item.Id));
+        var none = await ReadAsync("search=nothing-like-this");
+        Assert.Empty(none.Projects);
+        Assert.Equal((0, 0L, "NoActivity"), (none.Totals.ProjectCount, none.Totals.BudgetMinor, none.Totals.Health));
+
+        // A status, alone or with a search. Archived projects are listed only when they are asked for by name, and then only those.
+        Assert.Equal([tower.Id], (await ReadAsync("status=Active")).Projects.Select(item => item.Id));
+        Assert.Empty((await ReadAsync("status=Active&search=annex")).Projects);
+        Assert.Empty((await ReadAsync("search=mill")).Projects);
+        var archived = await ReadAsync("status=archived");
+        Assert.Equal([old.Id], archived.Projects.Select(item => item.Id));
+        Assert.Equal((1, 7_000L), (archived.Totals.ProjectCount, archived.Totals.BudgetMinor));
+    }
+
+    [SqlServerFact]
     public async Task The_dashboard_costs_the_same_number_of_statements_for_two_projects_as_for_twelve()
     {
         var (client, _) = await AdminAsync();
@@ -438,19 +482,20 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
 
         Assert.Equal("text/csv; charset=utf-8", file.Response.Content.Headers.ContentType?.ToString());
         Assert.Matches(new Regex(@"^Variance-Tower-variance-\d{4}-\d{2}-\d{2}\.csv$"), FileNameOf(file.Response));
-        Assert.Equal(["Division", "Main scope", "WBS code", "Work item", "Budget", "Actual", "Remaining", "Used %", "Status", "Compared on"], file.Header);
+        Assert.Equal(["Division", "Main scope", "WBS code", "Work item", "Budget", "Actual", "Remaining", "Used %", "Status", "Compared on", "Ordered",
+            "Left after orders", "Status with orders"], file.Header);
 
         // Division and code order, then the unclassified amounts. Amounts are minor units / 100 with two places.
         var rows = file.Rows.Skip(1).Select(row => string.Join('|', row)).ToArray();
         Assert.Equal(new[]
         {
-            "3|Concrete|3100|Concrete Forms and Accessories|1000.00|899.99|100.01|90.00|On track|With VAT",
-            "3|Concrete|3200|Concrete Reinforcement|1000.00|900.00|100.00|90.00|Near limit|With VAT",
-            "3|Concrete|3300|Cast-In-Place Concrete|1000.00|1000.00|0.00|100.00|Near limit|With VAT",
-            "3|Concrete|3400|Precast Concrete|1000.00|1000.01|-0.01|100.00|Over budget|With VAT",
-            "3|Concrete|3500|Cementitious Decks and Underlayment|0.00|50.00|-50.00||Not budgeted|With VAT",
-            "3|Concrete|3600|Grouts|500.00|0.00|500.00|0.00|On track|With VAT",
-            "|Not yet assigned to a division|||200.00|300.00|-100.00|150.00|Over budget|With VAT"
+            "3|Concrete|3100|Concrete Forms and Accessories|1000.00|899.99|100.01|90.00|On track|With VAT|0.00|100.01|On track",
+            "3|Concrete|3200|Concrete Reinforcement|1000.00|900.00|100.00|90.00|Near limit|With VAT|0.00|100.00|Near limit",
+            "3|Concrete|3300|Cast-In-Place Concrete|1000.00|1000.00|0.00|100.00|Near limit|With VAT|0.00|0.00|Near limit",
+            "3|Concrete|3400|Precast Concrete|1000.00|1000.01|-0.01|100.00|Over budget|With VAT|0.00|-0.01|Over budget",
+            "3|Concrete|3500|Cementitious Decks and Underlayment|0.00|50.00|-50.00||Not budgeted|With VAT|0.00|-50.00|Not budgeted",
+            "3|Concrete|3600|Grouts|500.00|0.00|500.00|0.00|On track|With VAT|0.00|500.00|On track",
+            "|Not yet assigned to a division|||200.00|300.00|-100.00|150.00|Over budget|With VAT|0.00|-100.00|Over budget"
         }, rows);
 
         // A negative remaining is a number, not text: it is not given the injection apostrophe.
@@ -458,7 +503,29 @@ public sealed class CostingReportApiTests : IClassFixture<ConstructOpxApiFactory
 
         await ChangeOrganizationAsync(client, varianceBasis: "ExcludingVat");
         var net = await DownloadCsvAsync(client, $"/api/projects/{project.Id}/cost-summary/export");
-        Assert.All(net.Rows.Skip(1), row => Assert.Equal("Without VAT", row[^1]));
+        Assert.All(net.Rows.Skip(1), row => Assert.Equal("Without VAT", row[9]));
+    }
+
+    [SqlServerFact]
+    public async Task The_variance_export_says_what_is_ordered_for_each_work_item_even_where_nothing_was_budgeted_or_spent()
+    {
+        var (client, _) = await AdminAsync();
+        using var _c = client;
+        var project = await CreateProjectAsync(client, "Ordered Work");
+        await client.PostAsync<BudgetLineDto>($"/api/projects/{project.Id}/budget-lines", Line("Rebar", wbsCode: "3200", unitCostMinor: 100_000));
+        await client.PostAsync<CostEntryDto>($"/api/projects/{project.Id}/cost-entries", Cost("Rebar", wbsCode: "3200", unitCostMinor: 40_000));
+        var firm = await PurchasingTestKit.CreateFirmAsync(client);
+        await PurchasingTestKit.ApprovedAsync(client, project, firm,
+            PurchasingTestKit.OrderLine("Rebar", quantity: 1m, unitCostMinor: 55_000, wbsCode: "3200"),
+            PurchasingTestKit.OrderLine("Blocks", quantity: 1m, unitCostMinor: 20_000, wbsCode: "4200", division: 4));
+
+        var file = await DownloadCsvAsync(client, $"/api/projects/{project.Id}/cost-summary/export");
+
+        Assert.Equal(new[]
+        {
+            "3|3200|1000.00|400.00|600.00|40.00|On track|550.00|50.00|Near limit",
+            "4|4200|0.00|0.00|0.00||No activity|200.00|-200.00|Not budgeted"
+        }, file.Rows.Skip(1).Select(row => string.Join('|', row[0], row[2], row[4], row[5], row[6], row[7], row[8], row[10], row[11], row[12])));
     }
 
     [SqlServerFact]

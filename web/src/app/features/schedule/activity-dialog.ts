@@ -137,7 +137,7 @@ export class ActivityDialog implements OnInit {
 
   protected lineHint(line: ScheduleBudgetLine): string {
     const budget = `${formatMoney(line.budgetMinor, this.session.currencyCode())} budget`;
-    return line.wbsCode ? `${line.wbsCode} · ${budget}` : budget;
+    return line.wbsCode ? `${line.wbsCode}, ${budget}` : budget;
   }
 
   protected readonly chosenLabel = computed(() => {

@@ -6,9 +6,10 @@ import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
+import { PageTitleState } from '../../core/layout/page-title-state';
 import { SessionState } from '../../core/session/session-state';
 import { Viewport } from '../../shared/ui/viewport/viewport';
-import { buttonNamed, settle, text, texts, type } from '../../testing/dom';
+import { buttonNamed, openMore, settle, stepsOf, text, texts, type } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { ruleViolation } from '../workforce/workforce.fixtures';
 import { BondPage } from './bond-page';
@@ -50,48 +51,56 @@ const attention = bond({ expiry: 'Expired', daysLeft: -4, validUntil: '2026-10-2
 
 describe('BondPage', () => {
   it('shows where the bond stands, the amount, the dates and the history, and a reader no buttons', async () => {
-    const { root } = await open(bond(), READER);
+    const { root, fixture } = await open(bond(), READER);
 
-    expect(text(root, '.page-header__back')).toBe('All bonds');
-    expect(text(root, '.head app-status-chip')).toBe('Valid');
-    expect(text(root, '.head__who')).toBe('Posted to the client · Riverside Residences');
-    expect(texts(root, '.figures__item')).toEqual([
-      'Amount₱5,000,000.00 Guaranteed by Metro Surety. Not counted in any cost or bill.',
+    const page = TestBed.inject(PageTitleState);
+    expect(page.title()).toBe('Performance bond PB-2026-014');
+    expect(page.back()).toEqual({ label: 'All bonds', link: ['/bonds'] });
+    expect(text(root, '.page-header__description')).toBe(
+      'Posted to the client, Riverside Residences',
+    );
+    expect(text(root, '.verdict app-status-chip')).toBe('Valid');
+    expect(text(root, '.verdict__amount')).toBe('₱5,000,000.00');
+    expect(text(root, '.verdict')).toContain('It is valid until 10 Feb 2027.');
+    expect(texts(root, '.facts > div')).toEqual([
       'Valid until10 Feb 2027',
       'Issued on1 Jun 2026',
+      'Guaranteed byMetro Surety',
+      'Bond numberPB-2026-014',
+      'ProjectRiverside Residences',
+      'NoteOriginal is in the safe',
     ]);
-    expect(root.textContent).toContain('Bond number PB-2026-014');
-    expect(root.textContent).toContain('Original is in the safe');
-    expect(texts(root, '.history__item p')).toEqual([
+    expect(root.textContent).toContain('A bond is not counted in any cost or bill.');
+    expect(texts(root, '.rows .list-row__text > p')).toEqual([
       'Recorded',
       'Alma Accountant, 2 Nov 2026, 10:15 am',
     ]);
-    expect(root.querySelector('.actions')).toBeNull();
-    expect(root.querySelector('app-alert')).toBeNull();
+    expect(await stepsOf(fixture)).toEqual([]);
   });
 
   it('leads an expired bond with Extend bond and says what to do', async () => {
-    const { root } = await open(attention, MANAGER);
+    const { root, fixture } = await open(attention, MANAGER);
 
-    expect(text(root, 'app-alert')).toContain('This bond has expired');
-    expect(text(root, 'app-alert')).toContain('valid until 29 Oct 2026 and is still active');
-    expect(text(root, '.figures__item:nth-child(2)')).toBe(
-      'Valid until29 Oct 2026Expired 4 days ago',
+    expect(text(root, '.verdict app-status-chip')).toBe('Expired');
+    expect(text(root, '.verdict')).toContain(
+      'Expired 4 days ago, on 29 Oct 2026, and still active.',
     );
-    expect(root.querySelector('.actions .btn--primary')!.textContent?.trim()).toBe('Extend bond');
-    expect(texts(root, '.actions > button, .actions app-menu > .menu > button')).toEqual([
+    expect(text(root, '.verdict')).toContain('Extend it if the bank or surety renewed it');
+    expect(text(root, '.action-bar .btn--primary')).toBe('Extend bond');
+    expect(await stepsOf(fixture)).toEqual([
       'Extend bond',
       'Release bond',
       'Change details',
-      'More',
+      'Mark as called',
+      'Void bond',
     ]);
   });
 
   it('keeps every step secondary on a bond that is not about to lapse', async () => {
     const { root } = await open(bond(), MANAGER);
 
-    expect(root.querySelector('.actions .btn--primary')).toBeNull();
-    expect(root.querySelector('app-alert')).toBeNull();
+    expect(root.querySelector('.action-bar')).not.toBeNull();
+    expect(root.querySelector('.action-bar .btn--primary')).toBeNull();
   });
 
   it('shows an expiring bond with the days left', async () => {
@@ -100,8 +109,10 @@ describe('BondPage', () => {
       MANAGER,
     );
 
-    expect(text(root, '.head app-status-chip')).toBe('Expires in 12 days');
-    expect(text(root, 'app-alert')).toContain('Expires in 12 days');
+    expect(text(root, '.verdict app-status-chip')).toBe('Expires in 12 days');
+    expect(text(root, '.verdict')).toContain(
+      'It is valid until 14 Nov 2026. Extend it if it needs to stay in force.',
+    );
   });
 
   it('extends the bond to a later date and shows the server’s answer', async () => {
@@ -130,9 +141,8 @@ describe('BondPage', () => {
     await settle(fixture);
 
     expect(extend).toHaveBeenCalledWith('b1', '2027-05-10', 'Bank renewed it for 6 months', 0);
-    expect(root.querySelector('app-alert')).toBeNull();
-    expect(text(root, '.head app-status-chip')).toBe('Valid');
-    expect(texts(root, '.history__item > p:first-child')).toEqual([
+    expect(text(root, '.verdict app-status-chip')).toBe('Valid');
+    expect(texts(root, '.rows .list-row__title')).toEqual([
       'Extended from 29 Oct 2026 to 10 May 2027',
       'Recorded',
     ]);
@@ -150,9 +160,7 @@ describe('BondPage', () => {
     const markCalled = stub(() => of(called));
     const { fixture, root } = await open(bond(), MANAGER, { markCalled });
 
-    buttonNamed(root, 'More').click();
-    await settle(fixture);
-    buttonNamed(root, 'Mark as called').click();
+    buttonNamed(await openMore(fixture), 'Mark as called').click();
     await settle(fixture);
     document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await settle(fixture);
@@ -169,10 +177,9 @@ describe('BondPage', () => {
       'Claimed in full',
       0,
     );
-    expect(text(root, '.head app-status-chip')).toBe('Called');
-    expect(root.textContent).toContain('Called on 2 Nov 2026. Claimed in full');
-    expect(root.querySelector('.actions .btn:not(.btn--ghost)')).toBeNull();
-    expect(texts(root, '.actions button')).toEqual(['Void bond']);
+    expect(text(root, '.verdict app-status-chip')).toBe('Called');
+    expect(text(root, '.verdict')).toContain('Called on 2 Nov 2026. Claimed in full');
+    expect(await stepsOf(fixture)).toEqual(['Void bond']);
   });
 
   it('releases a bond and voids one with a reason', async () => {
@@ -196,7 +203,7 @@ describe('BondPage', () => {
       null,
       0,
     );
-    expect(text(root, '.head app-status-chip')).toBe('Released');
+    expect(text(root, '.verdict app-status-chip')).toBe('Released');
   });
 
   it('voids a bond only with a reason', async () => {
@@ -210,9 +217,7 @@ describe('BondPage', () => {
     const voidBond = stub(() => of(voided));
     const { fixture, root } = await open(bond(), MANAGER, { voidBond });
 
-    buttonNamed(root, 'More').click();
-    await settle(fixture);
-    buttonNamed(root, 'Void bond').click();
+    buttonNamed(await openMore(fixture), 'Void bond').click();
     await settle(fixture);
     document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
     await settle(fixture);
@@ -224,8 +229,8 @@ describe('BondPage', () => {
     await settle(fixture);
 
     expect(voidBond).toHaveBeenCalledWith('b1', 'Entered twice', 0);
-    expect(text(root, 'app-alert')).toContain('Reason: Entered twice');
-    expect(root.querySelector('.actions')).toBeNull();
+    expect(text(root, '.verdict')).toContain('This bond was voided. Reason: Entered twice');
+    expect(await stepsOf(fixture)).toEqual([]);
   });
 
   it('keeps the dialog open with the server’s words when someone else changed the bond first', async () => {
@@ -244,16 +249,16 @@ describe('BondPage', () => {
   });
 
   it('offers no step on a bond whose project is archived, and says why', async () => {
-    const { root } = await open(bond({ projectArchived: true }), MANAGER);
+    const { root, fixture } = await open(bond({ projectArchived: true }), MANAGER);
 
-    expect(root.querySelector('.actions')).toBeNull();
+    expect(await stepsOf(fixture)).toEqual([]);
     expect(root.textContent).toContain(
       'This project is archived, so this bond can be read but not changed.',
     );
   });
 
   it('leaves a released bond only the void step', async () => {
-    const { root } = await open(
+    const { root, fixture } = await open(
       bond({
         status: 'Released',
         expiry: null,
@@ -264,7 +269,7 @@ describe('BondPage', () => {
       MANAGER,
     );
 
-    expect(texts(root, '.actions button')).toEqual(['Void bond']);
+    expect(await stepsOf(fixture)).toEqual(['Void bond']);
     expect(root.textContent).toContain('Released on 2 Nov 2026. Returned by the client');
   });
 });

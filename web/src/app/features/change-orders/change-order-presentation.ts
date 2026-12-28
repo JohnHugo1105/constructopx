@@ -83,13 +83,130 @@ export function effectParts(
   return parts.length === 0 ? ['No change to the budget or the price'] : parts;
 }
 
-/** The order's effect in one short phrase: "Budget +₱999.99 · Price +₱1,500.00". */
+/** "goes up by ₱999.99", "goes down by ₱560.00" or "stays as it is". */
+export function goesBy(minor: number, currencyCode: string): string {
+  if (minor === 0) return 'stays as it is';
+  return `goes ${minor > 0 ? 'up' : 'down'} by ${formatMoney(Math.abs(minor), currencyCode)}`;
+}
+
+/** What approving does, in words: "The budget goes up by ₱999.99 and the contract price goes up by ₱1,500.00". */
 export function effectSummary(
   budgetGrossMinor: number,
   priceDeltaMinor: number,
   currencyCode: string,
 ): string {
-  return effectParts(budgetGrossMinor, priceDeltaMinor, currencyCode).join(' · ');
+  const price = `the contract price ${goesBy(priceDeltaMinor, currencyCode)}`;
+  return `The budget ${goesBy(budgetGrossMinor, currencyCode)} and ${price}`;
+}
+
+/** The state a change order is in, with the one it was in before it was voided. */
+interface OrderState {
+  readonly status: ChangeOrderStatus;
+  readonly voidedFromStatus: ChangeOrderStatus | null;
+}
+
+/** How to speak of what a change does: only an approved one does it. */
+interface EffectWords {
+  readonly added: string;
+  readonly taken: string;
+  readonly lost: string;
+  readonly goes: string;
+  readonly stays: string;
+}
+
+const UNDECIDED: EffectWords = {
+  added: 'Would be added to',
+  taken: 'Would be taken off',
+  lost: 'Would come out of',
+  goes: 'would go',
+  stays: 'would stay as it is',
+};
+const IN_FORCE: EffectWords = {
+  added: 'Added to',
+  taken: 'Taken off',
+  lost: 'Comes out of',
+  goes: 'goes',
+  stays: 'stays as it is',
+};
+const REVERSED: EffectWords = {
+  added: 'Was added to',
+  taken: 'Was taken off',
+  lost: 'Came out of',
+  goes: 'went',
+  stays: 'stayed as it was',
+};
+const NEVER_COUNTED: EffectWords = {
+  added: 'Would have been added to',
+  taken: 'Would have been taken off',
+  lost: 'Would have come out of',
+  goes: 'would have gone',
+  stays: 'would have stayed as it was',
+};
+
+function effectWords({ status, voidedFromStatus }: OrderState): EffectWords {
+  switch (status) {
+    case 'Draft':
+    case 'Submitted':
+      return UNDECIDED;
+    case 'Approved':
+      return IN_FORCE;
+    case 'Rejected':
+      return NEVER_COUNTED;
+    case 'Voided':
+      return voidedFromStatus === 'Approved' ? REVERSED : NEVER_COUNTED;
+  }
+}
+
+/** What the change does to the budget before VAT, in the tense of its state: "would go up by ₱300,000.00". */
+export function budgetGoesBy(
+  order: OrderState & { readonly budgetEffectNetMinor: number },
+  currencyCode: string,
+): string {
+  const words = effectWords(order);
+  const minor = order.budgetEffectNetMinor;
+  if (minor === 0) return words.stays;
+  return `${words.goes} ${minor > 0 ? 'up' : 'down'} by ${formatMoney(Math.abs(minor), currencyCode)}`;
+}
+
+export interface EffectRow {
+  readonly label: string;
+  readonly amount: string;
+  /** The line the others add up to. */
+  readonly result: boolean;
+}
+
+/**
+ * What a change does, in the order it matters: to the budget, to the contract price, and to the margin the company keeps. The label says the
+ * direction and whether it counts yet, so an amount never needs a sign. Without a contract price there is no margin to speak of.
+ */
+export function effectRows(
+  order: OrderState & {
+    readonly budgetEffectGrossMinor: number;
+    readonly contractPriceDeltaMinor: number;
+    readonly marginEffectMinor?: number;
+  },
+  hasContractPrice: boolean,
+  currencyCode: string,
+): readonly EffectRow[] {
+  const words = effectWords(order);
+  const row = (minor: number, of: string, less = words.taken, result = false): EffectRow => ({
+    label:
+      minor === 0
+        ? `${of[0]!.toUpperCase()}${of.slice(1)}`
+        : `${minor > 0 ? words.added : less} ${of}`,
+    amount: minor === 0 ? 'No change' : formatMoney(Math.abs(minor), currencyCode),
+    result,
+  });
+  const rows = [
+    row(order.budgetEffectGrossMinor, 'the budget'),
+    row(order.contractPriceDeltaMinor, 'the contract price'),
+  ];
+  if (
+    order.marginEffectMinor !== undefined &&
+    (hasContractPrice || order.contractPriceDeltaMinor !== 0)
+  )
+    rows.push(row(order.marginEffectMinor, 'your margin', words.lost, true));
+  return rows;
 }
 
 export interface BaselineRow {
@@ -103,8 +220,8 @@ export interface BaselineView {
   readonly rows: readonly BaselineRow[];
   /** One line of plain words under the figures. */
   readonly sentence: string;
-  /** Submitted orders waiting for a decision, or null when there are none. */
-  readonly pending: string | null;
+  /** Submitted orders waiting for a decision and what they would change, or null when there are none. */
+  readonly pending: { readonly count: string; readonly effect: readonly string[] } | null;
   readonly reconciles: boolean;
 }
 
@@ -136,11 +253,14 @@ export function baselineView(baseline: BudgetBaseline, currencyCode: string): Ba
   const pending =
     baseline.pendingCount === 0
       ? null
-      : `${baseline.pendingCount} change order${baseline.pendingCount === 1 ? '' : 's'} waiting for approval: ${effectSummary(
-          baseline.pendingBudgetGrossMinor,
-          baseline.pendingContractPriceDeltaMinor,
-          currencyCode,
-        )} if approved.`;
+      : {
+          count: `${baseline.pendingCount} change order${baseline.pendingCount === 1 ? '' : 's'} waiting for approval`,
+          effect: effectParts(
+            baseline.pendingBudgetGrossMinor,
+            baseline.pendingContractPriceDeltaMinor,
+            currencyCode,
+          ),
+        };
   return { rows, sentence, pending, reconciles: baseline.reconciles };
 }
 

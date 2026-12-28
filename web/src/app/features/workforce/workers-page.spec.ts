@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -8,7 +8,6 @@ import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { PagedResult } from '../../core/api/paged-result';
 import { SessionState } from '../../core/session/session-state';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { buttonNamed, settle, text, texts } from '../../testing/dom';
 import { VIEWER_PERMISSIONS, pageOf, signInForTest } from '../../testing/session-fixture';
 import { HR_PERMISSIONS, annex, listItem, riverside, validationError } from './workforce.fixtures';
@@ -43,7 +42,6 @@ interface Options {
   readonly url?: string;
   readonly items?: readonly WorkerListItem[];
   readonly permissions?: readonly string[];
-  readonly tablet?: boolean;
   readonly assignMany?: Mock<Call>;
 }
 
@@ -66,10 +64,6 @@ async function open(options: Options = {}) {
         provide: WorkforceApi,
         useValue: { list, assignMany, projectChoices: () => of([riverside, annex]) },
       },
-      {
-        provide: Viewport,
-        useValue: { isTablet: signal(options.tablet ?? true), isDesktop: signal(true) },
-      },
     ],
   });
   await signInForTest(
@@ -89,62 +83,91 @@ async function open(options: Options = {}) {
   };
 }
 
-const tick = (root: HTMLElement, name: string) => {
-  const label = Array.from(root.querySelectorAll<HTMLLabelElement>('label.pick__label')).find(
-    (item) => item.textContent?.includes(name),
-  )!;
-  label.querySelector<HTMLInputElement>('input')!.click();
-};
+const rowsOf = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>('[aria-labelledby="workers-heading"] .rows > li'));
+const tick = (root: HTMLElement, name: string) =>
+  rowsOf(root)
+    .find((row) => row.textContent?.includes(name))!
+    .querySelector<HTMLInputElement>('input.tick')!
+    .click();
+/** The rows turn into tick boxes, to post several people together. */
+async function startPicking(root: HTMLElement, harness: RouterTestingHarness): Promise<void> {
+  buttonNamed(root, 'Post several to a project').click();
+  await settle(harness.fixture);
+}
+/** The ticked workers are posted from the bar at the bottom of the page. */
+async function postTicked(root: HTMLElement, harness: RouterTestingHarness): Promise<void> {
+  await settle(harness.fixture);
+  buttonNamed(root.querySelector('.action-bar')!, 'Post to a project').click();
+  await settle(harness.fixture);
+}
 
 describe('WorkersPage', () => {
-  it('shows who each worker is, where they are posted and their state, and no pay', async () => {
+  it('shows who each worker is, where they are posted and any state worth saying, and no pay', async () => {
     const { root } = await open({ permissions: HR_PERMISSIONS });
 
-    const rows = root.querySelectorAll('tbody tr');
-    expect(rows).toHaveLength(3);
-    expect(text(rows[0]!, 'th a')).toBe('Ana Bautista');
-    expect(text(rows[0]!, 'th .cell-sub')).toBe('W-005');
-    expect(texts(rows[0]!, 'td')).toContain('Helper');
-    expect(texts(rows[0]!, 'td')).toContain('Riverside Residences');
+    expect(text(root, '#workers-heading')).toBe('3 workers');
+    const rows = rowsOf(root);
+    expect(rows.map((row) => text(row, '.person__name'))).toEqual([
+      'Ana Bautista',
+      'Juan Dela Cruz',
+      'Lito Navarro',
+    ]);
+    expect(text(rows[0]!, '.person__sub')).toBe('Helper, W-005');
+    expect(rows[0]!.querySelector('a')!.getAttribute('href')).toBe('/workers/w5');
     // A worker with no posting says so in words.
-    expect(texts(rows[2]!, 'td')).toContain('Not posted to a project');
-    expect(text(rows[2]!, 'app-status-chip')).toBe('On leave');
+    expect(rows.map((row) => text(row, '.place'))).toEqual([
+      'Riverside Residences',
+      'Riverside Residences',
+      'Not posted to a project',
+    ]);
+    // Nearly everyone is active, so only another state is said.
+    expect(rows.map((row) => text(row, 'app-status-chip'))).toEqual(['', '', 'On leave']);
     // Pay never appears in the list, whoever is looking.
     expect(root.textContent).not.toMatch(/₱|per day|per hour|rate/i);
-  });
-
-  it('shows cards with the same facts on a phone', async () => {
-    const { root } = await open({ permissions: HR_PERMISSIONS, tablet: false });
-
-    expect(root.querySelector('table')).toBeNull();
-    const cards = root.querySelectorAll('.row-card');
-    expect(cards).toHaveLength(3);
-    expect(text(cards[1]!, '.row-card__title')).toBe('Juan Dela Cruz');
-    expect(text(cards[1]!, 'p')).toBe('W-001 · Foreman');
   });
 
   it('gives a person who can only look no tick boxes and no way to hire', async () => {
     const { root } = await open({ permissions: VIEWER_PERMISSIONS });
 
-    expect(root.querySelectorAll('tbody tr')).toHaveLength(3);
+    expect(rowsOf(root)).toHaveLength(3);
     expect(root.querySelectorAll('input[type="checkbox"]')).toHaveLength(0);
-    expect(
-      Array.from(root.querySelectorAll('a')).some((link) =>
-        link.textContent?.includes('Hire a worker'),
-      ),
-    ).toBe(false);
+    expect(texts(root, 'button')).not.toContain('Post several to a project');
+    expect(texts(root, 'a')).not.toContain('Hire a worker');
   });
 
-  it('offers hiring to a person who manages workers, and crew posting only once someone is ticked', async () => {
+  it('offers hiring to a person who manages workers, and posting several once asked for', async () => {
     const { root, harness } = await open({ permissions: HR_PERMISSIONS });
 
     expect(buttonNamed(root, 'Hire a worker').getAttribute('href')).toBe('/workers/new');
-    expect(root.querySelector('.selection-bar')).toBeNull();
+    expect(root.querySelector('input.tick')).toBeNull();
+
+    await startPicking(root, harness);
+    expect(text(root, '#workers-heading')).toBe('Tick the workers to post');
+    // Nothing is offered until someone is ticked, and a row to tick is not a link that leaves the page.
+    expect(root.querySelector('.action-bar')).toBeNull();
+    expect(root.querySelector('.person--link')).toBeNull();
 
     tick(root, 'Ana Bautista');
     await settle(harness.fixture);
-    expect(text(root, '.selection-bar__count')).toBe('1 worker selected');
-    expect(buttonNamed(root, 'Assign selected to a project')).toBeTruthy();
+    expect(text(root, '.action-bar__text')).toBe('1 worker selected');
+  });
+
+  it('ticks everyone on the page at once, and forgets the ticks when the person cancels', async () => {
+    const { root, harness } = await open({ permissions: HR_PERMISSIONS });
+    await startPicking(root, harness);
+
+    tick(root, 'Everyone on this page');
+    await settle(harness.fixture);
+    expect(text(root, '.action-bar__text')).toBe('3 workers selected');
+    expect(root.querySelectorAll('.person--picked')).toHaveLength(3);
+
+    buttonNamed(root, 'Cancel').click();
+    await settle(harness.fixture);
+    expect(root.querySelector('.action-bar')).toBeNull();
+    expect(root.querySelectorAll('.person--link')).toHaveLength(3);
+    await startPicking(root, harness);
+    expect(root.querySelectorAll('.person--picked')).toHaveLength(0);
   });
 
   it('asks the server for the chosen status, project and page, and keeps them in the address', async () => {
@@ -166,11 +189,10 @@ describe('WorkersPage', () => {
     expect(router.url).toBe('/workers?status=Suspended&project=p1&search=ana');
   });
 
-  it('folds the rarely used statuses under Former workers, one tap away, and says what the tick boxes are for', async () => {
+  it('folds the rarely used statuses under Former workers, one tap away', async () => {
     const { root, harness, router } = await open({ permissions: HR_PERMISSIONS });
 
     expect(texts(root, '.filter-chip')).toEqual(['All', 'Active', 'On leave', 'Suspended', 'Former workers']);
-    expect(root.textContent).toContain('Tick workers to post several to a project at once.');
 
     buttonNamed(root, 'Former workers').click();
     await settle(harness.fixture);
@@ -202,14 +224,13 @@ describe('WorkersPage', () => {
 describe('WorkersPage crew posting', () => {
   it('names how many are selected and opens the dialog for the crew', async () => {
     const { root, harness } = await open({ permissions: HR_PERMISSIONS });
+    await startPicking(root, harness);
 
     tick(root, 'Ana Bautista');
     tick(root, 'Juan Dela Cruz');
     await settle(harness.fixture);
-
-    expect(text(root, '.selection-bar__count')).toBe('2 workers selected');
-    buttonNamed(root, 'Assign selected to a project').click();
-    await settle(harness.fixture);
+    expect(text(root, '.action-bar__text')).toBe('2 workers selected');
+    await postTicked(root, harness);
 
     expect(text(root, 'app-assign-dialog .dialog__title')).toBe('Assign 2 workers to a project');
   });
@@ -226,13 +247,11 @@ describe('WorkersPage crew posting', () => {
       ),
     );
     const { root, harness } = await open({ permissions: HR_PERMISSIONS, assignMany });
-
+    await startPicking(root, harness);
     tick(root, 'Ana Bautista');
     tick(root, 'Juan Dela Cruz');
     tick(root, 'Lito Navarro');
-    await settle(harness.fixture);
-    buttonNamed(root, 'Assign selected to a project').click();
-    await settle(harness.fixture);
+    await postTicked(root, harness);
 
     const select = root.querySelector<HTMLSelectElement>('app-assign-dialog select')!;
     select.value = 'p1';
@@ -260,7 +279,7 @@ describe('WorkersPage crew posting', () => {
     ]);
     expect(text(root, 'app-assign-dialog .alert__text')).toContain('Nothing was changed.');
     // The selection is kept so the person can take the refused workers out and try again.
-    expect(text(root, '.selection-bar__count')).toBe('3 workers selected');
+    expect(text(root, '.action-bar__text')).toBe('3 workers selected');
     // The refusal list is not repeated in a second, general error.
     expect(root.querySelectorAll('app-assign-dialog app-api-error-alert .alert')).toHaveLength(0);
   });
@@ -268,10 +287,9 @@ describe('WorkersPage crew posting', () => {
   it('posts the crew, clears the selection and reloads the list when the server accepts', async () => {
     const assignMany = stub(() => of([]));
     const { root, harness, list } = await open({ permissions: HR_PERMISSIONS, assignMany });
+    await startPicking(root, harness);
     tick(root, 'Ana Bautista');
-    await settle(harness.fixture);
-    buttonNamed(root, 'Assign selected to a project').click();
-    await settle(harness.fixture);
+    await postTicked(root, harness);
     const calls = list.mock.calls.length;
 
     const select = root.querySelector<HTMLSelectElement>('app-assign-dialog select')!;
@@ -282,17 +300,18 @@ describe('WorkersPage crew posting', () => {
 
     expect(assignMany).toHaveBeenCalledTimes(1);
     expect(root.querySelector('app-assign-dialog')).toBeNull();
-    expect(root.querySelector('.selection-bar')).toBeNull();
+    // The page is a list of workers again, read afresh.
+    expect(root.querySelector('.action-bar')).toBeNull();
+    expect(root.querySelector('input.tick')).toBeNull();
     expect(list.mock.calls.length).toBeGreaterThan(calls);
   });
 
   it('asks for a project before sending anything', async () => {
     const assignMany = stub(() => of([]));
     const { root, harness } = await open({ permissions: HR_PERMISSIONS, assignMany });
+    await startPicking(root, harness);
     tick(root, 'Ana Bautista');
-    await settle(harness.fixture);
-    buttonNamed(root, 'Assign selected to a project').click();
-    await settle(harness.fixture);
+    await postTicked(root, harness);
 
     buttonNamed(root, 'Assign worker').click();
     await settle(harness.fixture);

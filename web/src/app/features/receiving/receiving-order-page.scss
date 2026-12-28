@@ -2,80 +2,49 @@
   display: block;
 }
 
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.summary__info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.summary__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.lines {
+// One thing on the order: its name, how much is still to come, and a bar for how much of it is here.
+.item {
   display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 14px;
+
+  app-ruler {
+    grid-column: 1 / -1;
+    margin-block: 4px;
+  }
 }
 
-.line {
-  padding-block: var(--space-2);
-  border-top: 1px solid var(--color-border);
-}
-
-.line:first-child {
-  border-top: 0;
-}
-
-.line__main {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.line__number {
-  flex: none;
-  min-width: 1.5rem;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.line__text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.line__description {
+.item__name {
+  font-size: var(--text-md);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-// An item that has all arrived reads as settled (muted); one still to come keeps the normal text colour.
-.line__done {
-  color: var(--color-text-muted);
-}
-
-.line--void .line__description,
-.line--void .line__text > p {
-  color: var(--color-text-muted);
-}
-
-.line__void {
-  margin-left: var(--space-1);
-  font-size: var(--text-sm);
+.item__left {
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+// Something that has all arrived reads as settled; one still to come keeps the normal text colour.
+.item__left--done,
+.item__words {
+  color: var(--color-text-muted);
+}
+
+.item__words {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+}
+
+.delivery {
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 48rem) {
+  .item {
+    padding-inline: 20px;
+  }
 }

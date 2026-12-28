@@ -2,105 +2,9 @@
   display: block;
 }
 
-.summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.summary__info {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.summary__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.reason {
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-// Order details use the shared label-over-value grid. The totals read as a short money table: label left, amount right.
-.totals {
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-}
-
-.totals > div {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-1) var(--space-3);
-  padding-block: var(--space-1);
-}
-
-.totals dt {
-  color: var(--color-text-muted);
-}
-
-.totals dd {
-  margin: 0;
-  font-weight: 600;
-  text-align: right;
-}
-
-.totals .totals__main dd {
-  font-size: var(--text-lg);
-}
-
-.lines {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .line {
-  padding-block: var(--space-2);
-  border-top: 1px solid var(--color-border);
-}
-
-.line:first-child {
-  border-top: 0;
-}
-
-.line__main {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-
-.line__number {
-  flex: none;
-  min-width: 1.5rem;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.line__text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.line__description {
-  font-weight: 600;
+  align-items: start;
   overflow-wrap: anywhere;
-}
-
-.line__total {
-  flex: none;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
 }
 
 .line__over {
@@ -108,18 +12,13 @@
   font-weight: 600;
 }
 
-// An invoice that ran ahead of the delivery is advice, not an error: it is said in words and bold, in the normal text colour.
+// A bill that ran ahead of the delivery is advice, not an error: it is said in words and bold, in the normal text colour.
 .line__ahead {
+  font-size: var(--text-sm);
   font-weight: 600;
-  overflow-wrap: anywhere;
 }
 
-.line__flow {
-  overflow-wrap: anywhere;
-}
-
-.line--void .line__description,
-.line--void .line__text > p {
+.line--void p {
   color: var(--color-text-muted);
 }
 
@@ -129,10 +28,41 @@
   font-weight: 600;
 }
 
+.totals {
+  padding: 6px 14px;
+  border-top: 1px solid var(--color-border);
+
+  > div {
+    padding: 6px 0;
+    border-bottom: 0;
+  }
+}
+
+.facts > div {
+  padding: 6px 0;
+  border-bottom: 0;
+}
+
+.facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.notes {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .history {
   display: grid;
   gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .totals {
+    padding-inline: 20px;
+  }
 }

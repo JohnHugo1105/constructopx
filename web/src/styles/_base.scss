@@ -9,6 +9,14 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  // Room for the bars that stay on screen, so a control reached with the keyboard is never left under one of them.
+  scroll-padding-block: calc(var(--header-height) + var(--space-2))
+    calc(var(--bottom-chrome) + var(--space-2));
+}
+
+// A page that keeps its own steps on screen, above the navigation, needs that much more.
+html:has(.action-bar, .form__actions--sticky) {
+  scroll-padding-bottom: calc(var(--bottom-chrome) + 4.75rem);
 }
 
 body {
@@ -35,19 +43,29 @@ body {
 
 :where(h1, h2, h3, h4) {
   line-height: var(--leading-tight);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 :where(h1) {
   font-size: var(--text-xl);
+  letter-spacing: -0.012em;
 }
 
 :where(h2) {
   font-size: var(--text-lg);
+  letter-spacing: -0.008em;
 }
 
 :where(h3) {
-  font-size: var(--text-base);
+  font-size: var(--text-md);
+}
+
+:where(b, strong) {
+  font-weight: 600;
+}
+
+:where(p) {
+  text-wrap: pretty;
 }
 
 :where(ul[class], ol[class]) {
@@ -72,6 +90,7 @@ body {
 :where(button, input, select, textarea) {
   font: inherit;
   color: inherit;
+  letter-spacing: inherit;
 }
 
 // Visible focus on everything a person can reach with the keyboard.
@@ -121,13 +140,27 @@ body {
   font-size: var(--text-sm);
 }
 
-.text-right {
-  text-align: right;
-}
-
 .money {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+// Figures beside a ruler or a chart mark.
+.condensed {
+  font-stretch: var(--stretch-condensed);
+}
+
+// The same words, shorter on a phone.
+@media (max-width: 47.99rem) {
+  .wide-only {
+    display: none !important;
+  }
+}
+
+@media (min-width: 48rem) {
+  .phone-only {
+    display: none !important;
+  }
 }
 
 // A vertical rhythm helper.
@@ -157,8 +190,24 @@ body {
   gap: var(--space-2);
 }
 
+// A page whose last part is a bar that stays in reach (.action-bar): a column, so the bar may stick through the whole page.
+.stack--flow {
+  display: flex;
+  flex-direction: column;
+
+  > * {
+    min-width: 0;
+  }
+}
+
 .stack--loose {
-  gap: var(--space-6);
+  gap: var(--space-4);
+}
+
+@media (min-width: 48rem) {
+  .stack--loose {
+    gap: 22px;
+  }
 }
 
 // A wrapping row.
@@ -167,6 +216,46 @@ body {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+}
+
+// Two columns once there is room: the main list and a narrow side column beside it.
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+// Nothing to say or do about the record: no empty cell, and no gap for one.
+.split > .split__lead:empty {
+  display: none;
+}
+
+@media (min-width: 48rem) {
+  .split {
+    gap: 22px;
+  }
+}
+
+@media (min-width: 68.75rem) {
+  .split {
+    grid-template-columns: minmax(0, 1fr) 356px;
+  }
+
+  // Where a record stands and what to do about it: first in the page and on a phone, beside the rest on a wide screen.
+  .split > .split__lead {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .split:has(> .split__lead:empty) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .split > .split__lead + * {
+    grid-row: 1;
+    grid-column: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

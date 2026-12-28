@@ -13,7 +13,7 @@ export interface CategoryPresentation {
 /** How each category looks and reads, in one place: the list, the detail page and the forms always agree. */
 export const CATEGORY: Record<InventoryCategory, CategoryPresentation> = {
   Consumable: { label: 'Consumable', plural: 'Consumables', icon: 'stock' },
-  Tool: { label: 'Tool', plural: 'Tools', icon: 'pencil' },
+  Tool: { label: 'Tool', plural: 'Tools', icon: 'tool' },
   Equipment: { label: 'Equipment', plural: 'Equipment', icon: 'sliders' },
   Machinery: { label: 'Machinery', plural: 'Machinery', icon: 'construction' },
 };
@@ -78,7 +78,29 @@ export function balanceName(balance: StockBalance): string {
   return balance.location === 'Warehouse' ? WAREHOUSE_NAME : (balance.projectName ?? 'A project');
 }
 
-/** One compact place chip for a balance: "Warehouse 14". */
+/** "Warehouse 14": how many are in one place. */
 export function balanceLabel(balance: StockBalance): string {
   return `${balanceName(balance)} ${formatQuantity(balance.quantity)}`;
+}
+
+/** Every place that holds some, in one line: "Warehouse 14, Riverside Residences 10". */
+export function placesWords(balances: readonly StockBalance[]): string {
+  return balances.length > 0 ? balances.map(balanceLabel).join(', ') : 'No stock anywhere';
+}
+
+/** What an item is, under its name: "Machinery, Komatsu, serial PC200-8-A41127". Only a retired item says its state. */
+export function itemWords(item: {
+  readonly category: InventoryCategory;
+  readonly status: InventoryItemStatus;
+  readonly brand: string | null;
+  readonly serialNumber: string | null;
+}): string {
+  return [
+    CATEGORY[item.category].label,
+    item.brand,
+    item.serialNumber ? `serial ${item.serialNumber}` : null,
+    item.status === 'Retired' ? 'retired' : null,
+  ]
+    .filter(Boolean)
+    .join(', ');
 }

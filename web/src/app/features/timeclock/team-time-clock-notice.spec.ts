@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { Observable, of } from 'rxjs';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
-import { buttonNamed, settle, text } from '../../testing/dom';
+import { settle, text } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { TeamTimeClockNotice } from './team-time-clock-notice';
 import { TimeClockApi } from './timeclock-api';
@@ -45,12 +45,9 @@ describe('TeamTimeClockNotice', () => {
     });
 
     expect(call).toHaveBeenCalledWith('p1');
-    expect(text(root, '.alert__title')).toBe(
-      'Time clock scans wait for review on 2 days, from 31 Oct 2026',
-    );
-    expect(buttonNamed(root, 'Review time clock scans').getAttribute('href')).toBe(
-      '/time-clock/p1',
-    );
+    expect(text(root, '.list-row__title')).toBe('Time clock scans to review');
+    expect(text(root, '.list-row__sub')).toBe('2 days, from 31 Oct 2026');
+    expect(root.querySelector('a')!.getAttribute('href')).toBe('/time-clock/p1');
   });
 
   it('shows nothing when nothing waits, and asks nothing for someone who does not confirm scans', async () => {
@@ -77,6 +74,6 @@ describe('TeamTimeClockNotice', () => {
       [Permission.attendanceWrite],
     );
     expect(call).not.toHaveBeenCalled();
-    expect(root.querySelector('app-alert')).toBeNull();
+    expect(root.querySelector('a')).toBeNull();
   });
 });

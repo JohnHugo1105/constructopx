@@ -1,13 +1,13 @@
 import {
   LineDraft,
   buildRequest,
+  currentBps,
   draftBps,
   fieldText,
   isChanged,
   isLowering,
   percentProblem,
   placeServerErrors,
-  steppedText,
 } from './progress-draft';
 import { COLUMNS_ID, FOOTINGS_ID, lineFixture } from './testing/progress-fixtures';
 
@@ -60,20 +60,12 @@ describe('percentProblem and isLowering', () => {
   });
 });
 
-describe('steppedText', () => {
-  it('moves by 5 points from the saved percent or from what is typed', () => {
-    expect(steppedText(footings, undefined, 1)).toBe('55');
-    expect(steppedText(footings, undefined, -1)).toBe('45');
-    expect(steppedText(footings, draft('57.5'), 1)).toBe('62.5');
-  });
-
-  it('stays between 0 and 100', () => {
-    expect(steppedText(lineFixture({ percentBps: 9800 }), undefined, 1)).toBe('100');
-    expect(steppedText(lineFixture({ percentBps: 200 }), undefined, -1)).toBe('0');
-  });
-
-  it('starts from the saved percent when the typed text is not a percent', () => {
-    expect(steppedText(footings, draft('abc'), 1)).toBe('55');
+describe('currentBps', () => {
+  it('stands at what is typed, and at the saved percent while that is not a percent yet', () => {
+    expect(currentBps(footings, undefined)).toBe(5000);
+    expect(currentBps(footings, draft('57.5'))).toBe(5750);
+    expect(currentBps(footings, draft('0'))).toBe(0);
+    expect(currentBps(footings, draft('abc'))).toBe(5000);
   });
 });
 

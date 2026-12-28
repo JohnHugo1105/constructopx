@@ -62,7 +62,7 @@ rotate any credential that was ever real, and do not reuse that signing key.
   again after every release that adds tables (it names tables that do not exist yet and says so).
 * **Demo data.** The development seeder uses a published demo password only while the API listens on this machine alone; otherwise it needs
   `Seeding__DemoPassword` or adds nothing. It never runs outside Development.
-* **Time clock machines** can be limited to the networks they send from (Administration, Time clocks); the list shows where each last sent
+* **Time clock machines** can be limited to the networks they send from (Company, Time clocks); the list shows where each last sent
   from. A copied key is then useless from anywhere else.
 * **Backups are encrypted** with a public certificate before they leave the database host; the private key is never on the server
   (`docs/operations/backup-and-restore.md`). Keep the private key in the password manager and a second offline copy: without it a backup

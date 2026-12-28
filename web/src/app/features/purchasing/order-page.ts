@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -5,24 +6,28 @@ import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
-import { formatDate, formatDateTime } from '../../shared/presentation/business-time';
+import { formatDate, formatDateTime, todayIn } from '../../shared/presentation/business-time';
+import { daysLate, lateWords, presentDelivery } from '../../shared/presentation/delivery';
 import { formatMoney } from '../../shared/presentation/money';
+import { orderContents } from '../../shared/presentation/order-contents';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { ConfirmDialog } from '../../shared/ui/dialog/confirm-dialog';
+import { MoreMenu } from '../../shared/ui/menu/more-menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { ReasonDialog } from '../../shared/ui/reason-dialog/reason-dialog';
+import { Viewport } from '../../shared/ui/viewport/viewport';
 import { CloseOrderDialog } from './close-order-dialog';
+import { OrderFitFacts } from './order-fit';
 import { PurchasingApi } from './purchasing-api';
 import {
   aheadOfDeliveryNote,
   formatQuantity,
   invoicedSummary,
   lineFlow,
-  presentDelivery,
   presentStatus,
 } from './purchasing-presentation';
 import { RecordDeliveryDialog } from './record-delivery-dialog';
@@ -32,17 +37,20 @@ import { Discussion } from '../collaboration/discussion';
 type Dialog = 'approve' | 'cancel' | 'close' | 'receive' | 'voidDelivery';
 
 /**
- * One purchase order: who it is to and what for, its lines with what has been invoiced against each, the invoices matched to it,
- * and the next step. The one primary button is Approve for a person who may approve a draft; editing a draft, cancelling and
- * closing are quieter. Every figure arrives from the server. An action the person may not take, or the order's state does not
- * allow, is not shown.
+ * One purchase order, named by what was ordered: where it stands, what approving it would do to the budget, its lines with what was
+ * delivered and billed for each, and the next step. The one primary button is Approve for a person who may approve a draft; editing a
+ * draft, closing and cancelling are quieter. On a phone the step stays in reach at the bottom of the screen. Every figure arrives from the
+ * server. An action the person may not take, or the order's state does not allow, is not shown.
  */
 @Component({
   selector: 'app-order-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     PageHeader,
     Button,
+    MoreMenu,
+    OrderFitFacts,
     Alert,
     ApiErrorAlert,
     Skeleton,
@@ -64,6 +72,7 @@ export class OrderPage {
   private readonly api = inject(PurchasingApi);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
+  protected readonly viewport = inject(Viewport);
 
   protected readonly order = signal<PurchaseOrder | null>(null);
   protected readonly loading = signal(true);
@@ -92,6 +101,23 @@ export class OrderPage {
     () => this.canRecordCosts() && this.order()?.status === 'Approved' && !(this.order()?.projectArchived ?? false),
   );
 
+  /** Whether it fits the budget matters while the order can still be decided on, and only to people who see costs. */
+  protected readonly showFit = computed(
+    () =>
+      this.order()?.status === 'Draft' &&
+      !this.order()?.projectArchived &&
+      this.session.can(Permission.costsRead),
+  );
+  protected readonly hasSteps = computed(
+    () =>
+      this.showApprove() ||
+      this.showReceive() ||
+      this.showRecordInvoice() ||
+      this.showEdit() ||
+      this.showClose() ||
+      this.showCancel(),
+  );
+
   protected readonly view = computed(() => {
     const order = this.order();
     if (!order) return null;
@@ -105,10 +131,20 @@ export class OrderPage {
     ].filter((line): line is string => line !== null);
     const started = order.status === 'Approved' || order.status === 'Closed';
     const anyReceived = order.lines.some((line) => line.receivedQuantity > 0);
+    const late = order.status === 'Approved' ? daysLate(order, todayIn(timeZone)) : 0;
+    const contents = {
+      number: order.number,
+      firstLine: order.lines[0]?.description,
+      lineCount: order.lines.length,
+    };
     return {
+      title: orderContents(contents),
+      about: `${contents.firstLine ? `${order.number} from ` : 'From '}${order.supplierName}, for ${order.projectName}`,
       status: presentStatus(order.status),
       orderDate: formatDate(order.orderDate),
-      expectedDate: order.expectedDate ? formatDate(order.expectedDate) : null,
+      expectedDate: order.expectedDate
+        ? [formatDate(order.expectedDate), late > 0 ? lateWords(late) : ''].filter(Boolean).join(', ')
+        : null,
       net: money(order.netMinor),
       vat: money(order.vatMinor),
       gross: money(order.grossMinor),
@@ -118,11 +154,12 @@ export class OrderPage {
       showCommitted: order.status === 'Approved',
       history,
       reason: order.status === 'Cancelled' ? order.cancelReason : order.status === 'Closed' ? order.closeReason : null,
-      delivery: presentDelivery(order.deliveryState),
-      showDelivery: started && order.receiptCount > 0,
+      delivery: presentDelivery(order.deliveryState, late),
+      // How far the delivery is shows once something has arrived, or as soon as it is late.
+      showDelivery: late > 0 || (started && order.receiptCount > 0),
+      showReceipts: started && order.receiptCount > 0,
       lines: order.lines.map((line) => ({
         id: line.id,
-        number: line.lineNumber,
         description: line.description,
         detail: `${formatQuantity(line.quantity)} ${line.unit} at ${money(line.unitCostMinor)}`,
         total: money(line.grossMinor),
@@ -136,7 +173,7 @@ export class OrderPage {
         id: receipt.id,
         void: receipt.status === 'Void',
         title: receipt.deliveryReceiptNumber
-          ? `${formatDate(receipt.receivedDate)} · ${receipt.deliveryReceiptNumber}`
+          ? `${formatDate(receipt.receivedDate)}, ${receipt.deliveryReceiptNumber}`
           : formatDate(receipt.receivedDate),
         items: receipt.lines
           .map((line) => `${formatQuantity(line.quantity)} ${line.unit} ${line.description}`)
@@ -151,10 +188,10 @@ export class OrderPage {
       moreReceipts: order.receiptCount > order.receipts.length ? order.receiptCount - order.receipts.length : 0,
       invoices: order.invoices.map((invoice) => ({
         id: invoice.costEntryId,
-        date: formatDate(invoice.entryDate),
-        supplier: invoice.sourceDealer,
-        number: invoice.invoiceNumber,
-        line: invoice.lineNumber,
+        title: [invoice.invoiceNumber, invoice.sourceDealer].filter(Boolean).join(', '),
+        about: order.lines.length > 1
+          ? `${formatDate(invoice.entryDate)}, for ${invoice.description}`
+          : formatDate(invoice.entryDate),
         amount: money(invoice.grossMinor),
       })),
       moreInvoices: order.invoiceCount > order.invoices.length ? order.invoiceCount - order.invoices.length : 0,

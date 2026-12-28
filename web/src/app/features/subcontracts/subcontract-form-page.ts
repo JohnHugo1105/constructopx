@@ -83,142 +83,151 @@ import { Subcontract, SubcontractTerms } from './subcontracts.models';
         <a appButton routerLink="/subcontracts">Back to subcontracts</a>
       </app-empty-state>
     } @else {
-      <form class="form form-card" [formGroup]="form" (ngSubmit)="save()" #formElement>
-        @if (error(); as problem) {
-          <app-api-error-alert
-            [error]="problem"
-            [extra]="extra()"
-            [allowRetry]="problem.status === 409"
-            reloadLabel="Reload"
-            (reload)="reload()"
-          />
-        }
+      <div class="card form-card">
+        <form class="form" [formGroup]="form" (ngSubmit)="save()" #formElement>
+          @if (error(); as problem) {
+            <app-api-error-alert
+              [error]="problem"
+              [extra]="extra()"
+              [allowRetry]="problem.status === 409"
+              reloadLabel="Reload"
+              (reload)="reload()"
+            />
+          }
 
-        <app-form-field
-          label="Subcontractor"
-          [control]="form.controls.subcontractorId"
-          requiredMessage="Choose the supplier doing the work."
-        >
-          <select appControl formControlName="subcontractorId">
-            <option value="" disabled>Choose a supplier</option>
-            @for (firm of firms(); track firm.id) {
-              <option [value]="firm.id">{{ firm.name }}</option>
-            }
-          </select>
-        </app-form-field>
-
-        <div class="form__row">
           <app-form-field
-            label="Project"
-            [control]="form.controls.projectId"
-            requiredMessage="Choose the project."
+            label="Subcontractor"
+            [control]="form.controls.subcontractorId"
+            requiredMessage="Choose the supplier doing the work."
           >
-            <select appControl formControlName="projectId">
-              <option value="" disabled>Choose a project</option>
-              @for (project of projects(); track project.id) {
-                <option [value]="project.id">{{ project.name }}</option>
+            <select appControl formControlName="subcontractorId">
+              <option value="" disabled>Choose a supplier</option>
+              @for (firm of firms(); track firm.id) {
+                <option [value]="firm.id">{{ firm.name }}</option>
               }
             </select>
           </app-form-field>
-          @if (subProjects().length > 0) {
+
+          <div class="form__row">
             <app-form-field
-              label="Sub-project"
-              [optional]="true"
-              [control]="form.controls.subProjectId"
+              label="Project"
+              [control]="form.controls.projectId"
+              requiredMessage="Choose the project."
             >
-              <select appControl formControlName="subProjectId">
-                <option value="">The whole project</option>
-                @for (sub of subProjects(); track sub.id) {
-                  <option [value]="sub.id">{{ sub.name }}</option>
+              <select appControl formControlName="projectId">
+                <option value="" disabled>Choose a project</option>
+                @for (project of projects(); track project.id) {
+                  <option [value]="project.id">{{ project.name }}</option>
                 }
               </select>
             </app-form-field>
-          }
-        </div>
-
-        <app-form-field
-          label="Scope of work"
-          [control]="form.controls.title"
-          requiredMessage="Say what work is being given."
-        >
-          <input
-            appControl
-            formControlName="title"
-            maxlength="200"
-            autocomplete="off"
-            placeholder="Electrical rough-in, Tower A"
-          />
-        </app-form-field>
-
-        <app-form-field
-          label="Contract sum"
-          [control]="form.controls.contractSumMinor"
-          requiredMessage="Enter the contract sum."
-        >
-          <app-money-input formControlName="contractSumMinor" />
-        </app-form-field>
-
-        <app-field-group label="The contract sum" [control]="form.controls.vatTreatment">
-          <div class="choice-list">
-            @for (choice of vatChoices; track choice.value) {
-              <label class="choice">
-                <input type="radio" formControlName="vatTreatment" [value]="choice.value" />
-                <span class="choice__text"
-                  ><span class="choice__label">{{ choice.label }}</span></span
-                >
-              </label>
+            @if (subProjects().length > 0) {
+              <app-form-field
+                label="Sub-project"
+                [optional]="true"
+                [control]="form.controls.subProjectId"
+              >
+                <select appControl formControlName="subProjectId">
+                  <option value="">The whole project</option>
+                  @for (sub of subProjects(); track sub.id) {
+                    <option [value]="sub.id">{{ sub.name }}</option>
+                  }
+                </select>
+              </app-form-field>
             }
           </div>
-        </app-field-group>
 
-        <app-form-field
-          label="Count the cost under"
-          [optional]="true"
-          hint="The part of the project budget this work is compared with. Leave it empty if it does not fit one."
-          [control]="form.controls.wbsCode"
-        >
-          <select appControl formControlName="wbsCode">
-            <option value="">Not assigned to a division</option>
-            @for (division of workItems(); track division.number) {
-              <optgroup [label]="division.mainScope">
-                @for (scope of division.scopes; track scope.code) {
-                  <option [value]="scope.code">{{ scope.code }} {{ scope.name }}</option>
-                }
-              </optgroup>
-            }
-          </select>
-        </app-form-field>
-
-        <div class="form__row">
           <app-form-field
-            label="Retention"
-            hint="Held back from each claim until the work is complete."
-            [control]="form.controls.retentionBps"
-            requiredMessage="Enter the retention, 0% if none."
+            label="Scope of work"
+            [control]="form.controls.title"
+            requiredMessage="Say what work is being given."
           >
-            <app-percent-input formControlName="retentionBps" />
+            <input
+              appControl
+              formControlName="title"
+              maxlength="200"
+              autocomplete="off"
+              placeholder="Electrical rough-in, Tower A"
+            />
           </app-form-field>
+
           <app-form-field
-            label="Withholding tax"
-            hint="Withheld from each payment, on the amount before VAT."
-            [control]="form.controls.withholdingBps"
-            requiredMessage="Enter the withholding tax, 0% if none."
+            label="Contract sum"
+            [control]="form.controls.contractSumMinor"
+            requiredMessage="Enter the contract sum."
           >
-            <app-percent-input formControlName="withholdingBps" />
+            <app-money-input formControlName="contractSumMinor" />
           </app-form-field>
-        </div>
 
-        <app-form-field label="Notes" [optional]="true" [control]="form.controls.notes">
-          <textarea appControl formControlName="notes" rows="3" maxlength="500"></textarea>
-        </app-form-field>
+          <app-field-group label="The contract sum" [control]="form.controls.vatTreatment">
+            <div class="choice-list">
+              @for (choice of vatChoices; track choice.value) {
+                <label class="choice">
+                  <input
+                    type="radio"
+                    name="vatTreatment"
+                    formControlName="vatTreatment"
+                    [value]="choice.value"
+                  />
+                  <span class="choice__text"
+                    ><span class="choice__label">{{ choice.label }}</span></span
+                  >
+                </label>
+              }
+            </div>
+          </app-field-group>
 
-        <div class="form__actions form__actions--sticky">
-          <a appButton [routerLink]="id() ? ['/subcontracts', id()] : ['/subcontracts']">Cancel</a>
-          <button appButton variant="primary" type="submit" [busy]="saving()">
-            Save draft subcontract
-          </button>
-        </div>
-      </form>
+          <app-form-field
+            label="Count the cost under"
+            [optional]="true"
+            hint="The part of the project budget this work is compared with. Leave it empty if it does not fit one."
+            [control]="form.controls.wbsCode"
+          >
+            <select appControl formControlName="wbsCode">
+              <option value="">Not assigned to a division</option>
+              @for (division of workItems(); track division.number) {
+                <optgroup [label]="division.mainScope">
+                  @for (scope of division.scopes; track scope.code) {
+                    <option [value]="scope.code">{{ scope.code }} {{ scope.name }}</option>
+                  }
+                </optgroup>
+              }
+            </select>
+          </app-form-field>
+
+          <div class="form__row">
+            <app-form-field
+              label="Retention"
+              hint="Held back from each claim until the work is complete."
+              [control]="form.controls.retentionBps"
+              requiredMessage="Enter the retention, 0% if none."
+            >
+              <app-percent-input formControlName="retentionBps" />
+            </app-form-field>
+            <app-form-field
+              label="Withholding tax"
+              hint="Withheld from each payment, on the amount before VAT."
+              [control]="form.controls.withholdingBps"
+              requiredMessage="Enter the withholding tax, 0% if none."
+            >
+              <app-percent-input formControlName="withholdingBps" />
+            </app-form-field>
+          </div>
+
+          <app-form-field label="Notes" [optional]="true" [control]="form.controls.notes">
+            <textarea appControl formControlName="notes" rows="3" maxlength="500"></textarea>
+          </app-form-field>
+
+          <div class="form__actions form__actions--sticky">
+            <a appButton [routerLink]="id() ? ['/subcontracts', id()] : ['/subcontracts']"
+              >Cancel</a
+            >
+            <button appButton variant="primary" type="submit" [busy]="saving()">
+              Save draft subcontract
+            </button>
+          </div>
+        </form>
+      </div>
     }
   `,
 })

@@ -40,7 +40,7 @@ public sealed class TimeClockPunchService(ITimePunchRepository punches, ITimeClo
         // A machine with a list of allowed networks is refused from anywhere else, before anything it sent is read or kept.
         if (!device.MaySendFrom(origin.Address))
             throw new AccessRefusedException($"This time clock sent scans from {origin.Address}, which is not one of the networks it is allowed to use, so nothing was kept. " +
-                "Ask your administrator to check its allowed networks under Administration, Time clocks.");
+                "Ask your administrator to check its allowed networks under Company, Time clocks.");
         await devices.TouchLastSeenAsync(device.Id, now, origin.Address == RequestOrigins.Unknown ? null : origin.Address, cancellationToken);
         var organization = await organizations.GetCurrentAsync(cancellationToken);
         var project = await reader.ProjectAsync(device.ProjectId, cancellationToken) ?? throw new NotFoundException("that project");

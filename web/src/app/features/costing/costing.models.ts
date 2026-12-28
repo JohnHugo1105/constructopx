@@ -24,6 +24,8 @@ export interface MoneyTotals {
 /** A page of rows plus the totals of the whole filtered set. */
 export interface TotaledPage<T> extends PagedResult<T> {
   readonly totals: MoneyTotals;
+  /** How many voided rows match the same filters, whether they are listed or not. */
+  readonly voidedCount: number;
 }
 
 /** What a budget line and a cost entry have in common. */
@@ -178,12 +180,20 @@ export interface Figures {
   readonly health: Health;
 }
 
-export interface WbsSummary extends Figures {
+/** What approved orders and awarded subcontracts still promise for one slice of the budget, and what is free once that is counted. */
+export interface OrderedFigures {
+  readonly committedMinor: number;
+  /** Budget minus actual minus committed: negative means more is spent and promised than budgeted. */
+  readonly forecastRemainingMinor: number;
+  readonly forecastHealth: Health;
+}
+
+export interface WbsSummary extends Figures, OrderedFigures {
   readonly wbsCode: string | null;
   readonly name: string;
 }
 
-export interface DivisionSummary extends Figures {
+export interface DivisionSummary extends Figures, OrderedFigures {
   /** Null for lines with no classification (named "Unclassified"). */
   readonly division: number | null;
   readonly name: string;

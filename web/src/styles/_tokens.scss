@@ -1,30 +1,33 @@
 // Design tokens. Every colour, space, size and shadow in the app comes from here, so light and dark share one set of names.
 // All text/background pairs below were measured at 4.5:1 or better (3:1 for borders and focus), in both themes.
 // No gradients anywhere: scripts/check-no-gradients.mjs fails the build.
+//
+// The look is a construction drawing: a quiet page, white sheets with a thin line round them, and one deep blue panel per page that
+// carries the answer and a measured ruler. Blue is the only action colour; green, amber and red only ever mean a state.
 
 :root {
   color-scheme: light dark;
 
-  // Brand: a confident blue.
+  // Brand: the action colour.
   --color-brand: #1d4fd7;
   --color-brand-hover: #1740b0;
   --color-on-brand: #ffffff;
-  --color-brand-soft: #e6edfc;
+  --color-brand-soft: #e5ecfd;
   --color-brand-text: #1d4fd7;
 
   // Neutrals.
-  --color-bg: #f4f6f9;
+  --color-bg: #f1f4f9;
   --color-surface: #ffffff;
-  --color-surface-2: #eef1f5;
-  --color-border: #d3dae3;
-  --color-border-strong: #7a8696;
-  --color-text: #142030;
-  --color-text-muted: #475569;
-  --color-overlay: rgb(10 18 30 / 55%);
+  --color-surface-2: #e9eef6;
+  --color-border: #d5dde9;
+  --color-border-strong: #74839a;
+  --color-text: #0f203c;
+  --color-text-muted: #485872;
+  --color-overlay: rgb(9 20 42 / 55%);
 
   // Semantic. Each has a text/icon colour, a soft background and a border.
   --color-success: #17653a;
-  --color-success-soft: #e3f4ea;
+  --color-success-soft: #e1f3e8;
   --color-success-border: #9fd3b4;
   --color-warning: #8a4b00;
   --color-warning-soft: #fdf0d9;
@@ -35,24 +38,52 @@
   --color-on-danger: #ffffff;
   --color-info: #0b5cad;
   --color-info-soft: #e4f0fb;
-  --color-info-border: #99c5ee;
 
-  // Budget health. Always shown with an icon and words, never colour alone.
-  --health-on-track: var(--color-success);
-  --health-on-track-soft: var(--color-success-soft);
-  --health-near-limit: var(--color-warning);
-  --health-near-limit-soft: var(--color-warning-soft);
-  --health-over-budget: var(--color-danger);
-  --health-over-budget-soft: var(--color-danger-soft);
-  --health-unbudgeted: #5b5a8a;
+  // Work without a budget. The other states of a budget use the colours above, always with an icon and words.
+  --health-unbudgeted: #55548a;
   --health-unbudgeted-soft: #ecebf6;
+  --health-unbudgeted-border: #c3c1e2;
+
+  // The lead panel: one deep blue sheet per page, with white text in both themes.
+  --panel-bg: #0d3570;
+  --panel-raise: #1a4a8c;
+  --panel-line: #6f97d1;
+  --panel-text: #ffffff;
+  --panel-muted: #c6d7f1;
+
+  // The ruler on a light surface: what a length of the bar stands for.
+  --ruler-solid: #123f82;
+  --ruler-soft: #7fa6df;
+  --ruler-faint: #d3dff0;
+  --ruler-over: #cf3b2f;
+  --ruler-over-back: #fbdcd7;
+  --ruler-open: #ffffff;
+  --ruler-edge: #a9b8cd;
+  --ruler-tick: #74839a;
+  --ruler-ink: #0f203c;
+  --ruler-muted: #485872;
+  --ruler-raise: #eef2f8;
+
+  // Chart lines, told apart by name as well as colour.
+  --chart-plan: #8190a5;
+  --chart-done: #1d4fd7;
+  --chart-spent: #c2570c;
+
+  // The dark message at the bottom of the screen, the same in both themes.
+  --toast-bg: #10213d;
+  --toast-raise: #22375c;
+  --toast-border: #3d5479;
+  --toast-text: #ffffff;
+  --toast-muted: #c6d7f1;
+  --toast-success: #8fe0b0;
+  --toast-danger: #ffb4ab;
 
   // Focus ring: 3px, at least 3:1 against both the page and the control.
   --color-focus: #1d4fd7;
   --focus-ring-width: 3px;
 
   // Inline caret for native selects (a data URI cannot read variables, so each theme carries its own).
-  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+  --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23485872' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
 
   // Spacing: a 4/8 scale.
   --space-1: 4px;
@@ -65,80 +96,125 @@
   --space-10: 40px;
   --space-12: 48px;
 
-  // Type.
-  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  // Type. The condensed cut is for figures that sit on a ruler or a chart, where a label must stay beside its mark.
+  --font-sans:
+    'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  --stretch-condensed: 75%;
   --text-xs: 0.8125rem;
   --text-sm: 0.875rem;
-  --text-base: 1rem;
-  --text-lg: 1.125rem;
-  --text-xl: 1.25rem;
-  --text-2xl: 1.5rem;
-  --text-3xl: 1.875rem;
+  --text-base: 0.9375rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2rem;
   --leading-tight: 1.3;
   --leading-normal: 1.5;
 
-  // Shape and depth.
+  // Shape and depth. Cards lie flat; only menus, side panels and messages are raised.
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
   --radius-pill: 999px;
-  --shadow-1: 0 1px 2px rgb(16 24 40 / 8%), 0 1px 1px rgb(16 24 40 / 4%);
-  --shadow-2: 0 4px 14px rgb(16 24 40 / 12%);
-  --shadow-3: 0 16px 40px rgb(16 24 40 / 22%);
+  --shadow-2: 0 6px 20px rgb(9 20 42 / 16%);
+  --shadow-3: 0 14px 44px rgb(9 20 42 / 26%);
 
-  // Layout.
+  // Layout. The phone's bottom bar gives way to the side rail at 48rem; the rail opens to its full width at 68.75rem.
   --header-height: 56px;
   --bottom-nav-height: 64px;
-  --rail-width: 248px;
-  --content-max: 72rem;
+  --rail-width: 0px;
+  --content-max: 76rem;
+  --page-gutter: var(--space-3);
   --touch-target: 44px;
+  --field-height: 48px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
+  // What a bar that sticks to the bottom of the screen has to clear.
+  --bottom-chrome: calc(var(--bottom-nav-height) + var(--safe-bottom));
 
   // Motion: working screens stay fast.
   --duration-fast: 120ms;
   --duration-base: 200ms;
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (min-width: 48rem) {
+  :root {
+    --header-height: 70px;
+    --bottom-nav-height: 0px;
+    --bottom-chrome: 0px;
+    --rail-width: 92px;
+    --page-gutter: var(--space-6);
+  }
+}
+
+@media (min-width: 68.75rem) {
+  :root {
+    --rail-width: 236px;
+    --page-gutter: var(--space-8);
+  }
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-brand: #7aa5ff;
-    --color-brand-hover: #9bbcff;
-    --color-on-brand: #07142e;
-    --color-brand-soft: #1b2c4d;
-    --color-brand-text: #8db1ff;
+    --color-brand: #7ea6ff;
+    --color-brand-hover: #a3c0ff;
+    --color-on-brand: #07152f;
+    --color-brand-soft: #1b2f57;
+    --color-brand-text: #8fb2ff;
 
-    --color-bg: #0d131a;
-    --color-surface: #151e28;
-    --color-surface-2: #1c2733;
-    --color-border: #2a3846;
-    --color-border-strong: #7d8da0;
-    --color-text: #e7ecf2;
-    --color-text-muted: #a3b1c1;
+    --color-bg: #0b121c;
+    --color-surface: #131d2b;
+    --color-surface-2: #1c2838;
+    --color-border: #2a394d;
+    --color-border-strong: #8294ac;
+    --color-text: #e8eef7;
+    --color-text-muted: #a9b8cc;
     --color-overlay: rgb(0 0 0 / 65%);
 
-    --color-success: #5fd08a;
-    --color-success-soft: #12301f;
-    --color-success-border: #276a43;
-    --color-warning: #f0b254;
-    --color-warning-soft: #3a2a0c;
-    --color-warning-border: #805a1c;
-    --color-danger: #ff8f86;
-    --color-danger-soft: #3d1916;
-    --color-danger-border: #8a3a34;
+    --color-success: #69d394;
+    --color-success-soft: #11301f;
+    --color-success-border: #2a6d46;
+    --color-warning: #f1b75f;
+    --color-warning-soft: #38290d;
+    --color-warning-border: #805c20;
+    --color-danger: #ff9a90;
+    --color-danger-soft: #3c1a17;
+    --color-danger-border: #8c3f38;
     --color-on-danger: #2b0a07;
     --color-info: #78bdf5;
     --color-info-soft: #0f2c45;
-    --color-info-border: #2b6290;
 
-    --health-unbudgeted: #b3b1e8;
+    --health-unbudgeted: #bab8ec;
     --health-unbudgeted-soft: #27264a;
+    --health-unbudgeted-border: #4b4a80;
 
-    --color-focus: #9bbcff;
+    --panel-bg: #0f3063;
+    --panel-raise: #1b4684;
+    --panel-line: #6b92ca;
 
-    --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a3b1c1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+    --ruler-solid: #d7e5ff;
+    --ruler-soft: #6f98d8;
+    --ruler-faint: #2b4263;
+    --ruler-over: #ff8b7c;
+    --ruler-over-back: #4a211d;
+    --ruler-open: #131d2b;
+    --ruler-edge: #4b607c;
+    --ruler-tick: #8294ac;
+    --ruler-ink: #e8eef7;
+    --ruler-muted: #a9b8cc;
+    --ruler-raise: #1c2838;
 
-    --shadow-1: 0 1px 2px rgb(0 0 0 / 40%);
-    --shadow-2: 0 4px 14px rgb(0 0 0 / 45%);
-    --shadow-3: 0 16px 40px rgb(0 0 0 / 60%);
+    --chart-plan: #7f8fa6;
+    --chart-done: #5f8df2;
+    --chart-spent: #d9702c;
+
+    --color-focus: #a3c0ff;
+
+    --select-caret: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a9b8cc' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+
+    --shadow-2: 0 6px 20px rgb(0 0 0 / 45%);
+    --shadow-3: 0 14px 44px rgb(0 0 0 / 60%);
   }
 }

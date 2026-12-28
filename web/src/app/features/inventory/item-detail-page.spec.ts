@@ -8,9 +8,19 @@ import { Observable, Subject, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { ApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
+import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { Viewport } from '../../shared/ui/viewport/viewport';
-import { buttonNamed, flushMicrotasks, settle, text, texts, type } from '../../testing/dom';
+import {
+  buttonNamed,
+  flushMicrotasks,
+  openMore,
+  settle,
+  stepsOf,
+  text,
+  texts,
+  type,
+} from '../../testing/dom';
 import { VIEWER_PERMISSIONS, pageOf, signInForTest } from '../../testing/session-fixture';
 import { InventoryApi } from './inventory-api';
 import {
@@ -40,7 +50,7 @@ interface Options {
   readonly history?: readonly StockMovement[];
   readonly historyTotal?: number;
   readonly permissions?: readonly string[];
-  readonly tablet?: boolean;
+  readonly phone?: boolean;
   readonly url?: string;
   readonly get?: Mock<Call>;
   readonly api?: Record<string, Mock<Call>>;
@@ -74,7 +84,7 @@ async function open(options: Options = {}) {
       { provide: InventoryApi, useValue: api },
       {
         provide: Viewport,
-        useValue: { isTablet: signal(options.tablet ?? true), isDesktop: signal(true) },
+        useValue: { isTablet: signal(!options.phone), isDesktop: signal(!options.phone) },
       },
     ],
   });
@@ -100,13 +110,15 @@ async function open(options: Options = {}) {
 type View = Awaited<ReturnType<typeof open>>;
 
 const readOnly = { permissions: VIEWER_PERMISSIONS };
-const buttonsIn = (root: HTMLElement) => texts(root, '.summary__actions .btn');
-const openMore = async (view: View) => {
-  buttonNamed(view.root, 'More').click();
-  await settle(view.harness.fixture);
-};
-const menuItems = (root: HTMLElement) => texts(root, '.menu__panel .menu__item');
-const rowsOf = (root: HTMLElement) => root.querySelectorAll('tbody tr');
+/** "Warehouse 14 pc" for each place that holds some. */
+const placesIn = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('[aria-labelledby="where-heading"] .facts > div')).map(
+    (place) => `${text(place, 'dt')} ${text(place, 'dd')}`,
+  );
+const totalOf = (root: HTMLElement) => text(root, '.verdict__amount');
+const about = (root: HTMLElement) => text(root, '.page-header__description');
+const rowsOf = (root: HTMLElement) => root.querySelectorAll<HTMLElement>('.movement');
+const reverseIn = (row: HTMLElement) => row.querySelector<HTMLButtonElement>('button');
 const submit = async (view: View) => {
   view.root.querySelector<HTMLButtonElement>('dialog button[type="submit"]')!.click();
   await settle(view.harness.fixture);
@@ -130,40 +142,61 @@ describe('ItemDetailPage: what it shows', () => {
     expect(movements).toHaveBeenCalledWith('item-hammer', 1, 25);
   });
 
-  it('shows what it is, the total, and where it is as chips with the unit', async () => {
+  it('shows what it is, how many there are and where, with the unit', async () => {
     const { root } = await open();
 
-    expect(texts(root, '.summary__info app-status-chip')).toEqual(['Tool', 'Active']);
-    expect(text(root, '.summary__info')).toContain('Stanley');
-    expect(text(root, '.total')).toBe('24 pc in total');
-    expect(texts(root, '#where-heading ~ div .place')).toEqual([
-      'Warehouse 14 pc',
-      'Riverside Residences 10 pc',
-    ]);
-    expect(text(root, '.card')).toContain('₱450.00 each, including VAT');
+    expect(text(root, 'h1')).toBe('Claw hammer 16 oz');
+    // "Active" is the normal state, so nothing says it.
+    expect(about(root)).toBe('Tool, Stanley');
+    expect(totalOf(root)).toBe('24 pc');
+    expect(placesIn(root)).toEqual(['Warehouse 14 pc', 'Riverside Residences 10 pc']);
+    expect(text(root, '.verdict')).toContain('₱450.00 each, including VAT');
     expect(root.querySelector('app-alert')).toBeNull();
   });
 
-  it('shows the serial number of a single piece, and no zero or empty chips for an item with nothing left', async () => {
+  it('shows the serial number of a single piece, and no zero or empty place for an item with nothing left', async () => {
     const { root } = await open({ item: excavator() });
-    expect(text(root, '.summary__info')).toContain('Komatsu · Serial PC200-8-A41127');
-    expect(text(root, '.total')).toBe('1 unit in total');
+    expect(about(root)).toBe('Machinery, Komatsu, serial PC200-8-A41127');
+    expect(totalOf(root)).toBe('1 unit');
 
     TestBed.resetTestingModule();
     const empty = await open({
       item: hammers({ totalQuantity: 0, balances: [] }),
     });
-    expect(empty.root.querySelector('.total')).toBeNull();
-    expect(text(empty.root, '.places__none')).toBe('No stock anywhere');
+    expect(totalOf(empty.root)).toBe('No stock anywhere');
+    expect(placesIn(empty.root)).toEqual([]);
   });
 
-  it('keeps purchase details one step away, in a disclosure', async () => {
+  it('says there is no cost on record only to those who would see one', async () => {
+    const unpriced = hammers({ unitCostMinor: 0 });
+    const reader = await open({ item: unpriced, ...readOnly });
+    expect(reader.root.textContent).toContain('No cost on record');
+    TestBed.resetTestingModule();
+
+    // The API gives a warehouse keeper no price of any item, so its absence says nothing.
+    const keeper = await open({
+      item: unpriced,
+      permissions: [Permission.inventoryRead, Permission.inventoryManage],
+    });
+    expect(keeper.root.textContent).not.toMatch(/cost/i);
+  });
+
+  it('keeps the purchase details in their own panel', async () => {
     const { root } = await open();
 
-    const details = root.querySelector('details')!;
-    expect(text(details, 'summary')).toBe('Purchase details');
+    const details = root.querySelector('[aria-labelledby="purchase-heading"]')!;
+    expect(text(details, 'h2')).toBe('Purchase details');
     expect(texts(details, 'dt')).toEqual(['Purchased', 'Supplier', 'Invoice number']);
     expect(texts(details, 'dd')).toEqual(['1 Jun 2026', 'Hardware Hub', 'HH-1001']);
+  });
+
+  it('puts the history before the purchase details on a phone, with the steps in reach at the bottom', async () => {
+    const { root, harness } = await open({ phone: true });
+
+    expect(texts(root, '.split h2')).toEqual(['Where it is', 'History', 'Purchase details']);
+    expect(root.querySelector('.verdict__steps')).toBeNull();
+    expect(text(root, '.action-bar .btn--primary')).toBe('Move stock');
+    expect((await stepsOf(harness.fixture)).length).toBeGreaterThan(1);
   });
 
   it('says plainly when the item cannot be found, and offers a way back instead of a retry', async () => {
@@ -224,56 +257,38 @@ describe('ItemDetailPage: the history', () => {
     ...HAMMER_HISTORY.slice(1),
   ];
 
-  it('lists each line newest first: type, from and to by name, quantity with unit, who, note and the charge', async () => {
+  it('lists each line newest first: what happened, how much, when and by whom, the charge and the note', async () => {
     const { root } = await open({ history: full });
 
     const rows = rowsOf(root);
     expect(rows).toHaveLength(5);
-    expect(text(rows[0]!, 'th')).toBe('2 Sep 2026');
-    expect(text(rows[0]!, 'app-status-chip')).toBe('Transfer');
-    expect(text(rows[0]!, '.route')).toBe('From Warehouse → to Riverside Residences');
-    expect(text(rows[0]!, 'td.num')).toBe('4 pc');
-    expect(texts(rows[0]!, 'td')[2]).toBe('Wilson Warehouse-Keeper');
-    expect(texts(rows[0]!, '.cell-sub')).toEqual([
+    expect(text(rows[0]!, '.list-row__title')).toBe('Moved from Warehouse to Riverside Residences');
+    expect(text(rows[0]!, '.list-row__end')).toBe('4 pc');
+    expect(texts(rows[0]!, '.list-row__sub')).toEqual([
+      '2 Sep 2026, recorded by Wilson Warehouse-Keeper',
       'Charged ₱1,800.00 to Riverside Residences',
       'Note: For the slab pour',
     ]);
-    // A count and a purchase name the side outside the system by what it is.
-    expect(text(rows[3]!, 'app-status-chip')).toBe('Count');
-    expect(text(rows[3]!, '.route')).toBe('From Warehouse → to Stock count');
-    expect(text(rows[4]!, 'app-status-chip')).toBe('Purchase');
-    expect(text(rows[4]!, '.route')).toBe('From Supplier → to Warehouse');
+    // A count and a purchase say what happened, not a side outside the system.
+    expect(text(rows[3]!, '.list-row__title')).toBe('Count found fewer at Warehouse');
+    expect(text(rows[4]!, '.list-row__title')).toBe('Received into Warehouse');
   });
 
   it('marks a line that was reversed, so nobody has to guess', async () => {
     const { root } = await open({ history: full });
 
-    expect(texts(rowsOf(root)[2]!, 'app-status-chip')).toEqual(['Transfer', 'Reversed']);
-    expect(texts(rowsOf(root)[0]!, 'app-status-chip')).toEqual(['Transfer']);
+    const rows = Array.from(rowsOf(root));
+    expect(rows.map((row) => text(row, 'app-status-chip'))).toEqual(['', '', 'Reversed', '', '']);
+    expect(rows[2]!.classList).toContain('list-row--void');
   });
 
   it('shows read-only people the history, with the Reversed marker, and nothing to click', async () => {
     const { root } = await open({ history: full, ...readOnly });
 
     expect(rowsOf(root)).toHaveLength(5);
-    expect(texts(rowsOf(root)[2]!, 'app-status-chip')).toEqual(['Transfer', 'Reversed']);
-    expect(root.querySelector('tbody .btn')).toBeNull();
+    expect(text(rowsOf(root)[2]!, 'app-status-chip')).toBe('Reversed');
+    expect(root.querySelector('.movement button')).toBeNull();
     expect(root.querySelector('.why-not')).toBeNull();
-    expect(root.querySelector('thead th .visually-hidden')).toBeNull();
-  });
-
-  it('shows cards on a phone, with the same words', async () => {
-    const { root } = await open({ history: full, tablet: false });
-
-    expect(root.querySelector('table')).toBeNull();
-    const cards = root.querySelectorAll('.row-card');
-    expect(cards).toHaveLength(5);
-    expect(text(cards[0]!, 'app-status-chip')).toBe('Transfer');
-    expect(text(cards[0]!, '.route')).toBe('From Warehouse → to Riverside Residences');
-    expect(text(cards[0]!, '.row-card__quantity')).toBe('4 pc');
-    expect(cards[0]!.textContent).toContain('Charged ₱1,800.00 to Riverside Residences');
-    expect(cards[0]!.textContent).toContain('Recorded by Wilson Warehouse-Keeper');
-    expect(texts(cards[2]!, 'app-status-chip')).toEqual(['Transfer', 'Reversed']);
   });
 
   it('offers Reverse only on lines that can be reversed, and says why on the ones that cannot', async () => {
@@ -281,18 +296,19 @@ describe('ItemDetailPage: the history', () => {
 
     const rows = rowsOf(root);
     // The charged transfer, the count and the purchase can be reversed.
-    for (const index of [0, 3, 4]) expect(rows[index]!.querySelector('.btn')).not.toBeNull();
+    for (const index of [0, 3, 4]) expect(reverseIn(rows[index]!)).not.toBeNull();
     // A reversal cannot be reversed, and says so in plain words.
-    expect(rows[1]!.querySelector('.btn')).toBeNull();
+    expect(reverseIn(rows[1]!)).toBeNull();
     expect(text(rows[1]!, '.why-not')).toBe(NOT_REVERSIBLE.reversal);
     // A line that was already reversed carries its marker and no button.
-    expect(rows[2]!.querySelector('.btn')).toBeNull();
+    expect(reverseIn(rows[2]!)).toBeNull();
+    expect(rows[2]!.querySelector('.why-not')).toBeNull();
   });
 
   it('names each Reverse button after its line, for screen readers', async () => {
     const { root } = await open({ history: full });
 
-    expect(rowsOf(root)[0]!.querySelector('.btn')!.getAttribute('aria-label')).toBe(
+    expect(reverseIn(rowsOf(root)[0]!)!.getAttribute('aria-label')).toBe(
       'Reverse the transfer of 4 pc on 2 Sep 2026',
     );
   });
@@ -313,9 +329,9 @@ describe('ItemDetailPage: who can act', () => {
   it('leads people who manage stock with Move stock, and folds the rest under More', async () => {
     const view = await open();
 
-    expect(buttonsIn(view.root)).toEqual(['Move stock', 'More']);
-    await openMore(view);
-    expect(menuItems(view.root)).toEqual([
+    expect(texts(view.root, '.verdict__steps .btn--primary')).toEqual(['Move stock']);
+    expect(await stepsOf(view.harness.fixture)).toEqual([
+      'Move stock',
       'Receive more stock',
       'Count stock',
       'Write off',
@@ -329,8 +345,8 @@ describe('ItemDetailPage: who can act', () => {
   it('never offers to restock a single piece', async () => {
     const view = await open({ item: excavator() });
 
-    await openMore(view);
-    expect(menuItems(view.root)).toEqual([
+    expect(await stepsOf(view.harness.fixture)).toEqual([
+      'Move stock',
       'Count stock',
       'Write off',
       'Retire item',
@@ -339,12 +355,12 @@ describe('ItemDetailPage: who can act', () => {
   });
 
   it('shows people who can only read stock no action at all', async () => {
-    const { root } = await open({ ...readOnly });
+    const { root, harness } = await open({ ...readOnly });
 
-    expect(root.querySelector('.summary__actions')).toBeNull();
+    expect(await stepsOf(harness.fixture)).toEqual([]);
     expect(root.querySelector('app-menu')).toBeNull();
     expect(texts(root, 'button')).not.toContain('Move stock');
-    expect(text(root, '.total')).toBe('24 pc in total');
+    expect(totalOf(root)).toBe('24 pc');
     expect(rowsOf(root)).toHaveLength(2);
   });
 });
@@ -378,12 +394,14 @@ describe('ItemDetailPage: a retired item', () => {
   ];
 
   it('says it is retired and why, and offers no movement or edit action', async () => {
-    const { root } = await open({ item: retired, history });
+    const { root, harness } = await open({ item: retired, history });
 
-    expect(texts(root, '.summary__info app-status-chip')).toEqual(['Machinery', 'Retired']);
-    expect(text(root, 'app-alert .alert__title')).toBe("It can't be moved, counted or edited");
-    expect(text(root, 'app-alert')).toContain('Reason: Engine failed beyond repair.');
-    expect(root.querySelector('.summary__actions')).toBeNull();
+    expect(about(root)).toBe('Machinery, Komatsu, serial PC200-8-A41127, retired');
+    expect(text(root, 'app-alert .alert__title')).toBe('This item is retired');
+    expect(text(root, 'app-alert')).toContain(
+      "It can't be moved, counted or edited. Reason: Engine failed beyond repair.",
+    );
+    expect(await stepsOf(harness.fixture)).toEqual([]);
     expect(root.querySelector('app-menu')).toBeNull();
     expect(root.textContent).not.toContain('Move stock');
     expect(root.textContent).not.toContain('Edit details');
@@ -393,8 +411,8 @@ describe('ItemDetailPage: a retired item', () => {
     const { root } = await open({ item: retired, history });
 
     const rows = rowsOf(root);
-    expect(text(rows[0]!, '.btn')).toBe('Reverse');
-    expect(rows[1]!.querySelector('.btn')).toBeNull();
+    expect(text(rows[0]!, 'button')).toBe('Reverse');
+    expect(reverseIn(rows[1]!)).toBeNull();
     expect(text(rows[1]!, '.why-not')).toBe(NOT_REVERSIBLE.retired);
     expect(text(root, 'app-alert')).toContain(
       'Only its write-off can be reversed, from the history below.',
@@ -404,10 +422,10 @@ describe('ItemDetailPage: a retired item', () => {
   it('shows a reader the retirement without the hint about reversing', async () => {
     const { root } = await open({ item: retired, history, ...readOnly });
 
-    expect(texts(root, '.summary__info app-status-chip')).toEqual(['Machinery', 'Retired']);
+    expect(text(root, 'app-alert .alert__title')).toBe('This item is retired');
     expect(text(root, 'app-alert')).toContain("It can't be moved, counted or edited");
     expect(text(root, 'app-alert')).not.toContain('Only its write-off can be reversed');
-    expect(root.querySelector('tbody .btn')).toBeNull();
+    expect(root.querySelector('.movement button')).toBeNull();
   });
 });
 
@@ -435,10 +453,7 @@ describe('ItemDetailPage: after an action', () => {
       expect.objectContaining({ quantity: 4, version: 3 }),
     );
     // The balances come from the answer, not from a second request for the item ...
-    expect(texts(view.root, '#where-heading ~ div .place')).toEqual([
-      'Warehouse 10 pc',
-      'Riverside Residences 14 pc',
-    ]);
+    expect(placesIn(view.root)).toEqual(['Warehouse 10 pc', 'Riverside Residences 14 pc']);
     expect(view.get).toHaveBeenCalledTimes(1);
     // ... and the history is fetched again from its newest line.
     expect(view.movements).toHaveBeenCalledTimes(2);
@@ -467,10 +482,7 @@ describe('ItemDetailPage: after an action', () => {
     // The server has answered, but the newest history has not arrived: the page still shows the old state, and the dialog
     // is still there, busy, so the move cannot be sent twice.
     expect(transfer).toHaveBeenCalledTimes(1);
-    expect(texts(view.root, '#where-heading ~ div .place')).toEqual([
-      'Warehouse 14 pc',
-      'Riverside Residences 10 pc',
-    ]);
+    expect(placesIn(view.root)).toEqual(['Warehouse 14 pc', 'Riverside Residences 10 pc']);
     expect(rowsOf(view.root)).toHaveLength(2);
     expect(view.root.querySelector('dialog')).not.toBeNull();
     expect(view.root.querySelector('dialog button[type="submit"]')!.getAttribute('aria-busy')).toBe(
@@ -486,10 +498,7 @@ describe('ItemDetailPage: after an action', () => {
     await flushMicrotasks(4);
     await settle(view.harness.fixture);
 
-    expect(texts(view.root, '#where-heading ~ div .place')).toEqual([
-      'Warehouse 10 pc',
-      'Riverside Residences 14 pc',
-    ]);
+    expect(placesIn(view.root)).toEqual(['Warehouse 10 pc', 'Riverside Residences 14 pc']);
     expect(rowsOf(view.root)).toHaveLength(3);
     expect(view.root.querySelector('dialog')).toBeNull();
   });
@@ -520,12 +529,9 @@ describe('ItemDetailPage: after an action', () => {
     await flushMicrotasks(4);
     await settle(view.harness.fixture);
 
-    expect(texts(view.root, '#where-heading ~ div .place')).toEqual([
-      'Warehouse 10 pc',
-      'Riverside Residences 14 pc',
-    ]);
+    expect(placesIn(view.root)).toEqual(['Warehouse 10 pc', 'Riverside Residences 14 pc']);
     expect(view.root.querySelector('dialog')).toBeNull();
-    expect(text(view.root, '#history-heading ~ app-api-error-alert')).toContain('Reference: ref-3');
+    expect(text(view.root, '.split app-api-error-alert')).toContain('Reference: ref-3');
   });
 
   it('sends the next action with the version of the answer, not the one the page opened with', async () => {
@@ -540,8 +546,7 @@ describe('ItemDetailPage: after an action', () => {
     type(view.root, 'dialog app-number-input input', '4');
     await submit(view);
 
-    await openMore(view);
-    buttonNamed(view.root, 'Count stock').click();
+    buttonNamed(await openMore(view.harness.fixture), 'Count stock').click();
     await settle(view.harness.fixture);
     await choosePlace(view, 'place', 'warehouse');
     type(view.root, 'dialog app-number-input input', '9');
@@ -590,7 +595,7 @@ describe('ItemDetailPage: after an action', () => {
       'move-transfer',
       expect.objectContaining({ reason: 'Moved to the wrong site', version: 3 }),
     );
-    expect(texts(view.root, '#where-heading ~ div .place')).toEqual(['Warehouse 24 pc']);
+    expect(placesIn(view.root)).toEqual(['Warehouse 24 pc']);
     expect(view.movements).toHaveBeenCalledTimes(2);
     expect(view.toast.toasts().at(-1)?.message).toBe('Movement reversed.');
   });
@@ -608,10 +613,7 @@ describe('ItemDetailPage: after an action', () => {
     await submit(view);
 
     expect(text(view.root, 'dialog app-api-error-alert')).toContain(message);
-    expect(texts(view.root, '#where-heading ~ div .place')).toEqual([
-      'Warehouse 14 pc',
-      'Riverside Residences 10 pc',
-    ]);
+    expect(placesIn(view.root)).toEqual(['Warehouse 14 pc', 'Riverside Residences 10 pc']);
     expect(view.movements).toHaveBeenCalledTimes(1);
   });
 
@@ -642,10 +644,7 @@ describe('ItemDetailPage: after an action', () => {
 
     expect(view.get).toHaveBeenCalledTimes(2);
     expect(view.movements).toHaveBeenCalledTimes(2);
-    expect(texts(view.root, '#where-heading ~ div .place')).toEqual([
-      'Warehouse 12 pc',
-      'Riverside Residences 10 pc',
-    ]);
+    expect(placesIn(view.root)).toEqual(['Warehouse 12 pc', 'Riverside Residences 10 pc']);
     // The dialog is still open, its alert is gone and it now shows what is really in the warehouse.
     expect(view.root.querySelector('dialog app-api-error-alert .alert')).toBeNull();
     expect(texts(view.root, 'dialog select[formControlName="from"] option')).toContain(
@@ -662,8 +661,7 @@ describe('ItemDetailPage: after an action', () => {
   it('explains what to do first when someone tries to retire an item that still has stock', async () => {
     const view = await open();
 
-    await openMore(view);
-    buttonNamed(view.root, 'Retire item').click();
+    buttonNamed(await openMore(view.harness.fixture), 'Retire item').click();
     await settle(view.harness.fixture);
 
     expect(text(view.root, 'dialog h2')).toBe('Retire this item?');

@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { whenAskedToRecord } from '../../core/navigation/start-recording';
 import { ToastService } from '../../core/notifications/toast-service';
 import { SessionState } from '../../core/session/session-state';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
-import { Control } from '../../shared/ui/form-field/control';
 import { Icon } from '../../shared/ui/icon/icon';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
@@ -25,8 +25,8 @@ interface ScopeChoice {
 
 /**
  * Tasks: the work given to you (the default) or by you, Open first with the overdue and soonest due on top. "Add task" is the one primary
- * action. The state and the project are folded under "Filters" until wanted; an Administrator can also see every task. Tapping a task
- * opens it with its discussion. A task never shows an amount: it points at the record that does.
+ * action. One row of choices narrows the list: whose tasks (an Administrator can also see every task), their state and the project.
+ * Tapping a task opens it with its discussion. A task never shows an amount: it points at the record that does.
  */
 @Component({
   selector: 'app-tasks-page',
@@ -40,7 +40,6 @@ interface ScopeChoice {
     Skeleton,
     StatusChip,
     ApiErrorAlert,
-    Control,
     TaskFormDialog,
   ],
   providers: [TaskListState],
@@ -54,74 +53,59 @@ interface ScopeChoice {
     </app-page-header>
 
     <div class="stack">
-      <div class="toolbar">
-        <div class="filter-chips" role="group" aria-label="Whose tasks">
-          @for (choice of scopes(); track choice.value) {
-            <button
-              type="button"
-              class="filter-chip"
-              [attr.aria-pressed]="state.query.values().scope === choice.value"
-              (click)="state.query.set({ scope: choice.value })"
-            >
-              {{ choice.label }}
-            </button>
-          }
-        </div>
-        <button
-          appButton
-          type="button"
-          [attr.aria-expanded]="filtersOpen()"
-          aria-controls="task-filters"
-          (click)="toggleFilters()"
-        >
-          <app-icon name="sliders" [size]="18" />
-          Filters
-        </button>
-      </div>
-
-      @if (filtersOpen()) {
-        <div id="task-filters" class="filters">
+      <div class="filter-chips" role="group" aria-label="Filter tasks">
+        @for (choice of scopes(); track choice.value) {
+          <button
+            type="button"
+            class="filter-chip"
+            [attr.aria-pressed]="state.query.values().scope === choice.value"
+            (click)="state.query.set({ scope: choice.value })"
+          >
+            {{ choice.label }}
+          </button>
+        }
+        <label>
+          <span class="visually-hidden">Show</span>
+          <select
+            class="input filter-pick"
+            [class.filter-pick--on]="state.query.values().status !== 'Open'"
+            #statusSelect
+            (change)="state.query.set({ status: asStatus(statusSelect.value) })"
+          >
+            @for (choice of statuses; track choice.value) {
+              <option
+                [value]="choice.value"
+                [selected]="state.query.values().status === choice.value"
+              >
+                {{ choice.label }}
+              </option>
+            }
+          </select>
+        </label>
+        @if (projects().length > 0) {
           <label>
-            <span class="filters__label">Show</span>
+            <span class="visually-hidden">Filter by project</span>
             <select
-              appControl
-              #statusSelect
-              (change)="state.query.set({ status: asStatus(statusSelect.value) })"
+              class="input filter-pick"
+              [class.filter-pick--on]="state.query.values().project !== ''"
+              #projectSelect
+              (change)="state.query.set({ project: projectSelect.value })"
             >
-              @for (choice of statuses; track choice.value) {
+              <option value="" [selected]="state.query.values().project === ''">
+                All projects
+              </option>
+              @for (project of projects(); track project.id) {
                 <option
-                  [value]="choice.value"
-                  [selected]="state.query.values().status === choice.value"
+                  [value]="project.id"
+                  [selected]="state.query.values().project === project.id"
                 >
-                  {{ choice.label }}
+                  {{ project.name }}
                 </option>
               }
             </select>
           </label>
-          @if (projects().length > 0) {
-            <label>
-              <span class="filters__label">Project</span>
-              <select
-                appControl
-                #projectSelect
-                (change)="state.query.set({ project: projectSelect.value })"
-              >
-                <option value="" [selected]="state.query.values().project === ''">
-                  All projects
-                </option>
-                @for (project of projects(); track project.id) {
-                  <option
-                    [value]="project.id"
-                    [selected]="state.query.values().project === project.id"
-                  >
-                    {{ project.name }}
-                  </option>
-                }
-              </select>
-            </label>
-          }
-        </div>
-      }
+        }
+      </div>
 
       @if (state.error(); as problem) {
         <app-api-error-alert
@@ -135,39 +119,40 @@ interface ScopeChoice {
       @if (state.loadingFirst()) {
         <app-skeleton variant="card" [lines]="3" label="Loading tasks" />
       } @else if (rows().length > 0) {
-        <ul
-          class="card-list"
+        <section
+          class="panel"
+          aria-labelledby="tasks-heading"
           [class.refreshing]="state.refreshing()"
           [attr.aria-busy]="state.refreshing()"
         >
-          @for (row of rows(); track row.id) {
-            <li class="row-card">
-              <div class="row-card__head">
-                <a
-                  class="row-card__title row-link row-link--stretch"
-                  [routerLink]="['/tasks', row.id]"
-                  >{{ row.title }}</a
-                >
-                <app-status-chip
-                  [label]="row.look.label"
-                  [tone]="row.look.tone"
-                  [icon]="row.look.icon"
-                />
-              </div>
-              <p class="row-card__meta">
-                @if (row.due) {
-                  <span>{{ row.due }}</span>
-                }
-                @if (row.who) {
-                  <span>{{ row.who }}</span>
-                }
-                @if (row.project) {
-                  <span>{{ row.project }}</span>
-                }
-              </p>
-            </li>
-          }
-        </ul>
+          <div class="panel__head">
+            <h2 id="tasks-heading" class="panel__title">{{ totalLabel() }}</h2>
+          </div>
+          <ul class="rows">
+            @for (row of rows(); track row.id) {
+              <li>
+                <a class="list-row list-row--plain" [routerLink]="['/tasks', row.id]">
+                  <span class="list-row__text">
+                    <span class="list-row__title">{{ row.title }}</span>
+                    <span class="list-row__sub">{{ row.about }}</span>
+                  </span>
+                  <span class="list-row__tag">
+                    @if (row.due) {
+                      <span class="text-muted">{{ row.due }}</span>
+                    }
+                    @if (row.look.label !== 'Open') {
+                      <app-status-chip
+                        [label]="row.look.label"
+                        [tone]="row.look.tone"
+                        [icon]="row.look.icon"
+                      />
+                    }
+                  </span>
+                </a>
+              </li>
+            }
+          </ul>
+        </section>
         <app-pager
           [page]="state.query.values().page"
           [pageSize]="state.pageSize"
@@ -197,48 +182,8 @@ interface ScopeChoice {
       display: block;
     }
 
-    .toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2) var(--space-3);
-      align-items: center;
-      justify-content: space-between;
-    }
-
-    .toolbar .filter-chips {
-      flex: 1 1 auto;
-      min-width: 0;
-    }
-
-    .filters {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-      gap: var(--space-3);
-      padding: var(--space-3);
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
-    }
-
-    .filters__label {
-      display: block;
-      margin-bottom: var(--space-1);
-      font-size: var(--text-sm);
-      color: var(--color-text-muted);
-    }
-
-    .row-card__title {
-      overflow-wrap: anywhere;
-    }
-
     .refreshing {
       opacity: 0.6;
-    }
-
-    @media (max-width: 47.99rem) {
-      app-page-header .btn--primary {
-        flex: 1 1 100%;
-      }
     }
   `,
 })
@@ -251,7 +196,6 @@ export class TasksPage {
 
   protected readonly statuses = STATUS_CHOICES;
   protected readonly adding = signal(false);
-  private readonly opened = signal(false);
 
   private readonly isAdministrator = computed(() => this.session.roles().includes('Administrator'));
 
@@ -275,7 +219,7 @@ export class TasksPage {
       title: item.title,
       look: taskLook(item),
       due: item.dueDetail ?? '',
-      who:
+      about: [
         scope === 'assigned'
           ? item.createdByUserId === me
             ? 'From you'
@@ -283,17 +227,17 @@ export class TasksPage {
           : item.assigneeUserId === me
             ? 'For you'
             : `For ${item.assigneeName ?? 'a colleague'}`,
-      project: item.projectName ?? '',
+        item.projectName,
+      ]
+        .filter(Boolean)
+        .join(', '),
     }));
   });
 
-  /** The filters stay folded until asked for, but open by themselves when the page was reached with one set. */
-  protected readonly filtersOpen = computed(
-    () =>
-      this.opened() ||
-      this.state.query.values().status !== 'Open' ||
-      this.state.query.values().project !== '',
-  );
+  protected readonly totalLabel = computed(() => {
+    const total = this.state.total();
+    return total === 1 ? '1 task' : `${total} tasks`;
+  });
 
   /** Only the scope differs from the default: the list is simply empty, not filtered away. */
   protected readonly onlyScopeChanged = computed(
@@ -320,8 +264,8 @@ export class TasksPage {
     }
   });
 
-  protected toggleFilters(): void {
-    this.opened.set(!this.filtersOpen());
+  constructor() {
+    whenAskedToRecord(() => this.adding.set(true));
   }
 
   protected showOpen(): void {

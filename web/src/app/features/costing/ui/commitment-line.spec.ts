@@ -25,17 +25,17 @@ const position = (forecastHealth: CommitmentPosition['forecastHealth']): Commitm
 });
 
 describe('CommitmentLine', () => {
-  it('shows nothing when nothing is committed', async () => {
+  it('shows nothing when nothing is ordered', async () => {
     expect((await show(null)).textContent?.trim()).toBe('');
     TestBed.resetTestingModule();
     expect((await show(undefined)).textContent?.trim()).toBe('');
   });
 
-  it('shows what is committed and the forecast, with no chip while the forecast is on track', async () => {
+  it('shows what is ordered and what that brings the cost to, with no chip while it is on track', async () => {
     const root = await show(position('OnTrack'));
 
     expect(text(root, '.commitments')).toBe(
-      'Committed ₱800,000.00Spent and committed ₱1,200,000.00',
+      'Ordered, not billed ₱800,000.00Spent and ordered ₱1,200,000.00',
     );
     expect(root.querySelector('app-status-chip')).toBeNull();
   });
@@ -70,6 +70,8 @@ describe('CommitmentLine', () => {
 
     fixture.componentRef.setInput('commitments', position('OverBudget'));
     await settle(fixture);
-    expect(text(fixture.nativeElement, 'app-commitment-line')).toContain('Committed ₱800,000.00');
+    expect(text(fixture.nativeElement, 'app-commitment-line')).toContain(
+      'Ordered, not billed ₱800,000.00',
+    );
   });
 });

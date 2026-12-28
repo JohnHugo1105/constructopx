@@ -1,8 +1,10 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
+import { initialsOf } from '../../shared/presentation/initials';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
@@ -12,19 +14,20 @@ import { Pager } from '../../shared/ui/pager/pager';
 import { SearchBox } from '../../shared/ui/search-box/search-box';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { AssignDialog, AssignTarget } from './assign-dialog';
 import { injectProjectChoices } from './project-choices';
 import { COMMON_WORKER_FILTERS, FORMER_WORKER_FILTERS, WORKER_STATUS, WorkerFilter, filterLabel } from './worker-status';
 import { WorkersState } from './workers-state';
 
 /**
- * The worker list: search, status chips, a project filter, a table on wide screens and cards on phones, paged by the server.
- * It never shows pay. People who manage workers can tick several and post them to a project in one step.
+ * The people who work for the company: search, status chips, a project filter and one row for each person, paged by the server. A state is said
+ * only when it is not "Active". It never shows pay. People who manage workers can ask to post several to a project: the rows then get tick
+ * boxes, and the step waits at the bottom of the screen.
  */
 @Component({
   selector: 'app-workers-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     PageHeader,
     SearchBox,
@@ -44,14 +47,12 @@ import { WorkersState } from './workers-state';
 })
 export class WorkersPage {
   protected readonly state = inject(WorkersState);
-  protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
   protected readonly choices = injectProjectChoices();
 
   protected readonly canManage = this.session.permit(Permission.workforceManage);
   /** The time clock's review (and, from it, the badges) is one step away for the people who use it. */
-  protected readonly canReviewTimeClock = this.session.permit(Permission.timeClockReview);
   protected readonly canIssueBadges = this.session.permit(Permission.timeClockManage);
   protected readonly commonFilters = COMMON_WORKER_FILTERS;
   protected readonly formerFilters = FORMER_WORKER_FILTERS;
@@ -69,6 +70,8 @@ export class WorkersPage {
   protected readonly selected = signal<
     ReadonlyMap<string, AssignTarget & { readonly name: string }>
   >(new Map());
+  /** The rows show tick boxes in place of links, to post several people together. */
+  protected readonly picking = signal(false);
   protected readonly assigning = signal(false);
 
   /** Only worth offering when there is more than one project to tell apart. */
@@ -89,15 +92,19 @@ export class WorkersPage {
     this.state.items().map((worker) => ({
       id: worker.id,
       name: worker.fullName,
-      number: worker.employeeNumber,
-      designation: worker.designation ?? 'No designation',
-      status: WORKER_STATUS[worker.status],
+      initials: initialsOf(worker.fullName),
+      about: `${worker.designation ?? 'No designation'}, ${worker.employeeNumber}`,
+      status: worker.status === 'Active' ? null : WORKER_STATUS[worker.status],
       project: worker.currentProjectName ?? 'Not posted to a project',
       posted: worker.currentProjectName !== null,
       version: worker.version,
     })),
   );
 
+  protected readonly totalLabel = computed(() => {
+    const total = this.state.total();
+    return total === 1 ? '1 worker' : `${total} workers`;
+  });
   protected readonly selectedCount = computed(() => this.selected().size);
   protected readonly selectedLabel = computed(() => {
     const count = this.selectedCount();
@@ -135,13 +142,14 @@ export class WorkersPage {
     this.selected.set(next);
   }
 
-  protected clearSelection(): void {
+  protected stopPicking(): void {
+    this.picking.set(false);
     this.selected.set(new Map());
   }
 
   protected assigned(): void {
     this.assigning.set(false);
-    this.clearSelection();
+    this.stopPicking();
     this.toast.success('Workers assigned.');
     this.state.reload();
   }

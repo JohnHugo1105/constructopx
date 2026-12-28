@@ -15,7 +15,7 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
       title="We can't find that page"
       message="The address may be mistyped, or the page may have moved."
     >
-      <a appButton variant="primary" routerLink="/projects">Go to projects</a>
+      <a appButton variant="primary" routerLink="/">Go to your start page</a>
     </app-empty-state>
   `,
 })

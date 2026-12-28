@@ -27,7 +27,8 @@ total; it is not called `total` so no property of this API names a total). It li
 archived with at least one line still short of what was ordered (what posted deliveries name counts), soonest `expectedDate` first, an
 order without one last, then by number. `search` matches the order number, the supplier's reference, the supplier's name or the
 project's name; `projectId` narrows to a project. Page size is at most 100 (default 25). A row: `id`, `number`, `supplierName`,
-`projectName`, `subProjectName?`, `expectedDate?`, `deliveryState` (`NotReceived` or `PartlyReceived`), `version`. The read is two SQL
+`projectName`, `subProjectName?`, `expectedDate?`, `deliveryState` (`NotReceived` or `PartlyReceived`), `firstLine?` (the description of the
+first line) and `lineCount`, so the list says what is coming, and `version`. The read is two SQL
 statements (a count and a page) however many orders exist.
 
 ## One order

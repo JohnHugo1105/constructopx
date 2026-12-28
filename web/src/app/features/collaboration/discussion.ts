@@ -145,10 +145,8 @@ let nextDiscussionId = 0;
                   </p>
                   @if (comment.source.canRemove) {
                     <button
-                      appButton
-                      variant="ghost"
                       type="button"
-                      class="thread__remove"
+                      class="text-link thread__remove"
                       [attr.aria-label]="'Remove comment by ' + comment.author"
                       (click)="removing.set(comment.source)"
                     >
@@ -223,7 +221,6 @@ let nextDiscussionId = 0;
       border: 1px solid var(--color-border-strong);
       border-radius: var(--radius-md);
       background: var(--color-surface);
-      box-shadow: var(--shadow-1);
     }
 
     .suggestions__item {
@@ -295,11 +292,9 @@ export class Discussion {
 
   protected readonly headingId = `discussion-${++nextDiscussionId}`;
 
+  /** Nobody has to comment, so an empty box is only pointed out to someone who posts it. */
   protected readonly form = new FormGroup({
-    text: new FormControl('', {
-      nonNullable: true,
-      validators: [Validators.required, Validators.maxLength(1000)],
-    }),
+    text: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
   });
 
   protected readonly loading = signal(true);
@@ -433,7 +428,10 @@ export class Discussion {
     if (this.posting()) return;
     const control = this.form.controls.text;
     const text = control.value.trim();
-    if (!text) control.setValue('');
+    if (!text) {
+      control.setValue('');
+      control.setErrors({ required: true });
+    }
     control.markAsTouched();
     if (this.form.invalid) {
       this.box()?.nativeElement.focus();

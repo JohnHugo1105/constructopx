@@ -73,7 +73,6 @@ function workerCount(control: AbstractControl): ValidationErrors | null {
   template: `
     <app-dialog [hasChanges]="form.dirty"
       [title]="entry() ? 'Correct the report' : 'Write a site report'"
-      variant="sheet"
       [locked]="saving()"
       (closed)="dismissed.emit()"
     >

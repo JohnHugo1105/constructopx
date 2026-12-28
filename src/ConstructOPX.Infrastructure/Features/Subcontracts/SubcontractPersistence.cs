@@ -59,6 +59,7 @@ internal sealed class SubcontractReader(ConstructOpxDbContext db) : ISubcontract
         if (filter.ProjectId is { } projectId) rows = rows.Where(row => row.Subcontract.ProjectId == projectId);
         if (filter.SubcontractorId is { } firmId) rows = rows.Where(row => row.Subcontract.SupplierId == firmId);
         if (filter.Status is { } status) rows = rows.Where(row => row.Subcontract.Status == status);
+        if (filter.ToPay) rows = rows.Where(row => row.Subcontract.NetPayableMinor > row.Subcontract.PaidOnClaimsMinor);
         if (filter.Search is { } search)
         {
             var pattern = Sql.Contains(search);
@@ -67,7 +68,10 @@ internal sealed class SubcontractReader(ConstructOpxDbContext db) : ISubcontract
         }
 
         var total = await rows.CountAsync(cancellationToken);
-        var items = await rows.OrderByDescending(row => row.Subcontract.CreatedAtUtc).ThenByDescending(row => row.Subcontract.Id)
+        var ordered = filter.ToPay
+            ? rows.OrderByDescending(row => row.Subcontract.NetPayableMinor - row.Subcontract.PaidOnClaimsMinor).ThenByDescending(row => row.Subcontract.CreatedAtUtc)
+            : rows.OrderByDescending(row => row.Subcontract.CreatedAtUtc);
+        var items = await ordered.ThenByDescending(row => row.Subcontract.Id)
             .Skip(page.Skip).Take(page.SafePageSize)
             .Select(row => new
             {
@@ -222,5 +226,24 @@ internal sealed class SubcontractCommitmentSource(ConstructOpxDbContext db) : IC
             })
             .ToListAsync(cancellationToken);
         return rows.Where(row => row.Net > 0 || row.Gross > 0).Select(row => new ProjectAmounts(row.ProjectId, row.Net, row.Gross)).ToArray();
+    }
+
+    public async Task<IReadOnlyList<WorkItemAmounts>> OpenCommitmentsByWorkItemAsync(Guid projectId, CancellationToken cancellationToken)
+    {
+        var rows = await db.Set<Subcontract>().AsNoTracking()
+            .Where(item => item.Status == SubcontractStatus.Active && item.ProjectId == projectId)
+            .GroupBy(item => item.WbsCode)
+            .Select(group => new
+            {
+                Code = group.Key,
+                Net = group.Sum(item => item.CertifiedWorkMinor >= item.RevisedSumMinor ? 0L
+                    : item.RevisedNetMinor > item.CertifiedNetMinor ? item.RevisedNetMinor - item.CertifiedNetMinor : 0L),
+                Gross = group.Sum(item => item.CertifiedWorkMinor >= item.RevisedSumMinor ? 0L
+                    : item.RevisedGrossMinor > item.CertifiedGrossMinor ? item.RevisedGrossMinor - item.CertifiedGrossMinor : 0L)
+            })
+            .ToListAsync(cancellationToken);
+        // The certified claims of a subcontract are counted under its code, so what is left of it belongs there too.
+        return rows.Where(row => row.Net > 0 || row.Gross > 0)
+            .Select(row => new WorkItemAmounts(WbsCatalog.FindByCode(row.Code)?.Division, row.Code, row.Net, row.Gross)).ToArray();
     }
 }

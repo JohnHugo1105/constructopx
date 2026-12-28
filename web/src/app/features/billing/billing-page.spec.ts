@@ -9,7 +9,7 @@ import type { Mock } from 'vitest';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { Viewport } from '../../shared/ui/viewport/viewport';
-import { settle, text, texts } from '../../testing/dom';
+import { settle, text } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { BillingApi } from './billing-api';
 import { BillingPage } from './billing-page';
@@ -41,28 +41,26 @@ async function open(data: Receivables, tablet: boolean) {
 }
 
 describe('BillingPage', () => {
-  it('shows the company’s totals and each project’s money still to collect, overdue first, with one way in', async () => {
+  it('leads with what clients owe as one bar, then each project with what is late, overdue first', async () => {
     const { root, api } = await open(receivables(), true);
 
     expect(api.receivables).toHaveBeenCalledWith(1, 25);
-    expect(texts(root, '.totals__item')).toEqual([
-      'Still to collect₱3,940,000.00',
-      'Overdue₱976,000.00',
-      'Retention held₱560,000.00',
-    ]);
-    const row = root.querySelector('tbody tr')!;
-    expect(texts(row, 'th, td')).toEqual([
-      'Riverside Residences ₱976,000.00 overdue',
-      '₱3,940,000.00',
-      '₱560,000.00',
-      'Open',
-    ]);
-    expect(row.querySelector('a')!.getAttribute('href')).toBe('/projects/p1/billing');
+    expect(text(root, '#owed-title')).toBe(
+      '₱3,940,000.00 still to collect, ₱976,000.00 of it late',
+    );
+    expect(root.querySelector('app-ruler')).not.toBeNull();
+
+    const row = root.querySelector<HTMLAnchorElement>('.rows a')!;
+    expect(text(row, '.list-row__title')).toBe('Riverside Residences');
+    expect(text(row, '.list-row__sub')).toBe('₱560,000.00 more is kept as retention');
+    expect(text(row, '.list-row__tag b')).toBe('₱3,940,000.00');
+    expect(text(row, 'app-status-chip')).toBe('₱976,000.00 late');
+    expect(row.getAttribute('href')).toBe('/projects/p1/billing');
   });
 
-  it('shows cards on a phone, and says when there is nothing to collect', async () => {
+  it('shows the same rows on a phone, and says when there is nothing to collect', async () => {
     const phone = await open(receivables(), false);
-    expect(text(phone.root, '.row-card__title')).toBe('Riverside Residences');
+    expect(text(phone.root, '.list-row__title')).toBe('Riverside Residences');
     TestBed.resetTestingModule();
 
     const nothing = await open(
@@ -75,5 +73,6 @@ describe('BillingPage', () => {
       false,
     );
     expect(text(nothing.root, 'app-empty-state h2')).toBe('Nothing to collect');
+    expect(nothing.root.querySelector('app-ruler')).toBeNull();
   });
 });

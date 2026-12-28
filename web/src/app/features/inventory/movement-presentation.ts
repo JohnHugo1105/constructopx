@@ -42,6 +42,30 @@ export function movementEnds(movement: StockMovement): { from: string; to: strin
   };
 }
 
+/** What a line of the history says happened: "Moved from Warehouse to Riverside Residences", "Count found fewer at Warehouse". */
+export function movementWords(movement: StockMovement): string {
+  const { from, to } = movementEnds(movement);
+  switch (movement.type) {
+    case 'Purchase':
+      return `Received into ${to}`;
+    case 'Transfer':
+      return `Moved from ${from} to ${to}`;
+    case 'Adjustment':
+      return movement.toName ? `Count found more at ${to}` : `Count found fewer at ${from}`;
+    case 'WriteOff':
+      return `Written off from ${from}`;
+    case 'Loan':
+      return `Lent to an employee from ${from}`;
+    case 'Issue':
+      return `Issued to an employee from ${from}`;
+    case 'Return':
+      return `Returned by an employee to ${to}`;
+    case 'Reversal':
+      if (!movement.fromName) return `Put back into ${to}`;
+      return movement.toName ? `Moved back from ${from} to ${to}` : `Taken back out of ${from}`;
+  }
+}
+
 export type ReverseCheck =
   { readonly allowed: true } | { readonly allowed: false; readonly reason: string };
 

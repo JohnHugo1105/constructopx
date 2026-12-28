@@ -3,62 +3,13 @@
   display: block;
 }
 
-// Margins sit under the figures: quieter than the position itself.
-.margins {
-  display: grid;
-  gap: var(--space-3) var(--space-6);
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
-  margin: 0;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-border);
-
-  dt {
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
-  }
-
-  dd {
-    margin: 2px 0 0;
-    font-weight: 600;
-  }
-
-  .margins__note {
-    font-size: var(--text-sm);
-    font-weight: 400;
-    color: var(--color-text-muted);
-  }
-}
-
-// The forecast sits under the committed line: a warning icon and one plain sentence, with the way to the Progress tab.
-.forecast-line {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  margin: 0;
-  font-size: var(--text-sm);
-
-  // The link stays in the sentence (so its full stop never wraps alone) and keeps a 44px target through padding.
-  a {
-    display: inline;
-    padding-block: 12px;
-    margin-block: -12px;
-  }
-}
-
-.forecast-line__icon {
-  flex: none;
-  margin-top: 2px;
-  color: var(--color-warning);
-}
-
-.margins__negative {
+.negative {
   color: var(--color-danger);
 }
 
-/* The locked budget line (slice C): its link is a full-size touch target. */
+// The locked budget line: its link is a full-size touch target inside the sentence.
 .budget-locked a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: var(--space-1);
+  display: inline-block;
+  padding-block: 12px;
+  margin-block: -12px;
 }

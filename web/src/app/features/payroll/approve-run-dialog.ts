@@ -18,8 +18,8 @@ import { postingsOf } from './payroll-rules';
 import { PayrollRun } from './payroll.models';
 
 /**
- * Asks before approving a payroll, and says what approving does: it locks the attendance and posts the labor cost to each
- * project, with the amount for each, taken from the run the API returned. A refusal (already approved, changed by someone else,
+ * Asks before approving a payroll, and says what approving does: what the workers get, the labor cost added to each project (taken from the
+ * run the API returned), that the hours become final, and that no money moves yet. A refusal (already approved, changed by someone else,
  * a project archived since) is shown here in the API's words with a way to reload, and the dialog stays open.
  */
 @Component({
@@ -29,7 +29,7 @@ import { PayrollRun } from './payroll.models';
   template: `
     <app-confirm-dialog
       title="Approve this payroll?"
-      message="Approving locks this attendance and posts the labor cost to:"
+      [message]="message()"
       confirmLabel="Approve payroll"
       [busy]="busy()"
       (confirmed)="approve()"
@@ -43,13 +43,17 @@ import { PayrollRun } from './payroll.models';
           </li>
         }
         <li class="postings__row postings__row--total">
-          <span>Total</span>
+          <span>Total added to cost</span>
           <span class="money">{{ total() }}</span>
         </li>
       </ul>
-      <p class="text-muted text-small postings__note">
-        Nobody can change this attendance until the payroll is voided.
-      </p>
+      <div class="text-muted postings__note">
+        <p>
+          The hours and amounts become final. To change them later, void this payroll and prepare it
+          again.
+        </p>
+        <p>No money moves yet. You release the pay from your bank.</p>
+      </div>
 
       @if (error(); as problem) {
         <app-api-error-alert
@@ -86,10 +90,12 @@ import { PayrollRun } from './payroll.models';
 
     .postings__row--total {
       border-bottom: 0;
-      font-weight: 650;
+      font-weight: 600;
     }
 
     .postings__note {
+      display: grid;
+      gap: var(--space-2);
       margin-bottom: var(--space-3);
     }
   `,
@@ -109,6 +115,12 @@ export class ApproveRunDialog {
   protected readonly busy = signal(false);
   protected readonly error = signal<ApiError | null>(null);
 
+  protected readonly message = computed(() => {
+    const run = this.run();
+    const net = formatMoney(run.totalNetMinor, this.session.currencyCode());
+    const workers = run.workerCount === 1 ? '1 worker' : `${run.workerCount} workers`;
+    return `${net} goes to ${workers}. The labor cost is added to:`;
+  });
   protected readonly postings = computed(() =>
     postingsOf(this.run()).map((posting) => ({
       key: posting.key,

@@ -14,7 +14,7 @@
     </div>
   }
 } @else {
-  <div class="stack">
+  <div class="card stack stack--loose form-card">
     @if (error(); as problem) {
       <app-api-error-alert [error]="problem" [extra]="extraMessages()" reloadLabel="Reload this supplier" (reload)="load()" />
     } @else if (showSummary()) {
@@ -23,7 +23,7 @@
 
     @if (archived()) {
       <app-alert tone="warning" title="This supplier is archived">
-        It stays on every order and invoice it was named on, and can't be chosen for a new order until it is restored.
+        It stays on every order and bill it was named on, and can't be chosen for a new order until it is restored.
       </app-alert>
     }
 
@@ -33,14 +33,20 @@
       </app-form-field>
 
       <fieldset class="kinds">
-        <legend class="field__legend">What this supplier is to you</legend>
-        <label class="toggle">
+        <legend class="field__label">What this supplier is to you</legend>
+        <label class="choice">
           <input type="checkbox" formControlName="isSupplier" />
-          <span>Supplier: we buy materials or equipment from it</span>
+          <span class="choice__text">
+            <span class="choice__label">Supplier</span>
+            <span class="choice__hint">We buy materials or equipment from it.</span>
+          </span>
         </label>
-        <label class="toggle">
+        <label class="choice">
           <input type="checkbox" formControlName="isSubcontractor" />
-          <span>Subcontractor: we hire it to do work</span>
+          <span class="choice__text">
+            <span class="choice__label">Subcontractor</span>
+            <span class="choice__hint">We hire it to do work.</span>
+          </span>
         </label>
         @if (kindProblem(); as problem) {
           <p class="field__error" role="alert">{{ problem }}</p>
@@ -93,8 +99,8 @@
       [title]="step === 'archive' ? 'Archive this supplier?' : 'Restore this supplier?'"
       [message]="
         step === 'archive'
-          ? 'It stays on every order and invoice it was named on, but can no longer be chosen for a new order or contract. You can restore it later.'
-          : 'It can be chosen for new orders and contracts again.'
+          ? 'It stays on every order and bill it was named on, but can no longer be chosen for a new order or subcontract. You can restore it later.'
+          : 'It can be chosen for new orders and subcontracts again.'
       "
       [confirmLabel]="step === 'archive' ? 'Archive supplier' : 'Restore supplier'"
       [busy]="working()"

@@ -249,7 +249,7 @@ export class ItemFormPage {
           )
         : await firstValueFrom(this.api.register(this.registration()));
       this.requestId.renew();
-      this.toast.success(id ? 'Details saved.' : 'Item registered.');
+      this.toast.success(id ? 'Details saved.' : 'Item added.');
       this.form.markAsPristine();
       await this.router.navigate(['/stock', saved.id]);
     } catch (failure) {

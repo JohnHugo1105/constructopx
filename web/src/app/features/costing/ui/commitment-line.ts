@@ -5,19 +5,18 @@ import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
 import { CommitmentPosition, Health } from '../costing.models';
 
 /**
- * What the chip says for each judgement of "spent and committed" against the budget. Only one that needs a look gets a chip; "on track" is the
- * quiet default. Worded as spent plus committed, not "forecast", so it is never mistaken for the progress forecast (cost to finish).
+ * What the chip says for each judgement of "spent and ordered" against the budget. Only one that needs a look gets a chip; "on track" is the
+ * quiet default. Worded as spent plus ordered, not "forecast", so it is never mistaken for the progress forecast (cost to finish).
  */
 const FORECAST_WORDS: Partial<Record<Health, string>> = {
   OverBudget: 'Over budget once orders are paid',
   NearLimit: 'Near the limit once orders are paid',
-  Unbudgeted: 'Committed with no budget',
+  Unbudgeted: 'Ordered with no budget',
 };
 
 /**
- * "Committed ₱x · Spent and committed ₱y" for a project or for all projects: what is promised but not yet invoiced, and what the
- * project has cost plus what it is already committed to. Shows nothing when nothing is committed, so a project without open orders carries no extra figures. The
- * dashboard row and the Budget tab use this one component from the same server calculation, so they can never word it differently.
+ * "Ordered, not billed ₱x. Spent and ordered ₱y": what approved orders and awarded subcontracts still promise, and what the projects have
+ * cost once that is counted. Shows nothing when nothing is promised, so a company without open orders carries no extra figures.
  */
 @Component({
   selector: 'app-commitment-line',
@@ -27,10 +26,10 @@ const FORECAST_WORDS: Partial<Record<Health, string>> = {
     @if (view(); as v) {
       <p class="commitments">
         <span class="nowrap"
-          >Committed <span class="money">{{ v.committed }}</span></span
+          >Ordered, not billed <span class="money">{{ v.committed }}</span></span
         >
         <span class="nowrap"
-          >Spent and committed <span class="money">{{ v.forecast }}</span></span
+          >Spent and ordered <span class="money">{{ v.forecast }}</span></span
         >
         @if (v.chip; as chip) {
           <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />

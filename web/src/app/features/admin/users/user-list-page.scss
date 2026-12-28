@@ -2,14 +2,8 @@
   display: block;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.row-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
+// The menu is above the link that covers the row.
+.user__menu {
+  position: relative;
+  z-index: 1;
 }

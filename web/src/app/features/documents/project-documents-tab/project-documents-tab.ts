@@ -2,7 +2,6 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
-import { Alert } from '../../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../../shared/ui/button/button';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
@@ -45,7 +44,6 @@ interface OpenStep {
 @Component({
   selector: 'app-project-documents-tab',
   imports: [
-    Alert,
     ApiErrorAlert,
     Button,
     EmptyState,
@@ -93,16 +91,18 @@ export class ProjectDocumentsTab {
       ...group,
       rows: group.items.map((item): DocumentRowView => {
         const download = item.current.kind === 'File';
+        const can = documentActions(item, canManage, archived);
         return {
           item,
           chip: documentChip(item),
-          meta: versionLine(item.current, zone),
+          meta: versionLine(item.current, zone, item.current.number === 1),
           open: openWords(item.current),
           openLabel: `${openWords(item.current)} ${item.title}`,
           download,
           href: download ? this.api.fileUrl(item.id, item.current.number) : (item.current.url ?? ''),
           earlier: item.current.number > 1,
-          can: documentActions(item, canManage, archived),
+          renew: can.addVersion && (item.expiry === 'Expired' || item.expiry === 'ExpiringSoon'),
+          can,
         };
       }),
     }));
@@ -122,6 +122,7 @@ export class ProjectDocumentsTab {
   protected readonly emptyMessage = computed(() => {
     if (this.kind()) return 'Choose another kind, or show every document.';
     if (this.canAdd()) return 'Keep drawings, permits, contracts, photos and reports here, as a file or a link.';
+    if (this.context.isArchived()) return 'None were added before this project was archived.';
     return 'Documents appear here once someone adds them.';
   });
 

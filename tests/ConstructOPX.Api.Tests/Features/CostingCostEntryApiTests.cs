@@ -501,6 +501,14 @@ public sealed class CostingCostEntryApiTests : IClassFixture<ConstructOpxApiFact
         Assert.Equal(7, withVoided.Total);
         Assert.Contains(withVoided.Items, item => item.Status == "Voided");
         Assert.Equal(afterVoid.Totals, withVoided.Totals);
+
+        // Either way the list says how many voided entries match it, and only those: one with these filters, none with others.
+        Assert.Equal((1, 1), (afterVoid.VoidedCount, withVoided.VoidedCount));
+        var alone = await client.GetAsync<TotaledPage<CostEntryDto>>($"{url}?search={created[4].InvoiceNumber}");
+        Assert.Equal((0, 1), (alone.Total, alone.VoidedCount));
+        Assert.Empty(alone.Items);
+        Assert.Equal(MoneyTotalsDto.Zero, alone.Totals);
+        Assert.Equal(0, (await client.GetAsync<TotaledPage<CostEntryDto>>($"{url}?search=T-1")).VoidedCount);
     }
 
     [SqlServerFact]

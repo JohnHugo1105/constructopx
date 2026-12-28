@@ -1,14 +1,15 @@
-// The parts the Budget and Costs tabs share around their lists: the search and filters row, the filter panel, the dimmed
-// state while new rows load, the sticky totals and the downloads.
-
+// The parts the Budget and Costs tabs share inside their list's panel: the search and filters row, the filters themselves and the dimmed
+// state while new rows load.
 :host {
   display: block;
 }
 
 .toolbar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-2);
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .toolbar__search {
@@ -23,7 +24,8 @@
 .filters {
   display: grid;
   gap: var(--space-4);
-  padding: var(--space-4);
+  padding: 14px;
+  border-bottom: 1px solid var(--color-border);
 }
 
 .filters__clear {
@@ -31,53 +33,20 @@
   justify-content: flex-end;
 }
 
+// The note under the head ("The budget is locked") closes with a line, like every other band of the panel.
+.rows__note {
+  border-top: 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
 .results--refreshing {
   opacity: 0.6;
   transition: opacity var(--duration-fast);
 }
 
-// The totals of every matching row, kept in view just above the bottom navigation. It is two calm lines, so it hides little.
-.totals {
-  position: sticky;
-  bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
-  z-index: 4;
-  display: grid;
-  gap: 2px;
-  margin-top: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-md);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-2);
-}
-
-.totals__main {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 var(--space-3);
-  font-weight: 600;
-
-  strong {
-    font-size: var(--text-lg);
+@media (min-width: 48rem) {
+  .toolbar,
+  .filters {
+    padding-inline: 20px;
   }
-}
-
-.totals__detail {
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-}
-
-// With the side rail there is no bottom navigation to stay above.
-@media (min-width: 64rem) {
-  .totals {
-    bottom: 0;
-  }
-}
-
-.downloads {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }

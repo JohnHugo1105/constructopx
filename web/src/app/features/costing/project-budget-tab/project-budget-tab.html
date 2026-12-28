@@ -4,69 +4,50 @@
       [error]="problem"
       [allowRetry]="true"
       reloadLabel="Try again"
-      (reload)="state.reloadSummary()"
+      (reload)="state.nothingLoaded() ? state.reload() : state.reloadSummary()"
     />
   }
 
   @if (state.summaryLoading()) {
-    <app-skeleton variant="card" [lines]="2" label="Loading the budget position" />
+    <app-skeleton variant="card" [lines]="4" label="Loading the budget position" />
   } @else if (state.summary(); as summary) {
     @if (hasPosition()) {
-      <section class="card" aria-labelledby="position-heading">
-        <div class="panel-head">
-          <h2 id="position-heading" class="card__title">Where the project stands</h2>
-          <p class="text-muted text-small">{{ basisLine() }}</p>
-        </div>
-        <app-cost-position
-          [figures]="summary.position"
-          [commitments]="summary.commitments"
-          [status]="summary.healthSignal"
-        >
-          @if (forecast(); as view) {
-            <p class="forecast-line">
-              <app-icon name="warning" [size]="18" class="forecast-line__icon" />
-              <span
-                >Forecast to finish {{ view.estimate }}, which is {{ view.over }} over the budget.
-                <a routerLink="../progress">See Progress</a>.</span
-              >
-            </p>
-          }
-          @if (margins(); as margin) {
-            <dl class="margins">
-              <div>
-                <dt>Contract price less spent so far</dt>
-                <dd class="money" [class.margins__negative]="margin.soFar.negative">
-                  {{ margin.soFar.text }}
-                </dd>
-                <dd class="margins__note">
-                  Not a profit figure: it ignores how much work is done.
-                  @if (forecast()) {
-                    The forecast margin is on <a routerLink="../progress">Progress</a>.
-                  }
-                </dd>
-              </div>
-              <div>
-                <dt>Margin if finished on budget</dt>
-                <dd class="money" [class.margins__negative]="margin.onBudget.negative">
-                  {{ margin.onBudget.text }}
-                </dd>
-                <dd class="margins__note">Contract price minus the budget</dd>
-              </div>
-            </dl>
-            @if (margin.vatNote) {
-              <p class="text-muted text-small">
-                Margins always use amounts with VAT, because the contract price includes VAT.
-              </p>
-            }
-          }
-        </app-cost-position>
-      </section>
-
       <app-cost-breakdown
         [summary]="summary"
         [canAssign]="canWrite()"
         (assignRequested)="showLinesToAssign()"
-      />
+      >
+        <p class="panel__foot">
+          <a class="text-link" [href]="summaryCsv()" download>Download this summary (CSV)</a>
+        </p>
+      </app-cost-breakdown>
+
+      @if (margins(); as margin) {
+        <details class="fold">
+          <summary>
+            What you keep of the contract price
+            <span class="fold__answer">{{ margin.answer }}</span>
+          </summary>
+          <div class="fold__body">
+            <dl class="sum-list">
+              <div>
+                <dt>If it finishes on budget</dt>
+                <dd [class.negative]="margin.onBudget.negative">{{ margin.onBudget.text }}</dd>
+              </div>
+              <div>
+                <dt>Contract price less what is spent so far</dt>
+                <dd [class.negative]="margin.soFar.negative">{{ margin.soFar.text }}</dd>
+              </div>
+            </dl>
+            <p class="text-muted">
+              The second is not a profit figure: it ignores how much work is done.
+              @if (margin.vatNote) {
+                Both use amounts with VAT, because the contract price includes VAT.
+              }
+            </p>
+          </div>
+        </details>
+      }
     }
   }
 
@@ -77,7 +58,9 @@
       [message]="
         canWrite()
           ? 'This project has no budget yet. Add your first budget line to start tracking cost.'
-          : 'This project has no budget yet. A cost engineer can add the first budget line.'
+          : context.isArchived()
+            ? 'This project was archived without a budget.'
+            : 'This project has no budget yet. A cost engineer can add the first budget line.'
       "
     >
       @if (canWrite()) {
@@ -85,54 +68,59 @@
           <app-icon name="plus" [size]="18" />
           Add budget line
         </button>
-      } @else if (archivedNote()) {
-        <p class="text-muted">This project is archived, so its budget can't be changed.</p>
       }
     </app-empty-state>
-  } @else {
-    <section class="stack" aria-labelledby="lines-heading">
-      <div class="panel-head">
-        <h2 id="lines-heading" class="card__title">Budget lines</h2>
+  } @else if (!state.nothingLoaded()) {
+    <section class="panel" aria-labelledby="lines-heading">
+      <div class="panel__head">
+        <div>
+          <h2 id="lines-heading" class="panel__title">Budget lines</h2>
+          <p class="text-muted" role="status">{{ totals()?.sentence }}</p>
+        </div>
         @if (canWrite()) {
           <button appButton variant="primary" type="button" (click)="openAdd()">
             <app-icon name="plus" [size]="18" />
             Add budget line
           </button>
-        } @else if (archivedNote()) {
-          <p class="text-muted text-small">Archived: lines can't be added, changed or voided.</p>
-        } @else if (lockedNote()) {
-          <p class="text-muted text-small budget-locked">
-            The budget is locked.
-            @if (mayChangeBudget()) {
-              Add to it with a change order.
-            } @else {
-              A cost engineer can add to it with a change order.
-            }
-            @if (canSeeChanges()) {
-              <a routerLink="../changes">Go to Changes</a>
-            }
-          </p>
         }
       </div>
 
-      <div class="toolbar">
-        <app-search-box
-          class="toolbar__search"
-          label="Search budget lines"
-          placeholder="Search budget lines"
-          [value]="state.query.values().search"
-          (searched)="state.query.set({ search: $event }, { replace: true })"
-        />
-        <app-filter-toggle
-          controls="budget-filters"
-          [open]="filtersOpen()"
-          [activeCount]="state.activeFilterCount()"
-          (toggled)="filtersOpen.set(!filtersOpen())"
-        />
-      </div>
+      @if (archivedNote()) {
+        <p class="rows__note">Archived: lines can't be added, changed or voided.</p>
+      } @else if (lockedNote()) {
+        <p class="rows__note budget-locked">
+          The budget is locked.
+          @if (mayChangeBudget()) {
+            Add to it with a change order.
+          } @else {
+            A cost engineer can add to it with a change order.
+          }
+          @if (canSeeChanges()) {
+            <a routerLink="../changes">Go to Changes</a>
+          }
+        </p>
+      }
+
+      @if (showTools()) {
+        <div class="toolbar">
+          <app-search-box
+            class="toolbar__search"
+            label="Search budget lines"
+            placeholder="Search budget lines"
+            [value]="state.query.values().search"
+            (searched)="state.query.set({ search: $event }, { replace: true })"
+          />
+          <app-filter-toggle
+            controls="budget-filters"
+            [open]="filtersOpen()"
+            [activeCount]="state.activeFilterCount()"
+            (toggled)="filtersOpen.set(!filtersOpen())"
+          />
+        </div>
+      }
 
       @if (filtersOpen()) {
-        <div id="budget-filters" class="card filters">
+        <div id="budget-filters" class="filters">
           <div class="form__row">
             @if (subProjects().length > 0) {
               <app-form-field label="Sub-project">
@@ -161,7 +149,7 @@
                     [value]="item.number"
                     [selected]="state.query.values().division === item.number"
                   >
-                    {{ item.number }} · {{ item.mainScope }}
+                    {{ item.number }} {{ item.mainScope }}
                   </option>
                 }
               </select>
@@ -182,20 +170,6 @@
               </select>
             </app-form-field>
           </div>
-          <label class="choice filters__check">
-            <input
-              type="checkbox"
-              #removedBox
-              [checked]="state.query.values().removed"
-              (change)="state.query.set({ removed: removedBox.checked })"
-            />
-            <span class="choice__text">
-              <span class="choice__label">Show voided lines</span>
-              <span class="choice__hint"
-                >They stay on record but are not counted in any total.</span
-              >
-            </span>
-          </label>
           @if (state.activeFilterCount() > 0) {
             <div class="filters__clear">
               <button appButton variant="ghost" type="button" (click)="state.clearFilters()">
@@ -208,6 +182,7 @@
 
       @if (state.error(); as problem) {
         <app-api-error-alert
+          class="panel__body"
           [error]="problem"
           [allowRetry]="true"
           reloadLabel="Try again"
@@ -216,47 +191,40 @@
       }
 
       @if (state.loadingFirst()) {
-        <app-skeleton variant="card" [lines]="4" label="Loading budget lines" />
+        <div class="panel__body">
+          <app-skeleton [lines]="4" label="Loading budget lines" />
+        </div>
       } @else if (state.lines().length > 0) {
-        <div
-          class="results"
+        <app-budget-lines-list
           [class.results--refreshing]="state.refreshing()"
           [attr.aria-busy]="state.refreshing()"
-        >
-          <app-budget-lines-list
-            [lines]="state.lines()"
-            [canWrite]="canWrite()"
-            (edit)="openEdit($event)"
-            (remove)="removing.set($event)"
-          />
-
-          @if (totalsView(); as totals) {
-            <div class="totals" role="status" aria-label="Totals of the budget lines that match">
-              <p class="totals__main">
-                <span>{{ totalsLabel() }}</span>
-                <strong class="money">{{ totals.gross }}</strong>
-              </p>
-              <p class="totals__detail">
-                Before VAT <span class="money">{{ totals.net }}</span> · VAT
-                <span class="money">{{ totals.vat }}</span>
-              </p>
-            </div>
-          }
-        </div>
-
-        @if (anyRemovedShown()) {
-          <p class="text-muted text-small">
-            Voided lines are shown but are not counted in the totals.
-          </p>
-        }
-
-        <app-pager
-          [page]="state.query.values().page"
-          [pageSize]="state.pageSize"
-          [total]="state.total()"
-          noun="budget lines"
-          (pageChange)="state.query.setPage($event)"
+          [lines]="state.lines()"
+          [canWrite]="canWrite()"
+          [readOnlyNote]="
+            lockedNote() ? 'The budget is locked. Add to this work with a change order.' : ''
+          "
+          (edit)="openEdit($event)"
+          (remove)="removing.set($event)"
         />
+        <div class="panel__foot">
+          <p class="text-muted text-small">{{ totals()?.detail }}</p>
+          @if (voidedSwitch(); as label) {
+            <button type="button" class="text-link" (click)="state.toggleVoided()">
+              {{ label }}
+            </button>
+          }
+          <a class="text-link" [href]="budgetCsv()" download>Download these lines (CSV)</a>
+        </div>
+      } @else if (!state.error() && state.total() === 0 && !state.narrowed()) {
+        <app-empty-state
+          icon="payroll"
+          title="Every budget line was voided"
+          message="Voided lines stay on record, but nothing counts them any more."
+        >
+          <button appButton type="button" (click)="state.toggleVoided()">
+            {{ voidedSwitch() }}
+          </button>
+        </app-empty-state>
       } @else if (!state.error()) {
         <app-empty-state
           icon="search"
@@ -266,20 +234,22 @@
           <button appButton type="button" (click)="state.query.reset()">
             Show all budget lines
           </button>
+          @if (voidedSwitch(); as label) {
+            <button appButton type="button" (click)="state.toggleVoided()">{{ label }}</button>
+          }
         </app-empty-state>
       }
-
-      @if (state.lines().length > 0 || hasPosition()) {
-        <div class="downloads">
-          @if (state.lines().length > 0) {
-            <a appButton [href]="budgetCsv()" download>Download budget (CSV)</a>
-          }
-          @if (hasPosition()) {
-            <a appButton [href]="summaryCsv()" download>Download cost summary (CSV)</a>
-          }
-        </div>
-      }
     </section>
+
+    @if (state.lines().length > 0) {
+      <app-pager
+        [page]="state.query.values().page"
+        [pageSize]="state.pageSize"
+        [total]="state.total()"
+        noun="budget lines"
+        (pageChange)="state.query.setPage($event)"
+      />
+    }
   }
 </div>
 

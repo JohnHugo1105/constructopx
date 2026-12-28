@@ -18,6 +18,7 @@ import { formatDateTime } from '../../shared/presentation/business-time';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
+import { ConfirmDialog } from '../../shared/ui/dialog/confirm-dialog';
 import { Dialog } from '../../shared/ui/dialog/dialog';
 import { Control } from '../../shared/ui/form-field/control';
 import { FieldGroup } from '../../shared/ui/form-field/field-group';
@@ -30,9 +31,9 @@ import { newRequestId } from '../../shared/request-id';
 import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
 
 /**
- * Administration, Time clocks (settings.manage): the machines allowed to send scans. Registering one shows its key once, with a copy button; a key
+ * Company, Time clocks (settings.manage): the machines allowed to send scans. Registering one shows its key once, with a copy button; a key
  * can be replaced (the old one stops at once) and a machine revoked. The capability line says whether the time clock is in use yet; until a device
- * connects, attendance is recorded by hand on the project's Team tab, as before.
+ * connects, attendance is recorded by hand in the project, under Site, Crew, as before.
  */
 @Component({
   selector: 'app-time-clock-devices-page',
@@ -42,6 +43,7 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
     Alert,
     ApiErrorAlert,
     Button,
+    ConfirmDialog,
     Dialog,
     FormField,
     FieldGroup,
@@ -102,60 +104,77 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
         }
 
         @if (list.value().items.length > 0) {
-          <ul class="devices">
-            @for (device of list.value().items; track device.id) {
-              <li class="card devices__item">
-                <div class="devices__head">
-                  <h2 class="card__title">{{ device.name }}</h2>
-                  @if (device.status === 'Revoked') {
-                    <app-status-chip label="Revoked" tone="neutral" icon="lock" />
-                  } @else if (device.lastSeenAtUtc) {
-                    <app-status-chip label="Connected" tone="success" icon="check-circle" />
-                  } @else {
-                    <app-status-chip label="Not connected yet" tone="warning" icon="clock" />
-                  }
-                </div>
-                <p>
-                  {{ device.kind === 'Kiosk' ? 'Kiosk tablet' : 'Time clock machine' }} for
-                  {{ device.projectName }}
-                </p>
-                <p class="devices__muted">
-                  {{
-                    device.lastSeenAtUtc
-                      ? 'Last sent scans ' +
-                        when(device.lastSeenAtUtc) +
-                        (device.lastSeenAddress ? ' from ' + device.lastSeenAddress : '')
-                      : 'Has not sent any scans yet'
-                  }}
-                </p>
-                <p class="devices__muted">
-                  {{
-                    device.allowedNetworks
-                      ? 'May send only from ' + device.allowedNetworks
-                      : 'May send from anywhere'
-                  }}
-                </p>
-                @if (device.status === 'Active') {
-                  <div class="devices__actions">
-                    <button
-                      appButton
-                      type="button"
-                      [busy]="busy() === device.id + ':rotate'"
-                      (click)="rotate(device)"
-                    >
-                      Give it a new key
-                    </button>
-                    <button appButton type="button" (click)="editNetworks(device)">
-                      Where it may send from
-                    </button>
-                    <button appButton variant="ghost" type="button" (click)="revoking.set(device)">
-                      Revoke
-                    </button>
+          <section class="panel" aria-labelledby="devices-heading">
+            <div class="panel__head">
+              <h2 id="devices-heading" class="panel__title">Time clocks</h2>
+            </div>
+            <ul class="rows">
+              @for (device of list.value().items; track device.id) {
+                <li class="list-row list-row--plain list-row--still device">
+                  <div class="list-row__text">
+                    <h3 class="list-row__title">{{ device.name }}</h3>
+                    <p class="list-row__sub">
+                      {{ device.kind === 'Kiosk' ? 'Kiosk tablet' : 'Time clock machine' }} for
+                      {{ device.projectName }}
+                    </p>
+                    <p class="list-row__sub">
+                      {{
+                        device.lastSeenAtUtc
+                          ? 'Last sent scans ' +
+                            when(device.lastSeenAtUtc) +
+                            (device.lastSeenAddress ? ' from ' + device.lastSeenAddress : '')
+                          : 'Has not sent any scans yet'
+                      }}
+                    </p>
+                    <p class="list-row__sub">
+                      {{
+                        device.allowedNetworks
+                          ? 'May send only from ' + device.allowedNetworks
+                          : 'May send from anywhere'
+                      }}
+                    </p>
+                    @if (device.status === 'Active') {
+                      <div class="device__do">
+                        <button
+                          type="button"
+                          class="text-link"
+                          [attr.aria-label]="'Give it a new key, ' + device.name"
+                          (click)="rekeying.set(device)"
+                        >
+                          Give it a new key
+                        </button>
+                        <button
+                          type="button"
+                          class="text-link"
+                          [attr.aria-label]="'Where it may send from, ' + device.name"
+                          (click)="editNetworks(device)"
+                        >
+                          Where it may send from
+                        </button>
+                        <button
+                          type="button"
+                          class="text-link"
+                          [attr.aria-label]="'Revoke ' + device.name"
+                          (click)="revoking.set(device)"
+                        >
+                          Revoke
+                        </button>
+                      </div>
+                    }
                   </div>
-                }
-              </li>
-            }
-          </ul>
+                  <span class="list-row__tag">
+                    @if (device.status === 'Revoked') {
+                      <app-status-chip label="Revoked" tone="neutral" icon="lock" />
+                    } @else if (device.lastSeenAtUtc) {
+                      <app-status-chip label="Connected" tone="success" icon="check-circle" />
+                    } @else {
+                      <app-status-chip label="Not connected yet" tone="warning" icon="clock" />
+                    }
+                  </span>
+                </li>
+              }
+            </ul>
+          </section>
         }
       }
     </div>
@@ -206,7 +225,7 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
             >
               <div class="choice-list">
                 <label class="choice">
-                  <input type="radio" formControlName="kind" value="Kiosk" />
+                  <input type="radio" name="kind" formControlName="kind" value="Kiosk" />
                   <span class="choice__text">
                     <span class="choice__label">Kiosk tablet</span>
                     <span class="choice__hint"
@@ -216,7 +235,7 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
                   </span>
                 </label>
                 <label class="choice">
-                  <input type="radio" formControlName="kind" value="Terminal" />
+                  <input type="radio" name="kind" formControlName="kind" value="Terminal" />
                   <span class="choice__text">
                     <span class="choice__label">Time clock machine</span>
                     <span class="choice__hint"
@@ -248,6 +267,18 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
           </button>
         </div>
       </app-dialog>
+    }
+
+    @if (rekeying(); as device) {
+      <app-confirm-dialog
+        [title]="'Give ' + device.name + ' a new key?'"
+        message="The key it uses now stops working at once, and it sends no scans until you enter the new one."
+        confirmLabel="Give it a new key"
+        cancelLabel="Keep the current key"
+        [busy]="busy() !== null"
+        (confirmed)="rotate(device)"
+        (cancelled)="rekeying.set(null)"
+      />
     }
 
     @if (editingNetworks(); as device) {
@@ -330,32 +361,10 @@ import { DeviceKind, DeviceWithKey, TimeClockDevice } from './timeclock.models';
     }
   `,
   styles: `
-    .devices {
-      display: grid;
-      gap: var(--space-3);
-      padding: 0;
-      list-style: none;
-    }
-
-    .devices__item {
-      display: grid;
-      gap: var(--space-2);
-    }
-
-    .devices__head,
-    .devices__actions {
+    .device__do {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2);
-    }
-
-    .devices__head .card__title {
-      margin-right: auto;
-    }
-
-    .devices__muted {
-      color: var(--color-text-muted);
+      gap: 0 var(--space-5);
     }
 
     .device-key code {
@@ -380,6 +389,8 @@ export class TimeClockDevicesPage {
   );
 
   protected readonly registering = signal(false);
+  /** The time clock whose key is about to be replaced. */
+  protected readonly rekeying = signal<TimeClockDevice | null>(null);
   protected readonly revoking = signal<TimeClockDevice | null>(null);
   protected readonly editingNetworks = signal<TimeClockDevice | null>(null);
   protected readonly networksError = signal<ApiError | null>(null);
@@ -426,7 +437,7 @@ export class TimeClockDevicesPage {
     if (!this.list.hasValue()) return '';
     const status = this.list.value().capability.status;
     if (status !== 'Available' && this.registered())
-      return "A time clock is registered but has not sent any scans yet. Enter its key on the machine. Until scans arrive, record attendance on the project's Team tab.";
+      return "A time clock is registered but has not sent any scans yet. Enter its key on the machine. Until scans arrive, record attendance in the project, under Site, Crew.";
     return this.list.value().capability.message.replace(/^Time clock: [^.]*\.\s*/, '');
   });
 
@@ -485,6 +496,7 @@ export class TimeClockDevicesPage {
     } catch (failure) {
       this.actionError.set(asApiError(failure));
     } finally {
+      this.rekeying.set(null);
       this.busy.set(null);
     }
   }

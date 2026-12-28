@@ -24,18 +24,7 @@ import { TimeClockApi } from './timeclock-api';
   template: `
     @if (shown()) {
       <section class="card stack" aria-labelledby="badge-heading">
-        <div class="panel-head">
-          <h2 id="badge-heading" class="card__title">Time clock badge</h2>
-          @if (hasCode()) {
-            <button appButton type="button" (click)="confirming.set(true)">
-              Reissue badge code
-            </button>
-          } @else {
-            <button appButton type="button" [busy]="saving()" (click)="issue()">
-              Issue badge code
-            </button>
-          }
-        </div>
+        <h2 id="badge-heading" class="card__title">Time clock badge</h2>
         @if (error(); as problem) {
           <app-api-error-alert
             [error]="problem"
@@ -53,8 +42,8 @@ import { TimeClockApi } from './timeclock-api';
           </p>
         } @else if (hasCode()) {
           <p>
-            {{ state.worker().firstName }} has a badge. A lost badge is replaced with "Reissue badge
-            code".
+            {{ state.worker().firstName }} has a badge. If it is lost, reissue the code and print a
+            new one.
           </p>
         } @else {
           <p>
@@ -62,6 +51,17 @@ import { TimeClockApi } from './timeclock-api';
             the time clock.
           </p>
         }
+        <div>
+          @if (hasCode()) {
+            <button appButton type="button" (click)="confirming.set(true)">
+              Reissue badge code
+            </button>
+          } @else {
+            <button appButton type="button" [busy]="saving()" (click)="issue()">
+              Issue badge code
+            </button>
+          }
+        </div>
       </section>
     }
 

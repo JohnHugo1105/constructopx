@@ -55,7 +55,8 @@ A group: `key`, `count` (how many wait in all) and `rows` (at most the 8 most ur
 * `amountMinor` only for the groups that list one above; for the others the property is **left out of the JSON entirely**, so a
   Warehouse Keeper's answer holds no property named for money.
 
-The server returns ids and group keys, never web routes: the client maps them to pages.
+The server returns ids and group keys, never web routes: the client maps them to pages. The web app shows the queue on **Today**, the first
+page after signing in (a shop clerk starts on the Shop page instead); the old address `/needs-action` leads there.
 
 ## The badge
 

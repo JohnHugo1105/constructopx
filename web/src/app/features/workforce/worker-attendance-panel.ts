@@ -73,7 +73,7 @@ export const RECENT_ATTENDANCE_COUNT = 7;
     }
 
     .days__date {
-      font-weight: 650;
+      font-weight: 600;
     }
 
     .days__hours {

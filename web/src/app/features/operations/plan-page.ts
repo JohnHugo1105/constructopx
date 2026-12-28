@@ -1,157 +1,229 @@
 import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
 import { formatDateTime } from '../../shared/presentation/business-time';
+import { Alert } from '../../shared/ui/alert/alert';
+import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { Desk } from './desk';
-import { Plan, Quote } from './operations.models';
+import { Feature, Plan, Quote } from './operations.models';
 
+/** What the company's plan covers, and asking for more: choose features, see the price, request it, and pay the operator outside the app. */
 @Component({
   selector: 'app-plan-page',
+  imports: [PageHeader, Alert, Skeleton],
   styleUrl: './operations.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: ` <div class="stack">
-    <h1>Company subscription</h1>
-    @if (error()) {
-      <p role="alert">{{ error() }}</p>
-      <button class="btn" (click)="refresh()">Reload plan</button>
-    }
-    @if (notice()) {
-      <p role="status">{{ notice() }}</p>
-    }
-    @if (plan(); as info) {
-      <p>Projects, budgets, actual costs, workers and team tools are included.</p>
-      @if (info.latest; as paid) {
-        <section class="card stack compact">
-          <h2>Last confirmed payment</h2>
-          <p>{{ paid.breakdown }} per month</p>
-          <p>
-            {{ money(paid.totalMinor) }} for {{ paid.months }}
-            {{ paid.months === 1 ? 'month' : 'months' }} · Term ends
-            {{ when(paid.endsAtUtc) }}
-          </p>
-          <small
-            >Renew the same features now or change them after the term ends. No automatic
-            charges.</small
-          >
-        </section>
+  template: `
+    <app-page-header
+      title="Subscription"
+      description="Projects, budgets, actual costs, workers and team tools are included."
+    />
+    <div class="stack">
+      @if (error()) {
+        <app-alert tone="danger" [title]="error()">
+          <button alertActions type="button" class="btn" (click)="refresh()">Reload plan</button>
+        </app-alert>
       }
-      @if (info.pending; as pending) {
-        <section class="card stack">
-          <h2>Awaiting payment confirmation</h2>
-          <p>{{ pending.breakdown }} per month</p>
-          <strong
-            >{{ money(pending.totalMinor) }} for {{ pending.months }}
-            {{ pending.months === 1 ? 'month' : 'months' }}</strong
-          >
-          <p>{{ info.instructions }}</p>
-          <p>Reference to quote when you pay<br />{{ pending.id }}</p>
-          <button class="btn" [disabled]="busy()" (click)="refresh()">Check payment status</button>
-          @if (cancelling()) {
-            <p>Only cancel if you have not paid.</p>
-            <button class="btn btn--danger" [disabled]="busy()" (click)="cancel()">
-              Confirm cancellation
-            </button>
-            <button class="btn" (click)="cancelling.set(false)">Keep request</button>
-          } @else {
-            <button class="btn btn--ghost" (click)="cancelling.set(true)">Cancel request</button>
-          }
-        </section>
-      } @else {
-        <section class="card stack compact">
-          <h2>
-            {{
-              renewal()
-                ? 'Renew active features'
-                : allIncluded()
-                  ? 'Your features'
-                  : 'Choose features'
-            }}
-          </h2>
-          @if (allIncluded()) {
-            <small>Every feature is included for your company. There is nothing to add.</small>
-          }
-          @if (renewal()) {
-            <small>{{
-              canRenew()
-                ? 'Your current selection stays fixed until the term ends.'
-                : 'Contact the operator for renewal prices.'
-            }}</small>
-          }
-          @for (feature of info.features; track feature.code) {
-            <label class="checks record">
-              @if (!feature.included && feature.monthlyMinor) {
-                <input
-                  type="checkbox"
-                  [disabled]="busy() || renewal() || !info.instructions"
-                  [checked]="selected().includes(feature.code)"
-                  (change)="toggle(feature.code)"
-                />
-              }
-              <span
-                >{{ feature.name }}
-                @if (!feature.included && info.active.includes(feature.code)) {
-                  · Active
+      @if (notice()) {
+        <app-alert tone="success" [title]="notice()" />
+      }
+      @if (plan(); as info) {
+        <div class="split">
+          <div class="stack split__lead">
+            @if (info.pending; as pending) {
+              <section class="panel" aria-labelledby="pending-heading">
+                <div class="panel__head">
+                  <h2 id="pending-heading" class="panel__title">Awaiting payment confirmation</h2>
+                </div>
+                <div class="panel__body stack">
+                  <p>
+                    <strong
+                      >{{ money(pending.totalMinor) }} for {{ pending.months }}
+                      {{ pending.months === 1 ? 'month' : 'months' }}</strong
+                    >
+                    <small>{{ pending.breakdown }} per month</small>
+                  </p>
+                  <p>{{ info.instructions }}</p>
+                  <p>
+                    Reference to quote when you pay<br /><strong>{{ pending.id }}</strong>
+                  </p>
+                  <button type="button" class="btn" [disabled]="busy()" (click)="refresh()">
+                    Check payment status
+                  </button>
+                  @if (cancelling()) {
+                    <p>Only cancel if you have not paid.</p>
+                    <div class="cluster">
+                      <button
+                        type="button"
+                        class="btn btn--danger"
+                        [disabled]="busy()"
+                        (click)="cancel()"
+                      >
+                        Confirm cancellation
+                      </button>
+                      <button type="button" class="btn" (click)="cancelling.set(false)">
+                        Keep request
+                      </button>
+                    </div>
+                  } @else {
+                    <button type="button" class="btn btn--ghost" (click)="cancelling.set(true)">
+                      Cancel request
+                    </button>
+                  }
+                </div>
+              </section>
+            } @else if (selected().length && (!renewal() || canRenew())) {
+              <section class="panel" aria-labelledby="price-heading">
+                <div class="panel__head">
+                  <h2 id="price-heading" class="panel__title">What it costs</h2>
+                </div>
+                <div class="panel__body stack">
+                  <label
+                    >Pay for<select
+                      #term
+                      class="input"
+                      [disabled]="busy()"
+                      [value]="months()"
+                      (change)="period(term.value)"
+                    >
+                      <option value="1">1 month</option>
+                      <option value="3">3 months</option>
+                      <option value="12">12 months</option>
+                    </select></label
+                  >
+                  @if (quote(); as price) {
+                    <p aria-live="polite">
+                      <strong>Total due {{ money(price.totalMinor) }}</strong>
+                      <small>{{ price.breakdown }} per month</small>
+                      @if (price.bundle) {
+                        <small
+                          >{{ price.bundle }} applied, you save {{ money(price.savingsMinor) }} this
+                          term</small
+                        >
+                      }
+                    </p>
+                    <p class="text-muted">
+                      Access starts after the operator verifies your payment. You will not be
+                      charged automatically.
+                    </p>
+                    <button
+                      type="button"
+                      class="btn btn--primary"
+                      [disabled]="busy() || !info.instructions"
+                      (click)="request()"
+                    >
+                      Request this plan
+                    </button>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn--primary"
+                      [disabled]="busy()"
+                      (click)="review()"
+                    >
+                      Review price
+                    </button>
+                  }
+                </div>
+              </section>
+            }
+            @if (info.latest; as paid) {
+              <section class="panel" aria-labelledby="paid-heading">
+                <div class="panel__head">
+                  <h2 id="paid-heading" class="panel__title">Last confirmed payment</h2>
+                </div>
+                <div class="panel__body">
+                  <p>
+                    <strong
+                      >{{ money(paid.totalMinor) }} for {{ paid.months }}
+                      {{ paid.months === 1 ? 'month' : 'months' }}</strong
+                    >
+                    <small>{{ paid.breakdown }} per month</small>
+                    <small>Term ends {{ when(paid.endsAtUtc) }}</small>
+                  </p>
+                </div>
+                <p class="rows__note">
+                  Renew the same features now or change them after the term ends. No automatic
+                  charges.
+                </p>
+              </section>
+            }
+          </div>
+
+          @if (!info.pending) {
+            <section class="panel" aria-labelledby="features-heading">
+              <div class="panel__head">
+                <h2 id="features-heading" class="panel__title">
+                  {{
+                    renewal()
+                      ? 'Renew active features'
+                      : allIncluded()
+                        ? 'Your features'
+                        : 'Choose features'
+                  }}
+                </h2>
+              </div>
+              <ul class="rows">
+                @for (feature of info.features; track feature.code) {
+                  <li>
+                    <label
+                      class="list-row"
+                      [class.list-row--pick]="isForSale(feature)"
+                      [class.list-row--plain]="!isForSale(feature)"
+                      [class.list-row--still]="!isForSale(feature)"
+                    >
+                      @if (isForSale(feature)) {
+                        <input
+                          type="checkbox"
+                          class="tick"
+                          [disabled]="busy() || renewal() || !info.instructions"
+                          [checked]="selected().includes(feature.code)"
+                          (change)="toggle(feature.code)"
+                        />
+                      }
+                      <span class="list-row__text">
+                        <span class="list-row__title">{{ feature.name }}</span>
+                        <span class="list-row__sub">{{ feature.description }}</span>
+                        @if (!feature.included && info.active.includes(feature.code)) {
+                          <span class="list-row__sub">Active now</span>
+                        }
+                      </span>
+                      <span class="list-row__end">{{
+                        feature.included
+                          ? 'Included'
+                          : feature.monthlyMinor
+                            ? money(feature.monthlyMinor) + ' / month'
+                            : (feature.unavailableReason ?? 'Price pending')
+                      }}</span>
+                    </label>
+                  </li>
                 }
-                <small>{{ feature.description }}</small>
-              </span>
-              {{
-                feature.included
-                  ? 'Included'
-                  : feature.monthlyMinor
-                    ? money(feature.monthlyMinor) + ' / month'
-                    : (feature.unavailableReason ?? 'Price pending')
-              }}
-            </label>
-          }
-          @if (!info.instructions && !allIncluded()) {
-            <p>
-              Contact your service operator for prices and payment instructions. Your current access
-              stays available.
-            </p>
-          }
-          @if (selected().length && (!renewal() || canRenew())) {
-            <label
-              >Pay for<select
-                #term
-                class="input"
-                [disabled]="busy()"
-                [value]="months()"
-                (change)="period(term.value)"
-              >
-                <option value="1">1 month</option>
-                <option value="3">3 months</option>
-                <option value="12">12 months</option>
-              </select></label
-            >
-            @if (quote(); as price) {
-              @if (price.bundle) {
-                <p>
-                  {{ price.bundle }} applied · You save {{ money(price.savingsMinor) }} this term.
+              </ul>
+              @if (allIncluded()) {
+                <p class="rows__note">
+                  Every feature is included for your company. There is nothing to add.
+                </p>
+              } @else if (!info.instructions) {
+                <p class="rows__note">
+                  Contact your service operator for prices and payment instructions. Your current
+                  access stays available.
+                </p>
+              } @else if (renewal()) {
+                <p class="rows__note">
+                  {{
+                    canRenew()
+                      ? 'Your current selection stays fixed until the term ends.'
+                      : 'Contact the operator for renewal prices.'
+                  }}
                 </p>
               }
-              <p>{{ price.breakdown }} per month</p>
-              <strong aria-live="polite">Total due {{ money(price.totalMinor) }}</strong>
-              <p>
-                Access starts after the operator verifies your payment. You will not be charged
-                automatically.
-              </p>
-              <button
-                class="btn btn--primary"
-                [disabled]="busy() || !info.instructions"
-                (click)="request()"
-              >
-                Request this plan
-              </button>
-            } @else {
-              <button class="btn btn--primary" [disabled]="busy()" (click)="review()">
-                Review price
-              </button>
-            }
+            </section>
           }
-        </section>
+        </div>
+      } @else if (busy()) {
+        <app-skeleton variant="card" [lines]="4" label="Loading your subscription" />
       }
-    } @else if (busy()) {
-      <p role="status">Loading your subscription…</p>
-    }
-  </div>`,
+    </div>
+  `,
 })
 export class PlanPage extends Desk {
   readonly plan = signal<Plan | null>(null);
@@ -173,6 +245,10 @@ export class PlanPage extends Desk {
   }
   when(end: string | null) {
     return formatDateTime(end, this.session.timeZoneId());
+  }
+  /** Offered at a price, so it gets a tick box; what is included only says so. */
+  isForSale(feature: Feature) {
+    return !feature.included && !!feature.monthlyMinor;
   }
   toggle(code: string) {
     this.quote.set(null);

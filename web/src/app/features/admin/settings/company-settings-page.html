@@ -1,4 +1,4 @@
-<app-page-header title="Company settings" />
+<app-page-header title="Settings" />
 
 @if (loading() && !loaded()) {
   <app-skeleton [lines]="6" label="Loading settings" />
@@ -184,14 +184,14 @@
       >
         <div class="choice-list">
           <label class="choice">
-            <input type="radio" formControlName="varianceBasis" value="IncludingVat" />
+            <input type="radio" name="varianceBasis" formControlName="varianceBasis" value="IncludingVat" />
             <span class="choice__text">
               <span class="choice__label">Include VAT</span>
               <span class="choice__hint">Compare budget and actual cost with VAT added.</span>
             </span>
           </label>
           <label class="choice">
-            <input type="radio" formControlName="varianceBasis" value="ExcludingVat" />
+            <input type="radio" name="varianceBasis" formControlName="varianceBasis" value="ExcludingVat" />
             <span class="choice__text">
               <span class="choice__label">Exclude VAT</span>
               <span class="choice__hint"

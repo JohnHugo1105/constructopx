@@ -30,6 +30,9 @@ export class ProjectContext {
   readonly status = signal<ProjectLoadStatus>('loading');
   readonly error = signal<ApiError | null>(null);
 
+  /** Why the last thing done to the project itself (complete, reopen) was refused; the page says it above its tabs. */
+  readonly actionError = signal<ApiError | null>(null);
+
   /** True while a reload runs and the project already on screen stays visible. */
   readonly refreshing = signal(false);
 
@@ -65,6 +68,7 @@ export class ProjectContext {
       this.current.set(null);
       this.status.set('loading');
       this.error.set(null);
+      this.actionError.set(null);
     }
     await this.fetch(id);
   }

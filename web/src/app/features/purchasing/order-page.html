@@ -1,6 +1,6 @@
 <app-page-header
-  [title]="order()?.number || 'Purchase order'"
-  [description]="order() ? order()!.supplierName : ''"
+  [title]="view()?.title ?? 'Purchase order'"
+  [description]="view()?.about ?? ''"
   backLabel="All orders"
   [backLink]="['/purchasing']"
 />
@@ -19,7 +19,7 @@
   </div>
 } @else if (view(); as v) {
   @if (order(); as o) {
-    <div class="stack">
+    <div class="stack stack--flow">
       @if (actionError(); as problem) {
         <app-api-error-alert [error]="problem" reloadLabel="Reload order" (reload)="load()" />
       }
@@ -30,244 +30,281 @@
         </app-alert>
       }
 
-      <div class="summary">
-        <div class="summary__info">
-          <app-status-chip [label]="v.status.label" [tone]="v.status.tone" [icon]="v.status.icon" />
-          @if (v.showDelivery) {
-            <app-status-chip [label]="v.delivery.label" [tone]="v.delivery.tone" [icon]="v.delivery.icon" />
+      <div class="split">
+        <div class="stack split__lead">
+          <section class="panel" aria-label="Where this order stands">
+            <div class="panel__body verdict">
+              <div class="cluster">
+                <app-status-chip [label]="v.status.label" [tone]="v.status.tone" [icon]="v.status.icon" />
+                @if (v.showDelivery) {
+                  <app-status-chip
+                    [label]="v.delivery.label"
+                    [tone]="v.delivery.tone"
+                    [icon]="v.delivery.icon"
+                  />
+                }
+              </div>
+              <p class="verdict__amount">{{ v.gross }}</p>
+              <p class="text-muted">{{ v.status.meaning }}</p>
+              @if (v.reason) {
+                <p class="verdict__reason">Reason: {{ v.reason }}</p>
+              }
+              @if (hasSteps() && viewport.isDesktop()) {
+                <div class="verdict__steps"><ng-container [ngTemplateOutlet]="steps" /></div>
+              }
+            </div>
+          </section>
+
+          @if (showFit()) {
+            <app-order-fit [orderId]="o.id" [version]="o.version" />
           }
-          <p class="text-muted">{{ v.status.meaning }}</p>
+
+          @if (viewport.isDesktop()) {
+            <ng-container [ngTemplateOutlet]="details" />
+          }
         </div>
-        @if (showApprove() || showReceive() || showRecordInvoice() || showEdit() || showCancel() || showClose()) {
-          <div class="summary__actions">
-            @if (showApprove()) {
-              <button appButton variant="primary" type="button" (click)="open('approve')">
-                Approve purchase order
-              </button>
-            }
-            @if (showReceive()) {
-              <button appButton variant="primary" type="button" (click)="open('receive')">
-                Record delivery
-              </button>
-            }
-            @if (showRecordInvoice()) {
-              <a
-                appButton
-                [variant]="showReceive() ? 'secondary' : 'primary'"
-                [routerLink]="['/projects', o.projectId, 'costs']"
-                [queryParams]="{ recordInvoiceFor: o.id }"
-                >Record invoice</a
-              >
-            }
-            @if (showEdit()) {
-              <a appButton [routerLink]="['/purchasing/orders', o.id, 'edit']">Edit draft</a>
-            }
-            @if (showClose()) {
-              <button appButton type="button" (click)="open('close')">Close order</button>
-            }
-            @if (showCancel()) {
-              <button appButton variant="ghost" type="button" (click)="open('cancel')">
-                Cancel order
-              </button>
-            }
-          </div>
-        }
+
+        <div class="stack">
+          <section class="panel" aria-labelledby="order-lines">
+            <div class="panel__head">
+              <h2 id="order-lines" class="panel__title">What is ordered</h2>
+              @if (v.lines.length > 1) {
+                <span class="text-muted">{{ v.lines.length }} lines</span>
+              }
+            </div>
+            <ol class="rows">
+              @for (line of v.lines; track line.id) {
+                <li class="list-row list-row--plain list-row--still line">
+                  <div class="list-row__text">
+                    <p class="list-row__title">{{ line.description }}</p>
+                    <p class="list-row__sub">{{ line.detail }}</p>
+                    @if (line.flow) {
+                      <p class="list-row__sub line__flow">{{ line.flow }}</p>
+                    }
+                    @if (line.standing) {
+                      <p class="list-row__sub" [class.line__over]="line.over">{{ line.standing }}</p>
+                    }
+                    @if (line.ahead) {
+                      <p class="line__ahead">{{ line.ahead }}</p>
+                    }
+                  </div>
+                  <b class="list-row__end">{{ line.total }}</b>
+                </li>
+              }
+            </ol>
+            <dl class="sum-list totals">
+              <div>
+                <dt>Before VAT</dt>
+                <dd>{{ v.net }}</dd>
+              </div>
+              <div>
+                <dt>VAT</dt>
+                <dd>{{ v.vat }}</dd>
+              </div>
+              <div class="sum-list__total">
+                <dt>Total with VAT</dt>
+                <dd>{{ v.gross }}</dd>
+              </div>
+              @if (v.showInvoiced) {
+                <div>
+                  <dt>Billed so far</dt>
+                  <dd>{{ v.invoiced }}</dd>
+                </div>
+              }
+              @if (v.showCommitted) {
+                <div>
+                  <dt>Ordered, not billed</dt>
+                  <dd>{{ v.committed }}</dd>
+                </div>
+              }
+            </dl>
+          </section>
+
+          @if (v.showReceipts) {
+            <section class="panel" aria-labelledby="order-deliveries">
+              <div class="panel__head">
+                <h2 id="order-deliveries" class="panel__title">Deliveries</h2>
+              </div>
+              <ul class="rows">
+                @for (receipt of v.receipts; track receipt.id) {
+                  <li
+                    class="list-row list-row--plain list-row--still line"
+                    [class.line--void]="receipt.void"
+                  >
+                    <div class="list-row__text">
+                      <p class="list-row__title">
+                        {{ receipt.title }}
+                        @if (receipt.void) {
+                          <span class="line__void">Voided</span>
+                        }
+                      </p>
+                      <p>{{ receipt.items }}</p>
+                      @if (receipt.note) {
+                        <p class="list-row__sub">{{ receipt.note }}</p>
+                      }
+                      <p class="list-row__sub">{{ receipt.recorded }}</p>
+                      @if (receipt.voided) {
+                        <p class="list-row__sub">{{ receipt.voided }}</p>
+                      }
+                      @if (receipt.canVoid && showVoidDelivery()) {
+                        <button
+                          type="button"
+                          class="text-link"
+                          [attr.aria-label]="'Void delivery of ' + receipt.title"
+                          (click)="openVoid(receipt.id)"
+                        >
+                          Void delivery
+                        </button>
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
+              @if (v.moreReceipts > 0) {
+                <p class="panel__foot text-muted">
+                  Showing the newest {{ v.receipts.length }}. {{ v.moreReceipts }} older
+                  {{ v.moreReceipts === 1 ? 'delivery is' : 'deliveries are' }} on record.
+                </p>
+              }
+            </section>
+          }
+
+          @if (v.invoices.length > 0) {
+            <section class="panel" aria-labelledby="order-invoices">
+              <div class="panel__head">
+                <h2 id="order-invoices" class="panel__title">Supplier bills for this order</h2>
+              </div>
+              <ul class="rows">
+                @for (invoice of v.invoices; track invoice.id) {
+                  <li class="list-row list-row--plain list-row--still line">
+                    <div class="list-row__text">
+                      <p class="list-row__title">{{ invoice.title }}</p>
+                      <p class="list-row__sub">{{ invoice.about }}</p>
+                    </div>
+                    <b class="list-row__end">{{ invoice.amount }}</b>
+                  </li>
+                }
+              </ul>
+              @if (v.moreInvoices > 0) {
+                <p class="panel__foot text-muted">
+                  Showing the newest {{ v.invoices.length }}. {{ v.moreInvoices }} more
+                  {{ v.moreInvoices === 1 ? 'is' : 'are' }} in the project's Costs.
+                </p>
+              }
+            </section>
+          }
+
+          @if (!viewport.isDesktop()) {
+            <ng-container [ngTemplateOutlet]="details" />
+          }
+
+          <app-discussion class="card" kind="PurchaseOrder" [targetId]="o.id" />
+        </div>
+
       </div>
 
-      @if (v.reason) {
-        <p class="reason">Reason: {{ v.reason }}</p>
+      @if (hasSteps() && !viewport.isDesktop()) {
+        <div class="action-bar"><ng-container [ngTemplateOutlet]="steps" /></div>
       }
-
-
-      <section class="card" aria-labelledby="order-total">
-        <h2 id="order-total" class="card__title">Total</h2>
-        <dl class="def-list totals">
-          <div>
-            <dt>Before VAT</dt>
-            <dd class="money">{{ v.net }}</dd>
-          </div>
-          <div>
-            <dt>VAT</dt>
-            <dd class="money">{{ v.vat }}</dd>
-          </div>
-          <div class="totals__main">
-            <dt>Total with VAT</dt>
-            <dd class="money">{{ v.gross }}</dd>
-          </div>
-          @if (v.showInvoiced) {
-            <div>
-              <dt>Invoiced so far</dt>
-              <dd class="money">{{ v.invoiced }}</dd>
-            </div>
-          }
-          @if (v.showCommitted) {
-            <div>
-              <dt>Still committed</dt>
-              <dd class="money">{{ v.committed }}</dd>
-            </div>
-          }
-        </dl>
-      </section>
-
-      <section class="card" aria-labelledby="order-lines">
-        <h2 id="order-lines" class="card__title">Lines</h2>
-        <ol class="lines">
-          @for (line of v.lines; track line.id) {
-            <li class="line">
-              <div class="line__main">
-                <span class="line__number">{{ line.number }}</span>
-                <div class="line__text">
-                  <p class="line__description">{{ line.description }}</p>
-                  <p class="text-muted text-small">{{ line.detail }}</p>
-                  @if (line.flow) {
-                    <p class="text-small line__flow">{{ line.flow }}</p>
-                  }
-                  @if (line.standing) {
-                    <p class="text-small" [class.line__over]="line.over">{{ line.standing }}</p>
-                  }
-                  @if (line.ahead) {
-                    <p class="text-small line__ahead">{{ line.ahead }}</p>
-                  }
-                </div>
-                <span class="money line__total">{{ line.total }}</span>
-              </div>
-            </li>
-          }
-        </ol>
-      </section>
-
-      @if (v.showDelivery) {
-        <section class="card" aria-labelledby="order-deliveries">
-          <h2 id="order-deliveries" class="card__title">Deliveries</h2>
-          <ul class="lines">
-            @for (receipt of v.receipts; track receipt.id) {
-              <li class="line" [class.line--void]="receipt.void">
-                <div class="line__main">
-                  <div class="line__text">
-                    <p class="line__description">
-                      {{ receipt.title }}
-                      @if (receipt.void) {
-                        <span class="line__void">Voided</span>
-                      }
-                    </p>
-                    <p class="text-small">{{ receipt.items }}</p>
-                    @if (receipt.note) {
-                      <p class="text-muted text-small">{{ receipt.note }}</p>
-                    }
-                    <p class="text-muted text-small">{{ receipt.recorded }}</p>
-                    @if (receipt.voided) {
-                      <p class="text-muted text-small">{{ receipt.voided }}</p>
-                    }
-                  </div>
-                  @if (receipt.canVoid && showVoidDelivery()) {
-                    <button appButton variant="ghost" type="button" (click)="openVoid(receipt.id)">
-                      Void delivery
-                    </button>
-                  }
-                </div>
-              </li>
-            }
-          </ul>
-          @if (v.moreReceipts > 0) {
-            <p class="text-muted text-small">
-              Showing the newest {{ v.receipts.length }}. {{ v.moreReceipts }} older deliveries are on
-              record.
-            </p>
-          }
-        </section>
-      }
-
-      @if (v.invoices.length > 0) {
-        <section class="card" aria-labelledby="order-invoices">
-          <h2 id="order-invoices" class="card__title">Invoices against this order</h2>
-          <ul class="lines">
-            @for (invoice of v.invoices; track invoice.id) {
-              <li class="line">
-                <div class="line__main">
-                  <div class="line__text">
-                    <p class="line__description">
-                      {{ invoice.supplier }}@if (invoice.number) {
-                        · {{ invoice.number }}
-                      }
-                    </p>
-                    <p class="text-muted text-small">
-                      {{ invoice.date }} · against line {{ invoice.line }}
-                    </p>
-                  </div>
-                  <span class="money line__total">{{ invoice.amount }}</span>
-                </div>
-              </li>
-            }
-          </ul>
-          @if (v.moreInvoices > 0) {
-            <p class="text-muted text-small">
-              Showing the newest {{ v.invoices.length }}. {{ v.moreInvoices }} more are in the
-              project's Costs.
-            </p>
-          }
-        </section>
-      }
-
-      <section class="card" aria-labelledby="order-details">
-        <h2 id="order-details" class="card__title">Order details</h2>
-        <dl class="def-list">
-          <div>
-            <dt>Supplier</dt>
-            <dd>{{ o.supplierName }}</dd>
-          </div>
-          <div>
-            <dt>Project</dt>
-            <dd>
-              <a [routerLink]="['/projects', o.projectId]">{{ o.projectName }}</a
-              >@if (o.subProjectName) {
-                · {{ o.subProjectName }}
-              }
-            </dd>
-          </div>
-          <div>
-            <dt>Order date</dt>
-            <dd>{{ v.orderDate }}</dd>
-          </div>
-          @if (v.expectedDate) {
-            <div>
-              <dt>Expected</dt>
-              <dd>{{ v.expectedDate }}</dd>
-            </div>
-          }
-          @if (o.supplierReference) {
-            <div>
-              <dt>Supplier's reference</dt>
-              <dd>{{ o.supplierReference }}</dd>
-            </div>
-          }
-          @if (o.notes) {
-            <div>
-              <dt>Notes</dt>
-              <dd>{{ o.notes }}</dd>
-            </div>
-          }
-        </dl>
-      </section>
-
-      <ul class="history text-muted text-small">
-        @for (entry of v.history; track entry) {
-          <li>{{ entry }}</li>
-        }
-      </ul>
-
-      <app-discussion class="card" kind="PurchaseOrder" [targetId]="o.id" />
     </div>
+
+    <ng-template #details>
+      <section class="panel" aria-labelledby="order-details">
+        <div class="panel__head">
+          <h2 id="order-details" class="panel__title">Order details</h2>
+        </div>
+        <div class="panel__body stack">
+          <dl class="sum-list facts">
+            <div>
+              <dt>Supplier</dt>
+              <dd>{{ o.supplierName }}</dd>
+            </div>
+            <div>
+              <dt>Project</dt>
+              <dd>
+                <a [routerLink]="['/projects', o.projectId]">{{ o.projectName }}</a
+                >@if (o.subProjectName) {, {{ o.subProjectName }}
+                }
+              </dd>
+            </div>
+            <div>
+              <dt>Order date</dt>
+              <dd>{{ v.orderDate }}</dd>
+            </div>
+            @if (v.expectedDate) {
+              <div>
+                <dt>Expected</dt>
+                <dd>{{ v.expectedDate }}</dd>
+              </div>
+            }
+            @if (o.supplierReference) {
+              <div>
+                <dt>Supplier's reference</dt>
+                <dd>{{ o.supplierReference }}</dd>
+              </div>
+            }
+          </dl>
+          @if (o.notes) {
+            <p class="notes">{{ o.notes }}</p>
+          }
+          <ul class="history text-muted text-small">
+            @for (entry of v.history; track entry) {
+              <li>{{ entry }}</li>
+            }
+          </ul>
+        </div>
+      </section>
+    </ng-template>
+
+    <ng-template #steps>
+      @if (showApprove()) {
+        <button appButton variant="primary" type="button" (click)="open('approve')">
+          Approve this order
+        </button>
+      }
+      @if (showReceive()) {
+        <button appButton variant="primary" type="button" (click)="open('receive')">
+          Record delivery
+        </button>
+      }
+      @if (showRecordInvoice()) {
+        <a
+          appButton
+          [variant]="showReceive() ? 'secondary' : 'primary'"
+          [routerLink]="['/projects', o.projectId, 'costs']"
+          [queryParams]="{ recordInvoiceFor: o.id }"
+          >Record the bill</a
+        >
+      }
+      @if (showEdit()) {
+        <a appButton [routerLink]="['/purchasing/orders', o.id, 'edit']">Edit draft</a>
+      }
+      @if (showClose() || showCancel()) {
+        <app-more-menu label="More order actions">
+          @if (showClose()) {
+            <button type="button" class="menu__item" (click)="open('close')">Close order</button>
+          }
+          @if (showCancel()) {
+            <button type="button" class="menu__item menu__item--danger" (click)="open('cancel')">
+              Cancel order
+            </button>
+          }
+        </app-more-menu>
+      }
+    </ng-template>
 
     @switch (dialog()) {
       @case ('approve') {
         <app-confirm-dialog
-          title="Approve this purchase order?"
+          title="Approve this order?"
           [message]="
-            'Approving locks the lines. What has not been invoiced will count as committed cost in the project forecast. Total with VAT: ' +
+            'Approving ' +
+            o.number +
+            ' locks its lines, and ' +
             v.gross +
-            '.'
+            ' counts as ordered in the project until the supplier bills it.'
           "
-          confirmLabel="Approve purchase order"
+          confirmLabel="Approve this order"
           [busy]="busy()"
           (confirmed)="approve()"
           (cancelled)="closeDialog()"
@@ -279,7 +316,7 @@
           [message]="
             o.status === 'Draft'
               ? 'The draft stays on record and is called off.'
-              : 'The order stays on record and its committed cost is released. An order with invoices against it can be closed instead.'
+              : 'The order stays on record and no longer counts as ordered in the project. An order with bills against it can be closed instead.'
           "
           reasonLabel="Reason"
           requiredMessage="Say why the order is being cancelled."

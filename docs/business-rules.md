@@ -198,13 +198,19 @@ For any slice (a project, sub-project, division, code, item type):
 * **Forecast over budget (dashboard and project pages).** Health above only compares money spent with the budget, so on its own it can
   call a project "On track" while the work done says it will finish over. Once progress is recorded (section 11), a project also carries
   its **forecast at completion**: the very figure the project's Progress tab shows (section 11.2: budget x spent / work done), worked out
-  by the same calculation on the same comparison basis and the same date (today), so the dashboard row, the project's Budget tab and its
-  Progress tab can never disagree. It is shown only when progress is recorded and the work done is worth some money. A project is
+  by the same calculation on the same comparison basis and the same date (today), so the row in Projects, the project's Overview, its Budget
+  and its Progress can never disagree. It is shown only when progress is recorded and the work done is worth some money. A project is
   **forecast over budget** when the forecast is above its budget. This is a separate signal: it never changes the health, the "used"
   percentage or any total above.
-  * The health chip never says "On track" beside a forecast over budget: it shows the worst of the money spent, the forecast with committed orders and the forecast from the work done, worded for the signal ("Over budget", or "Forecast: over budget by ₱x"). The server works this out once (`healthSignal`), so the dashboard card and the Budget tab agree. The Budget tab's "Contract price less spent so far" is not a profit figure: it ignores how much work is done.
-  * The dashboard shows an amber "Forecast ₱x over" chip beside the health chip, linking to the project's Progress tab, and the Budget
-    tab adds one line under the committed cost saying where the project will finish and how far over the budget that is.
+  * The health chip never says "On track" beside a forecast over budget: it shows the worst of the money spent, the forecast with committed orders and the forecast from the work done, worded for the signal ("Over budget", or "Forecast: over budget by ₱x"). The server works this out once (`healthSignal`), so Today, Projects and the project's own pages agree. A completed or archived project is judged by what it cost and what is still ordered for it: nothing is left to forecast, so progress nobody recorded to the end no longer makes it "likely over". "Contract price less spent so far" is not a profit figure: it ignores how much work is done.
+  * Today leads with a project that is still open; a completed one leads only when no other is left.
+  * Today, for the roles that watch costs, and a project's Overview lead with where the project will finish, how far over the budget that
+    is, and what stands behind it: how much work is recorded as done, and the divisions whose spending is ahead of the work recorded in
+    them. A division some of whose budget lines nobody has recorded progress on says so, because that alone can make the forecast read
+    too high (section 11.2).
+  * **Ordered** (committed cost, sections 12.4 and 13) is also split by division and by work item: an order's lines by their own work item,
+    a subcontract by its code. What is spent, ordered and still free is judged by the same thresholds in every row, and the rows add up to
+    the project's own figures.
   * The headline counts each project once. Projects already over on actual cost count as over budget. Projects still within budget on
     actual cost count as forecast over if commitments or the work done point to an overrun. The combined health signal also determines
     which of the remaining projects are unbudgeted, near the limit or on track.
@@ -1009,6 +1015,12 @@ returns; a closed or cancelled order, and a draft, commit nothing.
 budget with the same thresholds as actual cost. The dashboard row, the dashboard total and the project's cost summary show the same
 committed and forecast figures, and show nothing when nothing is committed. A forecast over the budget is shown as a warning, not as spent.
 
+**A draft order is checked against the budget it would be spent from**, on its own page, for people who may also see costs: what is left of
+the project's budget and of each division the order buys for once this order is added to what is spent and ordered already; whether each
+unit price is the planned one (compared only when the budget has the same work item, description and unit, at one price with the same VAT
+treatment); and whether the quantity goes past the planned one, counting what was bought and what is on order. It is **advice**: it never
+blocks an approval, and a check that cannot be read never hides the order.
+
 ### 12.5 Deliveries
 
 An order says what was ordered and what was invoiced. A **delivery** (a delivery receipt, "DR") says what the supplier actually brought,
@@ -1056,11 +1068,12 @@ so ordered, received and invoiced are three honest numbers.
   the void reason stay on the delivery and are not copied into the activity log.
 * **On screen.** The order page leads with **Record delivery** as its one primary action while something is left to receive (for people
   who may record deliveries); the **Deliveries** section appears once a delivery exists, newest first, voided ones muted with their
-  reason; each line shows "Ordered 10 pc · Received 4 pc · Invoiced ₱2,000.00" once anything has arrived. The orders list (and the
-  project's Purchases tab) carries a delivery chip only for an approved order that has had something arrive or has an expected date
-  ("Partly delivered", "Delivered in full", "Expected 10 Nov 2026"); a draft, closed or cancelled order shows none.
+  reason; each line says how much of what was ordered has arrived and been billed. The orders list (and the project's Orders) names an
+  approved order by its delivery ("Partly delivered", "Delivered in full", "Expected 10 Nov 2026") and every other order by its status. An
+  approved order past its expected date and not fully delivered is called **late** wherever it is shown: the lists, the order's own page,
+  Deliveries, Today and the search. The rule is the one that puts it in the waiting list (section 16).
 * **Receiving screen (quantity only).** Warehouse Keepers record deliveries on a quantity-only screen: they see items, units and
-  quantities, never a price; voiding a delivery is open to them as well. The **Receiving** entry lists the approved orders that still
+  quantities, never a price; voiding a delivery is open to them as well. **Deliveries**, under Stock, lists the approved orders that still
   have something to come, soonest expected first (an order with no expected date last; an order of an archived project, a fully received
   one, a draft, a closed or a cancelled one is not listed). Opening one shows who it is from, which project it is for, each item with
   "Ordered", "Received" and "still to come", and the deliveries so far; its one primary action is **Record delivery**, a form with the
@@ -1364,18 +1377,23 @@ bond of another company is "not found".
 * Automatic expiry emails or messages (the register and the project card show what is lapsing; nothing is sent).
 * Bond premiums as a cost.
 
-## 16. Needs action
+## 16. Needs your action
 
-A page (and a number on the navigation entry "Needs action") that lists the work **waiting on the signed-in person**, read from the
-statuses records already have. **The page itself stores, sends and schedules nothing**: no new record and no message. (Tasks and the
-notification bell are separate features, section 20; one group on this page lists a person's own open tasks.) When someone acts on a
-record on its own page (approves, issues, certifies, records), it simply stops waiting and leaves the list.
+A list on **Today**, the page everyone lands on after signing in (and a number on the navigation entry "Today"), of the work **waiting on
+the signed-in person**, read from the statuses records already have. **The list itself stores, sends and schedules nothing**: no new record
+and no message. (Tasks and the notification bell are separate features, section 20; one group lists a person's own open tasks.) When someone
+acts on a record on its own page (approves, issues, certifies, records), it simply stops waiting and leaves the list.
+
+**Above the list Today leads with one answer, chosen by the person's role**: Administrator, Project Manager, Cost Engineer and Viewer, the
+project that needs a look first and where it will finish; Accountant, what clients still owe; HR Officer, the hours waiting to be
+confirmed; Warehouse Keeper, the next delivery, with quantities and never a price. Each is read from the feature that owns it, with that
+feature's own permission, so nobody sees a figure on Today that they could not open.
 
 ### 16.1 Who sees which group
 
-Everyone may open the page (`actions.read`, every role), but **each group appears only for a person whose role can act on it**, decided
-by the server from their own roles. A group they cannot act on is not read and not returned at all (absent, not empty). The navigation
-entry is shown only to someone who holds at least one permission that yields a group, so a Viewer is never sent to a page that cannot fill.
+Everyone may open Today (`actions.read`, every role), but **each group appears only for a person whose role can act on it**, decided
+by the server from their own roles. A group they cannot act on is not read and not returned at all (absent, not empty). Someone whose role
+yields no group, such as a Viewer, sees Today without the list.
 
 | Group | Who receives it (permission) | What it counts | Amount shown |
 | --- | --- | --- | --- |
@@ -1454,7 +1472,7 @@ All days are judged on the company's calendar day (its time zone), never the UTC
 
 Workers scan their own badge at a machine when they arrive and when they leave. A person reviews each project's day and confirms it, which
 records the attendance. **A scan never reaches pay by itself**: payroll reads confirmed attendance only, so an hour confirmed from the time
-clock is paid exactly like the same hour typed by hand. Typing attendance on the Team tab still works and is the fallback when a machine is down.
+clock is paid exactly like the same hour typed by hand. Typing attendance in the project, under Site, Crew, still works and is the fallback when a machine is down.
 
 ### 17.1 Badges
 
@@ -1551,7 +1569,7 @@ Example: 07:02 to 17:03 is 10 h 01 min; less the 60-minute break, 9 h 01 min; ro
   record it.").
 * **Never automatic.** No scan, import or push creates attendance or pay on its own; a person confirms.
 
-### 17.6 Needs action
+### 17.6 On Today
 
 "Time clock scans to review" (people who confirm days: Administrator, Project Manager, HR Officer): one row per project, not archived, with
 work days before today whose scans are not yet recorded as attendance: "12 workers to review for Sun 1 Nov", or across several days "15
@@ -1587,7 +1605,7 @@ attendance keeps its hours.
 * A rejected scan in a queue the kiosk resends is dropped from the tablet once the server has answered it (the worker has left the gate).
 * The kiosk keeps at most 2,000 unsent scans; beyond that the oldest give way.
 * An import uses the same 7-day bound as a machine: an older file is refused row by row.
-* The "needs a closer look" count in Needs action and the summary uses the scans' In/Out counts and the not-posted flag recorded when
+* The "needs a closer look" count on Today and the summary uses the scans' In/Out counts and the not-posted flag recorded when
   the scan arrived; the review page checks postings as they are now and also flags a day over 16 hours.
 * The kiosk shows the worker's first and last name (not the middle name, never the employee number).
 * The demo kiosk key in `TimeClockDemo` is fixed for development only.
@@ -1665,7 +1683,7 @@ The read of a report (and `GET .../diary/{date}/filled-in`, for a day with no re
 * A panel for the documents added that day is **not built**, though project documents now exist (section 19): the read has no such port, so there is
   nothing to fall back from.
 
-### 18.6 Needs action: "Site diary not written yesterday"
+### 18.6 On Today: "Site diary not written yesterday"
 
 Key `diary-not-written`, for people who hold `diary.write` (Administrator, Project Manager, Cost Engineer). One row per **Active** project whose
 report for **yesterday** (on the company's calendar) is missing while **a Posted report exists for the project within the seven days before
@@ -1695,7 +1713,7 @@ count plus its rows when the count is above zero.
 ## 19. Project documents and system readiness
 
 Drawings, contracts, permits and other papers kept per project, with versions, expiry dates and safe file storage. Who may see them is in
-section 2; the documents that need attention are a group on the Needs action page (section 16).
+section 2; the documents that need attention are a group on Today (section 16).
 
 ### 19.1 Documents
 
@@ -1711,7 +1729,7 @@ section 2; the documents that need attention are a group on the Needs action pag
   date has passed. The state is worked out when read and never stored, and a voided document has none. A new version of a dated document
   can carry the renewed date in the same change; leaving it empty keeps the old date.
 * **Contracts and insurance reveal prices.** They are shown, downloaded, added or changed only by people who can see budget and costs. To
-  anyone else they do not exist: not in lists, not by id, not by download, not in "Needs action".
+  anyone else they do not exist: not in lists, not by id, not by download, not on Today.
 * **Voiding, never deleting.** A document added by mistake or no longer in use is voided with a reason (required, up to 300). It stays on
   the list under "Voided", with who and when, and its versions stay downloadable. A voided document takes no new version and no change.
 * **Archived projects.** Their documents can be read and downloaded; nothing can be added or changed until the project is restored.
@@ -1736,7 +1754,7 @@ section 2; the documents that need attention are a group on the Needs action pag
 * **When file storage is not ready** (not set up, switched off, or failing), uploading is turned off with the reason in plain words at the
   point of use, and "Add a link instead" still works, so nothing typed is lost. A failed upload leaves no file and no record.
 
-### 19.3 System readiness (Administration)
+### 19.3 System readiness (Company, Setup check)
 
 One check per capability decides what can be used now and says it in plain words, with what still works meanwhile:
 
@@ -1809,11 +1827,11 @@ section 2. Rules marked **Default** are choices the owner has not confirmed (lis
 * The bell in the header shows the unread count: nothing at 0, "99+" above 99. It is read when the app opens, when the Notifications page
   opens and when the browser tab comes back to the front; there is no timer.
 
-### 20.4 Tasks on the Needs action page
+### 20.4 Tasks on Today
 
 * Group `tasks-assigned` ("Tasks assigned to you"), for people who can work on tasks: your own Open tasks, not on an archived project,
   overdue first (marked urgent), then the soonest due, then those with no due date. Each row shows the title, the project and the due date
-  in words; never an amount. The bell says what happened; "Needs action" says what waits on you.
+  in words; never an amount. The bell says what happened; Today says what waits on you.
 
 ### 20.5 Defaults chosen (confirm with the owner)
 

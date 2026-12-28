@@ -3,12 +3,13 @@ import { RouterLink } from '@angular/router';
 import { formatDate } from '../../shared/presentation/business-time';
 import { formatMoney } from '../../shared/presentation/money';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
+import { injectMinWidth } from '../../shared/ui/viewport/container-width';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { bondLook, bondTitle, directionWords } from './bonds-presentation';
 import { BondListItem } from './bonds.models';
 
 /**
- * Bond rows: a table on wide screens and cards on phones. Each says which bond it is, who gave it to whom, the amount, the date it is
+ * Bond rows: a table where there is room for one and cards elsewhere. Each says which bond it is, who gave it to whom, the amount, the date it is
  * valid until and a chip for where it stands. Every figure and state is the server's.
  */
 @Component({
@@ -16,7 +17,7 @@ import { BondListItem } from './bonds.models';
   imports: [RouterLink, StatusChip],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (viewport.isTablet()) {
+    @if (viewport.isTablet() && roomForTable()) {
       <div class="table-wrap" role="region" aria-label="Bonds" tabindex="0">
         <table class="data-table">
           <thead>
@@ -34,7 +35,7 @@ import { BondListItem } from './bonds.models';
                   <a class="row-link" [routerLink]="['/bonds', row.id]">{{ row.heading }}</a>
                   <span class="cell-sub">{{ row.sub }}</span>
                 </th>
-                <td class="num">{{ row.amount }}</td>
+                <td class="num" [class.amount--void]="row.voided">{{ row.amount }}</td>
                 <td>{{ row.validUntil }}</td>
                 <td>
                   <app-status-chip
@@ -66,7 +67,8 @@ import { BondListItem } from './bonds.models';
             </div>
             <p class="text-small text-muted">{{ row.sub }}</p>
             <p class="text-small">
-              <span class="money">{{ row.amount }}</span> · valid until {{ row.validUntil }}
+              <span class="money" [class.amount--void]="row.voided">{{ row.amount }}</span
+              >, valid until {{ row.validUntil }}
             </p>
           </li>
         }
@@ -80,17 +82,19 @@ export class BondRows {
   readonly showProject = input(true);
 
   protected readonly viewport = inject(Viewport);
+  protected readonly roomForTable = injectMinWidth(42);
 
   protected readonly rows = computed(() =>
     this.items().map((item) => {
       const who = directionWords(item);
       return {
         id: item.id,
-        heading: `${bondTitle(item)} · ${item.issuerName}`,
-        sub: this.showProject() ? `${who} · ${item.projectName}` : who,
+        heading: `${bondTitle(item)}, ${item.issuerName}`,
+        sub: this.showProject() ? `${who}, ${item.projectName}` : who,
         amount: formatMoney(item.amountMinor, item.currencyCode),
         validUntil: formatDate(item.validUntil),
         look: bondLook(item),
+        voided: item.status === 'Void',
       };
     }),
   );

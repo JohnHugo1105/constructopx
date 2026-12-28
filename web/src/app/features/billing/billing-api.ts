@@ -2,9 +2,10 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import type { Progress } from '../progress/progress.models';
-import { DEFAULT_PAGE_SIZE } from '../../core/api/paged-result';
+import { DEFAULT_PAGE_SIZE, PagedResult } from '../../core/api/paged-result';
 import {
   Bill,
+  BillListItem,
   BillPreview,
   BillingTerms,
   CreateBillRequest,
@@ -50,6 +51,20 @@ export class BillingApi {
 
   create(projectId: string, request: CreateBillRequest): Observable<Bill> {
     return this.http.post<Bill>(`/api/projects/${projectId}/billing/invoices`, request);
+  }
+
+  /** Every bill whose number or description matches the text. */
+  listBills(params: {
+    readonly search: string;
+    readonly page: number;
+    readonly pageSize: number;
+  }): Observable<PagedResult<BillListItem>> {
+    return this.http.get<PagedResult<BillListItem>>('/api/client-invoices', {
+      params: new HttpParams()
+        .set('page', params.page)
+        .set('pageSize', params.pageSize)
+        .set('search', params.search),
+    });
   }
 
   receivables(page = 1, pageSize = DEFAULT_PAGE_SIZE): Observable<Receivables> {

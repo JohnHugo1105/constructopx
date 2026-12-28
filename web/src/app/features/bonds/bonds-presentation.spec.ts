@@ -119,7 +119,7 @@ describe('bond presentation', () => {
     expect(historyLine(event(), zone)).toEqual({
       id: 'e1',
       title: 'Recorded',
-      meta: 'Alma Accountant, 2 Nov 2026, 10:15 am',
+      meta: 'Alma Accountant, 2 Nov 2026, 10:15\u00a0am',
       note: null,
     });
     expect(
@@ -150,7 +150,7 @@ describe('bond presentation', () => {
       historyLine(event({ kind: 'Called', eventDate: '2026-12-03', byName: null }), zone),
     ).toMatchObject({
       title: 'Marked as called on 3 Dec 2026',
-      meta: 'Someone, 2 Nov 2026, 10:15 am',
+      meta: 'Someone, 2 Nov 2026, 10:15\u00a0am',
     });
     expect(historyLine(event({ kind: 'Voided', note: 'Entered twice' }), zone)).toMatchObject({
       title: 'Voided',

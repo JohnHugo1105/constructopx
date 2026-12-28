@@ -96,6 +96,12 @@ async function open(options: Options = {}) {
   };
 }
 
+/** The documents on show, without the voided ones folded away under them. */
+const shown = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>('.document')).filter(
+    (row) => !row.closest('details'),
+  );
+
 const submit = () => document.body.querySelector<HTMLButtonElement>('button[type="submit"]')!.click();
 
 describe('ProjectDocumentsTab: the list', () => {
@@ -103,17 +109,22 @@ describe('ProjectDocumentsTab: the list', () => {
     const { root, list } = await open();
 
     expect(list).toHaveBeenCalledWith(PROJECT_ID, '', 1, 25);
-    expect(texts(root, '.group__title')).toEqual(['Drawings', 'Permits']);
-    expect(texts(root, '.group .row-card__title')).toEqual(['Ground floor plan', 'Building permit']);
-    expect(text(root, '.voided__summary')).toBe('Voided (1)');
+    expect(texts(root, '.rows__group')).toEqual(['Drawings', 'Permits']);
+    expect(shown(root).map((row) => text(row, '.document__title'))).toEqual([
+      'Ground floor plan',
+      'Building permit',
+    ]);
+    expect(text(root, '.voided summary')).toBe('Voided (1)');
     expect(root.querySelector('details.voided')!.hasAttribute('open')).toBe(false);
   });
 
   it('shows the newest version, an expiry chip in words, and a download for a file and a link for a link', async () => {
     const { root } = await open();
 
-    const [planCard, permitCard] = Array.from(root.querySelectorAll<HTMLElement>('.group .row-card'));
-    expect(text(planCard!, '.text-muted')).toBe('Version 2 · PDF, 1.2 MB · Ana Reyes, 3 Dec 2026');
+    const [planCard, permitCard] = shown(root);
+    expect(text(planCard!, '.text-muted')).toBe(
+      'Version 2, PDF, 1.2 MB, added by Ana Reyes on 3 Dec 2026',
+    );
     expect(planCard!.querySelector('app-status-chip')).toBeNull();
     const download = planCard!.querySelector<HTMLAnchorElement>('a[appButton]')!;
     expect(download.textContent?.trim()).toBe('Download');
@@ -121,6 +132,9 @@ describe('ProjectDocumentsTab: the list', () => {
     expect(download.hasAttribute('download')).toBe(true);
 
     expect(text(permitCard!, 'app-status-chip')).toBe('Expires in 12 days');
+    // The step that settles it is on the row, for somebody who may take it.
+    expect(text(permitCard!, '.document__end button')).toBe('Add the renewed copy');
+    expect(planCard!.querySelector('.document__end button')).toBeNull();
     const link = permitCard!.querySelector<HTMLAnchorElement>('a[appButton]')!;
     expect(link.textContent?.trim()).toBe('Open link');
     expect(link.getAttribute('href')).toBe('https://files.example.com/permit.pdf');
@@ -130,8 +144,9 @@ describe('ProjectDocumentsTab: the list', () => {
   it('gives a manager one primary action and the rest under More', async () => {
     const { root } = await open();
 
-    expect(texts(root, '.toolbar button')).toEqual(['Add document']);
-    expect(root.querySelectorAll('.group app-menu')).toHaveLength(2);
+    expect(texts(root, '.panel__head button')).toEqual(['Add document']);
+    expect(root.querySelectorAll('.btn--primary')).toHaveLength(1);
+    expect(shown(root).every((row) => row.querySelector('app-menu') !== null)).toBe(true);
     // A voided document can still be opened but not changed.
     expect(root.querySelector('.voided app-menu')).toBeNull();
   });
@@ -139,9 +154,9 @@ describe('ProjectDocumentsTab: the list', () => {
   it('gives a reader downloads and earlier versions only', async () => {
     const { root } = await open({ permissions: READER });
 
-    expect(root.querySelector('.toolbar')).toBeNull();
+    expect(texts(root, '.panel__head button')).toEqual([]);
     expect(root.querySelector('app-menu')).toBeNull();
-    expect(texts(root, '.group .row-card button')).toEqual(['Earlier versions']);
+    expect(shown(root).flatMap((row) => texts(row, 'button'))).toEqual(['Earlier versions']);
   });
 
   it('lists every version of a document, each still downloadable', async () => {
@@ -157,12 +172,14 @@ describe('ProjectDocumentsTab: the list', () => {
     ).toEqual(['/api/documents/d-plan/versions/2/file', 'https://files.example.com/permit.pdf']);
   });
 
-  it('says the project is archived and offers no changes there', async () => {
+  it('offers no changes on an archived project, which the project page already says is read-only', async () => {
     const { root } = await open({ project: { ...riverside, status: 'Archived' } });
 
-    expect(root.textContent).toContain('Nothing can be added or changed until the project is restored.');
-    expect(root.querySelector('.toolbar')).toBeNull();
+    expect(root.querySelector('app-alert')).toBeNull();
+    expect(root.querySelectorAll('li[app-document-row]').length).toBeGreaterThan(0);
+    expect(texts(root, '.panel__head button')).toEqual([]);
     expect(root.querySelector('app-menu')).toBeNull();
+    expect(root.textContent).not.toContain('Add the renewed copy');
   });
 
   it('leads an empty project to adding the first document, and a reader to plain facts', async () => {
@@ -180,7 +197,7 @@ describe('ProjectDocumentsTab: the list', () => {
 
   it('shows the kind filter only when there is more than one page, and reads the kind from the address', async () => {
     const short = await open();
-    expect(short.root.querySelector('.toolbar select')).toBeNull();
+    expect(short.root.querySelector('.panel__head select')).toBeNull();
     TestBed.resetTestingModule();
 
     const { root, list } = await open({
@@ -188,7 +205,7 @@ describe('ProjectDocumentsTab: the list', () => {
       list: listOf([expiring]),
     });
     expect(list).toHaveBeenCalledWith(PROJECT_ID, 'Permit', 1, 25);
-    const select = root.querySelector<HTMLSelectElement>('.toolbar select')!;
+    const select = root.querySelector<HTMLSelectElement>('.panel__head select')!;
     expect(select.value).toBe('Permit');
   });
 });
@@ -242,7 +259,7 @@ describe('ProjectDocumentsTab: adding and changing', () => {
     const voidDocument = stub(() => of(documentOf({ ...plan, status: 'Void' })));
     const { root, harness } = await open({ api: { voidDocument } });
 
-    const card = root.querySelector<HTMLElement>('.group .row-card')!;
+    const card = shown(root)[0]!;
     card.querySelector<HTMLButtonElement>('app-menu button')!.click();
     await settle(harness.fixture);
     buttonNamed(card, 'Void document').click();

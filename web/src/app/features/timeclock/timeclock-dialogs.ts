@@ -55,11 +55,11 @@ import { ImportResult, PunchDirection, TimeClockPunch } from './timeclock.models
           >
             <div class="choice-list">
               <label class="choice">
-                <input type="radio" formControlName="direction" value="In" />
+                <input type="radio" name="direction" formControlName="direction" value="In" />
                 <span class="choice__text"><span class="choice__label">Time in</span></span>
               </label>
               <label class="choice">
-                <input type="radio" formControlName="direction" value="Out" />
+                <input type="radio" name="direction" formControlName="direction" value="Out" />
                 <span class="choice__text"><span class="choice__label">Time out</span></span>
               </label>
             </div>

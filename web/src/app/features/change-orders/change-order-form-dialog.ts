@@ -26,6 +26,7 @@ import { FieldGroup } from '../../shared/ui/form-field/field-group';
 import { FormField } from '../../shared/ui/form-field/form-field';
 import { MoneyInput } from '../../shared/ui/inputs/money-input';
 import { ClientRequestId } from '../../shared/request-id';
+import { contractPriceOf } from '../projects/contract-price';
 import { ProjectContext } from '../projects/project-context';
 import { REASON_CHOICES } from './change-order-presentation';
 import { ChangeOrdersApi } from './change-orders-api';
@@ -96,7 +97,7 @@ import { ChangeOrder, ChangeOrderDetails, ChangeOrderReason } from './change-ord
             <div class="choice-list">
               @for (choice of reasons; track choice.value) {
                 <label class="choice">
-                  <input type="radio" formControlName="reason" [value]="choice.value" />
+                  <input type="radio" name="reason" formControlName="reason" [value]="choice.value" />
                   <span class="choice__text"
                     ><span class="choice__label">{{ choice.label }}</span></span
                   >
@@ -175,9 +176,12 @@ export class ChangeOrderFormDialog implements OnInit {
   protected readonly saving = signal(false);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly extra = signal<readonly string[]>([]);
-  protected readonly hasPrice = computed(() => this.context.project().contractPriceMinor !== null);
+  private readonly price = computed(() =>
+    contractPriceOf(this.context.project().contractPriceMinor),
+  );
+  protected readonly hasPrice = computed(() => this.price() !== null);
   protected readonly priceHint = computed(() => {
-    const price = this.context.project().contractPriceMinor;
+    const price = this.price();
     const now =
       price === null ? '' : ` It is ${formatMoney(price, this.session.currencyCode())} now.`;
     return `Leave it at 0.00 when the price stays the same; put a minus sign in front to lower it.${now}`;

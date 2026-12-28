@@ -142,6 +142,9 @@ public sealed class BillingApiTests : IClassFixture<ConstructOpxApiFactory>
         Assert.Equal((56_000_000L, 0L, 56_000_000L), (summary.RetentionWithheldMinor, summary.RetentionReleasedMinor, summary.RetentionHeldMinor));
         Assert.Equal((100_000_000L, 97_600_000L + 296_400_000L, 97_600_000L + 296_400_000L, 2),
             (summary.CollectedMinor, summary.OutstandingMinor, summary.OverdueMinor, summary.OverdueCount));
+        // The client kept back 40,000.00 and 60,000.00 of tax. Collected, owed, retention and that tax make up everything billed.
+        Assert.Equal(10_000_000, summary.TaxWithheldMinor);
+        Assert.Equal(summary.BilledToDateMinor, summary.CollectedMinor + summary.OutstandingMinor + summary.RetentionHeldMinor + summary.TaxWithheldMinor);
         Assert.False(summary.CanReleaseRetention);
         Assert.Equal(["BILL-0002", "BILL-0001"], summary.Bills.Items.Select(bill => bill.Number));
         Assert.True(summary.Bills.Items.All(bill => bill.IsOverdue));
@@ -150,6 +153,7 @@ public sealed class BillingApiTests : IClassFixture<ConstructOpxApiFactory>
         var row = Assert.Single(receivables.Rows.Items);
         Assert.Equal(new ReceivableRowDto(project.Id, project.Name, "Planning", 560_000_000, 100_000_000, 394_000_000, 394_000_000, 56_000_000), row);
         Assert.Equal((394_000_000L, 394_000_000L, 56_000_000L), (receivables.OutstandingMinor, receivables.OverdueMinor, receivables.RetentionHeldMinor));
+        Assert.Equal(100_000_000, receivables.CollectedMinor);
 
         var overdue = await client.GetAsync<PagedResult<ClientInvoiceListItemDto>>($"/api/client-invoices?overdue=true&projectId={project.Id}");
         Assert.Equal(2, overdue.Total);
@@ -214,6 +218,9 @@ public sealed class BillingApiTests : IClassFixture<ConstructOpxApiFactory>
             summary.AdvanceToRecoverMinor, summary.AdvanceToBillMinor));
         // Billed to date is work; the down payment is a bill like any other, owed until it is paid.
         Assert.Equal((560_000_000L, 168_000_000L + 154_000_000L + 231_000_000L), (summary.BilledToDateMinor, summary.OutstandingMinor));
+        // So what is collected, owed, held and kept back as tax comes to the work billed and the part of the down payment no work has recovered yet.
+        Assert.Equal(summary.BilledToDateMinor + summary.AdvanceToRecoverMinor,
+            summary.CollectedMinor + summary.OutstandingMinor + summary.RetentionHeldMinor + summary.TaxWithheldMinor);
         var row = Assert.Single((await client.GetAsync<ReceivablesDto>("/api/billing/receivables")).Rows.Items, item => item.ProjectId == project.Id);
         Assert.Equal(summary.OutstandingMinor, row.OutstandingMinor);
 

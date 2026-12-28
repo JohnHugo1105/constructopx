@@ -2,6 +2,7 @@ using ConstructOPX.Application.Common;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Organizations;
 using ConstructOPX.Domain.Features.Progress;
+using ConstructOPX.Domain.Features.Projects;
 
 namespace ConstructOPX.Application.Features.Costing;
 
@@ -47,10 +48,16 @@ public static class CostReportBuilder
             var budgetMargin = Margin(project.ContractPriceMinor, budget.GrossMinor);
 
             var committed = commitmentByProject.GetValueOrDefault(project.Id).On(basis);
-            var progressForecast = ProgressForecast(position.BudgetMinor, progressByProject.GetValueOrDefault(project.Id), basis);
+            var measured = progressByProject.GetValueOrDefault(project.Id);
+            var progressForecast = ProgressForecast(position.BudgetMinor, measured, basis);
+            // The contract price includes VAT, so the margin compares it with the forecast on amounts with VAT whatever basis the row uses.
+            var forecastMargin = progressForecast is not null && ProgressForecast(budget.GrossMinor, measured, VarianceBasis.IncludingVat) is { } withVat
+                ? EarnedValueCalculator.ForecastMarginMinor(project.ContractPriceMinor, withVat.EstimateAtCompletionMinor)
+                : null;
             if (progressForecast is { OverBudgetMinor: > 0 }) forecastOver++;
             var commitmentPosition = Forecast(position, committed);
-            var status = Status(position, commitmentPosition, progressForecast);
+            var finished = IsFinished(project.Status);
+            var status = Status(position, commitmentPosition, finished ? null : progressForecast);
             switch (status.Health)
             {
                 case nameof(BudgetHealth.OverBudget) when position.Health == BudgetHealth.OverBudget: overBudgetCount++; break;
@@ -59,10 +66,10 @@ public static class CostReportBuilder
                 case nameof(BudgetHealth.NearLimit): nearLimitCount++; break;
                 case nameof(BudgetHealth.OnTrack): onTrackCount++; break;
             }
-            if (progressForecast is { OverBudgetMinor: > 0 }) forecastOverMinor = checked(forecastOverMinor + progressForecast.OverBudgetMinor);
+            if (!finished && progressForecast is { OverBudgetMinor: > 0 }) forecastOverMinor = checked(forecastOverMinor + progressForecast.OverBudgetMinor);
             rows.Add(new DashboardProjectRowDto(project.Id, project.Name, project.Status, project.ContractPriceMinor, position.BudgetMinor,
                 position.ActualMinor, position.RemainingMinor, position.UsedBps, position.Health.ToString(), margin, budgetMargin,
-                commitmentPosition, progressForecast, status));
+                commitmentPosition, progressForecast, status, forecastMargin, project.Client, project.Location, project.StartDate, project.TargetEndDate));
 
             totalBudget = checked(totalBudget + position.BudgetMinor);
             totalActual = checked(totalActual + position.ActualMinor);
@@ -103,9 +110,12 @@ public static class CostReportBuilder
     // ---- Project cost summary -----------------------------------------------------------------------------------------------
 
     /// <param name="subProjectNames">Every sub-project of the project by id, so rows carry names.</param>
+    /// <param name="commitments">What is promised and not yet invoiced or certified, by work item; several rows of one item add up.</param>
     public static CostSummaryDto BuildSummary(ProjectHeader project, IReadOnlyDictionary<Guid, string> subProjectNames, VarianceBasis basis,
-        GroupedSums budget, GroupedSums actual, MeasuredAmounts commitment = default, ProgressForecastInputs? progress = null)
+        GroupedSums budget, GroupedSums actual, IReadOnlyList<WorkItemAmounts>? commitments = null, ProgressForecastInputs? progress = null)
     {
+        var committedByItem = (commitments ?? []).GroupBy(item => WorkItem(item.Division, item.WbsCode))
+            .ToDictionary(group => group.Key, group => Sum(group.Select(item => new MeasuredAmounts(item.NetMinor, item.GrossMinor))));
         // Every line has exactly one item type, so the item-type groups add up to the whole project.
         var budgetTotal = Total(budget.ByItemType);
         var actualTotal = Total(actual.ByItemType);
@@ -133,14 +143,20 @@ public static class CostReportBuilder
             .OrderBy(row => row.RemainingMinor).ThenBy(row => row.Name, StringComparer.Ordinal)
             .ToArray();
 
-        var commitments = Forecast(position, commitment.On(basis));
+        var committed = Forecast(position, Sum(committedByItem.Values).On(basis));
         var progressForecast = ProgressForecast(position.BudgetMinor, progress, basis);
         return new CostSummaryDto(project.Id, project.Name, project.Status, basis.ToString(), project.ContractPriceMinor,
             new BudgetPositionDto(position.BudgetMinor, position.ActualMinor, position.RemainingMinor, position.UsedBps, position.Health.ToString()),
             Margin(project.ContractPriceMinor, actualTotal.GrossMinor), Margin(project.ContractPriceMinor, budgetTotal.GrossMinor),
-            BuildDivisions(budget, actual, basis), bySubProject, byItemType, commitments, progressForecast,
-            Status(position, commitments, progressForecast));
+            BuildDivisions(budget, actual, committedByItem, basis), bySubProject, byItemType, committed, progressForecast,
+            Status(position, committed, IsFinished(project.Status) ? null : progressForecast));
     }
+
+    /// <summary>
+    /// A completed or archived project cost what it cost. Progress nobody recorded to the end would still forecast an overrun, so it no longer
+    /// counts in the verdict; the Progress tab keeps showing what was recorded.
+    /// </summary>
+    private static bool IsFinished(string status) => status is nameof(ProjectStatus.Completed) or nameof(ProjectStatus.Archived);
 
     /// <summary>
     /// The one verdict a project's health chip shows, in one place for the dashboard row and the Budget tab: the worst of money spent against
@@ -191,7 +207,7 @@ public static class CostReportBuilder
     public static CommitmentPositionDto? Forecast(BudgetPosition position, long committedMinor)
     {
         if (committedMinor <= 0) return null;
-        var forecast = new BudgetPosition(position.BudgetMinor, checked(position.ActualMinor + committedMinor));
+        var forecast = WithCommitted(position, committedMinor);
         return new CommitmentPositionDto(committedMinor, forecast.ActualMinor, forecast.RemainingMinor, forecast.Health.ToString());
     }
 
@@ -214,40 +230,55 @@ public static class CostReportBuilder
             figures.PercentCompleteBps ?? 0);
     }
 
-    private static DivisionSummaryDto[] BuildDivisions(GroupedSums budget, GroupedSums actual, VarianceBasis basis)
-    {
-        // Lines with no division stay together whatever else they carry.
-        var codes = Merge(budget.ByWbs, actual.ByWbs, group => (Division: group.Division ?? 0, Code: group.Division is null ? "" : group.WbsCode ?? ""));
+    /// <summary>Lines with no division stay together (division 0) whatever else they carry; within a division, work without a code does too.</summary>
+    private static (int Division, string Code) WorkItem(int? division, string? code) => (division ?? 0, division is null ? "" : code ?? "");
 
-        return codes
-            .GroupBy(item => item.Key.Division)
+    private static DivisionSummaryDto[] BuildDivisions(GroupedSums budget, GroupedSums actual,
+        IReadOnlyDictionary<(int Division, string Code), MeasuredAmounts> commitments, VarianceBasis basis)
+    {
+        var items = Merge(budget.ByWbs, actual.ByWbs, group => WorkItem(group.Division, group.WbsCode));
+        // Work with nothing but an order in it still gets a row, or the ordered column would not add up to the project's.
+        var known = items.Select(item => item.Key).ToHashSet();
+        items.AddRange(commitments.Keys.Where(key => !known.Contains(key)).Select(key => new Merged<(int Division, string Code)>(key, null)));
+
+        return items.GroupBy(item => item.Key.Division)
             .Select(division =>
             {
                 var number = division.Key == 0 ? (int?)null : division.Key;
-                var divisionPosition = PositionOf(Sum(division.Select(item => item.Budget)), Sum(division.Select(item => item.Actual)), basis);
+                var position = PositionOf(Sum(division.Select(item => item.Budget)), Sum(division.Select(item => item.Actual)), basis);
+                var committed = Sum(division.Select(item => commitments.GetValueOrDefault(item.Key))).On(basis);
+                var withCommitted = WithCommitted(position, committed);
                 var wbsRows = number is null
                     ? []
-                    : division.Select(item => WbsRow(item.Key.Code, item.First, item.Budget, item.Actual, basis))
-                        .OrderBy(row => row.RemainingMinor).ThenBy(row => row.WbsCode, StringComparer.Ordinal)
+                    : division.Select(item => WbsRow(item, commitments.GetValueOrDefault(item.Key).On(basis), basis))
+                        .OrderBy(row => row.ForecastRemainingMinor).ThenBy(row => row.WbsCode, StringComparer.Ordinal)
                         .ToArray();
-                var name = number is null ? UnclassifiedName : WbsCatalog.MainScopeOf(number.Value) ?? $"Division {number}";
-                return new DivisionSummaryDto(number, name, divisionPosition.BudgetMinor, divisionPosition.ActualMinor, divisionPosition.RemainingMinor,
-                    divisionPosition.UsedBps, divisionPosition.Health.ToString(), wbsRows);
+                return new DivisionSummaryDto(number, DivisionName(number), position.BudgetMinor, position.ActualMinor, position.RemainingMinor,
+                    position.UsedBps, position.Health.ToString(), wbsRows, committed, withCommitted.RemainingMinor, withCommitted.Health.ToString());
             })
             // Lines with no division are an allocation gap, not an overrun, so that group comes last.
-            .OrderBy(row => row.Division is null ? 1 : 0).ThenBy(row => row.RemainingMinor).ThenBy(row => row.Division ?? int.MaxValue)
+            .OrderBy(row => row.Division is null ? 1 : 0).ThenBy(row => row.ForecastRemainingMinor).ThenBy(row => row.Division ?? int.MaxValue)
             .ToArray();
     }
 
-    private static WbsSummaryDto WbsRow(string code, GroupedAmounts first, MeasuredAmounts budget, MeasuredAmounts actual, VarianceBasis basis)
+    private static WbsSummaryDto WbsRow(Merged<(int Division, string Code)> item, long committed, VarianceBasis basis)
     {
-        var position = PositionOf(budget, actual, basis);
-        var name = WbsCatalog.FindByCode(code)?.SubScope ?? first.SubScope ?? "Other work";
+        var code = item.Key.Code;
+        var position = PositionOf(item.Budget, item.Actual, basis);
+        var withCommitted = WithCommitted(position, committed);
+        var name = WbsCatalog.FindByCode(code)?.SubScope ?? item.First?.SubScope ?? "Other work";
         return new WbsSummaryDto(code.Length == 0 ? null : code, name, position.BudgetMinor, position.ActualMinor, position.RemainingMinor,
-            position.UsedBps, position.Health.ToString());
+            position.UsedBps, position.Health.ToString(), committed, withCommitted.RemainingMinor, withCommitted.Health.ToString());
     }
 
+    /// <summary>The same slice with what is promised counted as spent.</summary>
+    private static BudgetPosition WithCommitted(BudgetPosition position, long committedMinor) =>
+        new(position.BudgetMinor, checked(position.ActualMinor + committedMinor));
+
     // ---- Helpers ------------------------------------------------------------------------------------------------------------
+
+    public static string DivisionName(int? division) =>
+        division is null ? UnclassifiedName : WbsCatalog.MainScopeOf(division.Value) ?? $"Division {division}";
 
     private static BudgetPosition PositionOf(MeasuredAmounts budget, MeasuredAmounts actual, VarianceBasis basis) =>
         new(budget.On(basis), actual.On(basis));
@@ -284,12 +315,12 @@ public static class CostReportBuilder
         return [.. merged.Values];
     }
 
-    private sealed class Merged<TKey>(TKey key, GroupedAmounts first)
+    private sealed class Merged<TKey>(TKey key, GroupedAmounts? first)
     {
         public TKey Key { get; } = key;
 
-        /// <summary>The first group seen for the key, which carries the names (for example a work-breakdown sub-scope).</summary>
-        public GroupedAmounts First { get; } = first;
+        /// <summary>The first group seen for the key, which carries the names (a work-breakdown sub-scope); null for work that is only ordered.</summary>
+        public GroupedAmounts? First { get; } = first;
 
         public MeasuredAmounts Budget { get; set; }
         public MeasuredAmounts Actual { get; set; }

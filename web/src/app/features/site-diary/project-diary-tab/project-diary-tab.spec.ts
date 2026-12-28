@@ -17,6 +17,7 @@ import { ruleViolation } from '../../workforce/workforce.fixtures';
 import { SiteDiaryApi } from '../site-diary-api';
 import { READER, TODAY, WRITER, daysFromToday, entry, listItem } from '../site-diary.fixtures';
 import { DiaryEntry, DiaryListItem } from '../site-diary.models';
+import { reportDayLabel } from '../site-diary-presentation';
 import { ProjectDiaryTab } from './project-diary-tab';
 
 type Call = (...args: unknown[]) => Observable<unknown>;
@@ -81,14 +82,20 @@ describe('ProjectDiaryTab', () => {
     const { root, api } = await open();
 
     expect(api.list).toHaveBeenCalledWith(PROJECT_ID, 1, 25);
-    const rows = Array.from(root.querySelectorAll('.diary-row'));
+    const rows = Array.from(root.querySelectorAll('.rows button.list-row'));
     expect(rows).toHaveLength(2);
-    expect(rows[0]!.textContent).toContain('Rain');
-    expect(rows[0]!.textContent).toContain('12 workers on site, 6 subcontractor workers');
-    expect(rows[0]!.textContent).toContain('Poured the second-floor slab.');
-    expect(rows[1]!.textContent).toContain('Heavy rain');
-    expect(rows[1]!.textContent).toContain('1 worker on site');
-    expect(rows[1]!.textContent).not.toContain('subcontractor');
+    expect(rows.map((row) => text(row, '.list-row__title'))).toEqual([
+      reportDayLabel(yesterday.reportDate),
+      reportDayLabel(dayBefore.reportDate),
+    ]);
+    expect(rows.map((row) => text(row, '.list-row__sub'))).toEqual([
+      'Rain, 12 workers on site, 6 subcontractor workers',
+      'Heavy rain, 1 worker on site',
+    ]);
+    expect(rows.map((row) => text(row, '.work'))).toEqual([
+      'Poured the second-floor slab.',
+      'No work: heavy rain all day.',
+    ]);
   });
 
   it('leads with one primary action, "Write today\'s report", while today has none', async () => {
@@ -102,7 +109,7 @@ describe('ProjectDiaryTab', () => {
     const { root } = await open({ items: [listItem({ id: 'today', reportDate: TODAY }), yesterday] });
 
     expect(root.querySelector('button.btn--primary')).toBeNull();
-    expect(text(root, 'main, section.diary')).not.toContain("Write today's report");
+    expect(texts(root, 'button')).not.toContain("Write today's report");
     // Writing a report for another day stays one step away.
     expect(texts(root, 'button')).toContain('Write a report for an earlier day');
   });
@@ -110,7 +117,7 @@ describe('ProjectDiaryTab', () => {
   it('shows a reader the reports and no way to write one', async () => {
     const { root } = await open({ permissions: READER });
 
-    expect(root.querySelectorAll('.diary-row')).toHaveLength(2);
+    expect(root.querySelectorAll('.rows button.list-row')).toHaveLength(2);
     expect(root.querySelector('button.btn--primary')).toBeNull();
     expect(texts(root, 'button').some((label) => label.includes('Write'))).toBe(false);
   });
@@ -131,9 +138,9 @@ describe('ProjectDiaryTab', () => {
   it('is read-only on an archived project, with one line that says why', async () => {
     const { root } = await open({ project: projectFixture({ status: 'Archived' }) });
 
-    expect(root.querySelectorAll('.diary-row')).toHaveLength(2);
+    expect(root.querySelectorAll('.rows button.list-row')).toHaveLength(2);
     expect(root.querySelector('button.btn--primary')).toBeNull();
-    expect(text(root, '.diary')).toContain('This project is archived, so its reports can be read but not written or changed.');
+    expect(text(root, '.panel__head')).toContain('This project is archived, so its reports can be read but not written or changed.');
   });
 
   it('shows a failed read in plain words with a way to try again', async () => {
@@ -141,7 +148,7 @@ describe('ProjectDiaryTab', () => {
     const { root } = await open({ api: { list } });
 
     expect(root.querySelector('app-api-error-alert')).not.toBeNull();
-    expect(root.querySelectorAll('.diary-row')).toHaveLength(0);
+    expect(root.querySelectorAll('.rows button.list-row')).toHaveLength(0);
     expect(texts(root, 'app-api-error-alert button')).toEqual(['Try again']);
   });
 
@@ -160,7 +167,7 @@ describe('ProjectDiaryTab', () => {
   it('opens a day to read it in full, with the day’s attendance and deliveries beside it', async () => {
     const { harness, root, api } = await open();
 
-    (root.querySelector('.diary-row') as HTMLElement).click();
+    (root.querySelector('.rows button.list-row') as HTMLElement).click();
     await settle(harness.fixture);
 
     expect(api.get).toHaveBeenCalledWith(PROJECT_ID, yesterday.reportDate);
@@ -174,13 +181,14 @@ describe('ProjectDiaryTab', () => {
     expect(dialog.textContent).toContain('Written by Pia Santos.');
     // Sections nobody filled in are not shown as empty headings.
     expect(texts(dialog, '.heading')).not.toContain('Safety notes');
-    expect(texts(dialog, 'button')).toEqual(expect.arrayContaining(['Close', 'Void report', 'Correct report']));
+    // The way out is the × at the top, so the bottom holds only what can be done with the report.
+    expect(texts(dialog, '.dialog-actions button')).toEqual(['Correct report', 'Void report']);
   });
 
   it('tells a writer who may not change the report who can, and a reader nothing about changing', async () => {
     const locked = entry({ canChange: false });
     const writer = await open({ report: locked });
-    (writer.root.querySelector('.diary-row') as HTMLElement).click();
+    (writer.root.querySelector('.rows button.list-row') as HTMLElement).click();
     await settle(writer.harness.fixture);
     const dialog = document.body.querySelector('app-diary-entry-dialog')!;
     expect(dialog.textContent).toContain('Only the person who wrote this report can change it');
@@ -189,7 +197,7 @@ describe('ProjectDiaryTab', () => {
     document.body.querySelectorAll('app-diary-entry-dialog').forEach((node) => node.remove());
 
     const reader = await open({ report: locked, permissions: READER });
-    (reader.root.querySelector('.diary-row') as HTMLElement).click();
+    (reader.root.querySelector('.rows button.list-row') as HTMLElement).click();
     await settle(reader.harness.fixture);
     const readerDialog = document.body.querySelector('app-diary-entry-dialog')!;
     expect(readerDialog.textContent).not.toContain('Only the person who wrote this report');
@@ -230,7 +238,7 @@ describe('ProjectDiaryTab', () => {
 
   it('corrects a report from its page and reloads the list', async () => {
     const { harness, root, api } = await open();
-    (root.querySelector('.diary-row') as HTMLElement).click();
+    (root.querySelector('.rows button.list-row') as HTMLElement).click();
     await settle(harness.fixture);
 
     buttonNamed(document.body, 'Correct report').click();
@@ -247,7 +255,7 @@ describe('ProjectDiaryTab', () => {
   it('voids a report only with a reason, and says the day can be written again', async () => {
     const { harness, root, api } = await open();
     const success = vi.spyOn(TestBed.inject(ToastService), 'success');
-    (root.querySelector('.diary-row') as HTMLElement).click();
+    (root.querySelector('.rows button.list-row') as HTMLElement).click();
     await settle(harness.fixture);
 
     buttonNamed(document.body, 'Void report').click();
@@ -272,7 +280,7 @@ describe('ProjectDiaryTab', () => {
       throwError(() => ruleViolation('You could change this report until the end of 3 Nov 2026, and that time has passed. Ask a Project Manager or an Administrator to have it voided.')),
     );
     const { harness, root } = await open({ api: { voidReport } });
-    (root.querySelector('.diary-row') as HTMLElement).click();
+    (root.querySelector('.rows button.list-row') as HTMLElement).click();
     await settle(harness.fixture);
     buttonNamed(document.body, 'Void report').click();
     await settle(harness.fixture);

@@ -10,29 +10,36 @@ import {
 } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, map } from 'rxjs';
 import { ApiError, asApiError } from '../../core/api/api-error';
 import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { injectListQuery, listField } from '../../shared/list-query/list-query';
-import { formatDate, todayIn } from '../../shared/presentation/business-time';
+import {
+  formatDate,
+  formatDateWithWeekday,
+  todayIn,
+} from '../../shared/presentation/business-time';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
-import { Control } from '../../shared/ui/form-field/control';
 import { EmptyState } from '../../shared/ui/empty-state/empty-state';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { latestValue } from '../costing/resource-helpers';
+import { NeedsActionApi } from '../needs-action/needs-action-api';
+import { dayChart } from './day-scale';
+import { DayTrack } from './day-track';
 import { TimeClockApi } from './timeclock-api';
 import { AddScanDialog, ImportScansDialog, RemoveScanDialog } from './timeclock-dialogs';
 import {
   EXCEPTION_CHIPS,
   clockTime,
   directionWords,
+  exceptionWords,
   hoursLine,
   hoursText,
   scanLine,
@@ -48,9 +55,10 @@ import {
 } from './timeclock.models';
 
 /**
- * Reviewing the time clock (`/time-clock`, timeclock.review): pick a project and a day (by default the earliest day still waiting), see each worker's
- * day worked out from the scans, approve overtime row by row, fix a missing or wrong scan, and confirm. Confirming records the attendance; nothing is
- * confirmed by itself. "Confirm all matching rows" is the one primary action. Hours only: pay is never shown here.
+ * Reviewing the time clock (`/time-clock`, timeclock.review): a project and a day, by default the ones that have waited longest, with every
+ * worker's day drawn on one scale of hours. The days that need a look (a missing scan, overtime to approve) come first and are open; the rest are
+ * one tap away. Confirming records the attendance; nothing is confirmed by itself, and confirming every complete day is the one primary action.
+ * Hours only: pay is never shown here.
  */
 @Component({
   selector: 'app-time-clock-review-page',
@@ -60,7 +68,7 @@ import {
     Alert,
     ApiErrorAlert,
     Button,
-    Control,
+    DayTrack,
     EmptyState,
     Pager,
     Skeleton,
@@ -71,40 +79,35 @@ import {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header
-      title="Time clock"
-      description="Scans from the time clock, one day at a time. Confirm a day to record it as attendance."
-    >
+    <app-page-header title="Time clock">
       @if (canManage()) {
         <a appButton routerLink="/time-clock/badges">Badges</a>
       }
       @if (canManage() && day()) {
-        <button appButton type="button" (click)="importing.set(true)">
-          Import a file from the time clock
-        </button>
+        <button appButton type="button" (click)="importing.set(true)">Import a file</button>
       }
     </app-page-header>
 
-    <div class="stack">
+    <div class="stack stack--flow">
       <div class="review-bar">
         <label class="field">
           <span class="field__label">Project</span>
           <select class="input" (change)="chooseProject($event)">
-            @if (!projectId()) {
+            @if (!shownProject()) {
               <option value="" selected>Choose a project</option>
             }
             @for (project of projects(); track project.id) {
-              <option [value]="project.id" [selected]="project.id === projectId()">
+              <option [value]="project.id" [selected]="project.id === shownProject()">
                 {{ project.name }}
               </option>
             }
           </select>
         </label>
-        @if (projectId()) {
+        @if (shownProject()) {
           <label class="field">
             <span class="field__label">Day</span>
             <input
-              appControl
+              class="input"
               type="date"
               [max]="today()"
               [value]="day()?.workDate ?? date() ?? ''"
@@ -114,12 +117,23 @@ import {
         }
       </div>
 
-      @if (!projectId()) {
-        <app-empty-state
-          icon="clock"
-          title="Choose a project to see its scans"
-          message="Choose a project above to see the scans of its crew a day at a time, and confirm them as attendance."
-        />
+      @if (looking() || (loading() && !day() && !loadError())) {
+        <app-skeleton variant="card" [lines]="4" label="Loading the day" />
+      } @else if (!shownProject()) {
+        @if (lookError(); as problem) {
+          <app-api-error-alert
+            [error]="problem"
+            [allowRetry]="true"
+            reloadLabel="Try again"
+            (reload)="lookAgain()"
+          />
+        } @else {
+          <app-empty-state
+            icon="clock"
+            title="No scans wait for review"
+            message="Choose a project above to look at the scans of its crew a day at a time."
+          />
+        }
       } @else if (loadError(); as problem) {
         <app-api-error-alert
           [error]="problem"
@@ -127,8 +141,6 @@ import {
           reloadLabel="Try again"
           (reload)="reload()"
         />
-      } @else if (loading() && !day()) {
-        <app-skeleton variant="card" [lines]="4" label="Loading the day" />
       } @else if (day(); as list) {
         @if (list.projectArchived) {
           <app-alert tone="warning" title="This project is archived"
@@ -164,104 +176,131 @@ import {
             message="Scans appear here as the crew scans in and out at the time clock."
           />
         } @else {
-          <ul class="review-rows">
-            @for (row of list.items; track row.workerId) {
-              <li class="card review-row" [class.review-row--done]="row.alreadyRecorded">
-                <div class="review-row__head">
-                  <h2 class="review-row__name">{{ row.workerName }}</h2>
-                  @if (row.alreadyRecorded) {
-                    <app-status-chip label="Already recorded" tone="neutral" icon="check" />
-                  }
-                  @for (flag of row.exceptions; track flag) {
-                    <app-status-chip
-                      [label]="chips[flag].label"
-                      [tone]="chips[flag].tone"
-                      [icon]="chips[flag].icon"
-                    />
-                  }
-                </div>
-                @if (scanLine(row)) {
-                  <p>{{ scanLine(row) }}</p>
-                }
-                <p class="review-row__hours">{{ hoursLine(row) }}</p>
-                @if ((row.regularRecordedElsewhereHours ?? 0) > 0 && !row.alreadyRecorded) {
-                  <p class="review-muted">
-                    {{ row.regularRecordedElsewhereHours }} regular
-                    {{ (row.regularRecordedElsewhereHours ?? 0) === 1 ? 'hour is' : 'hours are' }}
-                    already recorded on other projects that day.
-                  </p>
-                }
-                @if (row.exceptions.length > 0 && !row.alreadyRecorded) {
-                  <p class="review-muted">{{ chips[row.exceptions[0]!].help }}</p>
-                }
-                @if (row.proposedOvertimeHours > 0 && !row.alreadyRecorded) {
-                  <label class="choice review-overtime">
-                    <input
-                      type="checkbox"
-                      [checked]="approved()[row.workerId] === true"
-                      (change)="approve(row.workerId, $event)"
-                    />
-                    <span class="choice__text">
-                      <span class="choice__label"
-                        >Approve {{ hoursText(row.proposedOvertimeHours) }} overtime</span
-                      >
-                      <span class="choice__hint"
-                        >Overtime is recorded only when you approve it.</span
-                      >
-                    </span>
-                  </label>
-                }
-                @if (!row.alreadyRecorded && !list.projectArchived) {
-                  <div class="review-row__actions">
-                    @if (row.canConfirm) {
-                      <button
-                        appButton
-                        type="button"
-                        [busy]="confirming() === row.workerId"
-                        (click)="confirmRow(row)"
-                      >
-                        Confirm {{ row.workerName }}
-                      </button>
-                    }
-                    <button appButton variant="ghost" type="button" (click)="adding.set(row)">
-                      Add a missing scan
-                    </button>
-                  </div>
-                }
-                <details class="review-scans">
-                  <summary>
-                    {{ row.punches.length === 1 ? '1 scan' : row.punches.length + ' scans' }}
-                  </summary>
-                  <ul>
-                    @for (punch of row.punches; track punch.id) {
-                      <li>
-                        <span>
-                          {{ directionWords(punch.direction) }} {{ clockTime(punch.localTime) }}
-                          <span class="review-muted">{{ source(punch) }}</span>
-                        </span>
-                        @if (!row.alreadyRecorded && !list.projectArchived) {
-                          <button
-                            appButton
-                            variant="ghost"
-                            type="button"
-                            [attr.aria-label]="
-                              'Remove the ' +
-                              directionWords(punch.direction).toLowerCase() +
-                              ' scan at ' +
-                              clockTime(punch.localTime)
-                            "
-                            (click)="removing.set({ punch, name: row.workerName })"
-                          >
-                            Remove
-                          </button>
+          <section class="panel" aria-labelledby="day-heading">
+            <div class="panel__head">
+              <h2 id="day-heading" class="panel__title">{{ weekday(list.workDate) }}</h2>
+              <span class="text-muted">{{ workers(list.total) }}</span>
+            </div>
+            <ul class="rows">
+              @for (item of chart().bars; track item.row.workerId) {
+                @let row = item.row;
+                <li class="review-row" [class.review-row--done]="row.alreadyRecorded">
+                  <details class="list-fold" [open]="needsLook(row)">
+                    <summary class="list-row list-row--plain line">
+                      <span class="review-row__name">{{ row.workerName }}</span>
+                      <app-day-track class="line__track" [bar]="item.bar" />
+                      <span class="line__end">
+                        @if (row.alreadyRecorded) {
+                          <app-status-chip label="Already recorded" tone="neutral" icon="check" />
                         }
-                      </li>
-                    }
-                  </ul>
-                </details>
-              </li>
+                        @for (flag of row.exceptions; track flag) {
+                          <app-status-chip
+                            [label]="chips[flag].label"
+                            [tone]="chips[flag].tone"
+                            [icon]="chips[flag].icon"
+                          />
+                        }
+                        @if (suggested(row) === null) {
+                          <b>{{ hoursText(row.regularHours + row.proposedOvertimeHours) }}</b>
+                        }
+                      </span>
+                    </summary>
+                    <div class="list-fold__body">
+                      @if (!row.alreadyRecorded) {
+                        @for (flag of row.exceptions; track flag) {
+                          <p class="review-row__problem">{{ exceptionWords(row, flag) }}</p>
+                        }
+                      }
+                      @if (suggested(row) === null) {
+                        <p>
+                          @if (scanLine(row)) {
+                            <span>{{ scanLine(row) }}: </span>
+                          }
+                          <span class="review-row__hours">{{ hoursLine(row) }}</span>
+                        </p>
+                      }
+                      @if ((row.regularRecordedElsewhereHours ?? 0) > 0 && !row.alreadyRecorded) {
+                        <p class="text-muted">
+                          {{ row.regularRecordedElsewhereHours }} regular
+                          {{
+                            (row.regularRecordedElsewhereHours ?? 0) === 1 ? 'hour is' : 'hours are'
+                          }}
+                          already recorded on other projects that day.
+                        </p>
+                      }
+                      @if (row.proposedOvertimeHours > 0 && !row.alreadyRecorded) {
+                        <label class="choice review-overtime">
+                          <input
+                            type="checkbox"
+                            [checked]="approved()[row.workerId] === true"
+                            (change)="approve(row.workerId, $event)"
+                          />
+                          <span class="choice__text">
+                            <span class="choice__label"
+                              >Approve {{ hoursText(row.proposedOvertimeHours) }} overtime</span
+                            >
+                            <span class="choice__hint"
+                              >Overtime is recorded only when you approve it.</span
+                            >
+                          </span>
+                        </label>
+                      }
+                      @if (!row.alreadyRecorded && !list.projectArchived) {
+                        <div class="review-row__actions">
+                          <button appButton type="button" (click)="adding.set(row)">
+                            {{ addLabel(row) }}
+                          </button>
+                          @if (row.canConfirm) {
+                            <button
+                              appButton
+                              type="button"
+                              [busy]="confirming() === row.workerId"
+                              (click)="confirmRow(row)"
+                            >
+                              Confirm {{ row.workerName }}
+                            </button>
+                          }
+                        </div>
+                      }
+                      <ul class="review-scans" [attr.aria-label]="'Scans of ' + row.workerName">
+                        @for (punch of row.punches; track punch.id) {
+                          <li>
+                            <span>
+                              {{ directionWords(punch.direction) }} {{ clockTime(punch.localTime) }}
+                              <span class="text-muted">{{ source(punch) }}</span>
+                            </span>
+                            @if (!row.alreadyRecorded && !list.projectArchived) {
+                              <button
+                                type="button"
+                                class="text-link"
+                                [attr.aria-label]="
+                                  'Remove the ' +
+                                  directionWords(punch.direction).toLowerCase() +
+                                  ' scan at ' +
+                                  clockTime(punch.localTime)
+                                "
+                                (click)="removing.set({ punch, name: row.workerName })"
+                              >
+                                Remove
+                              </button>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    </div>
+                  </details>
+                </li>
+              }
+            </ul>
+            <div class="line line--scale" aria-hidden="true">
+              <app-day-track class="line__track" [labels]="chart().labels" />
+            </div>
+            @if (cleanCount() > 0 && !list.projectArchived) {
+              <p class="rows__note">
+                Confirming records these hours as attendance, and they count towards payroll.
+              </p>
             }
-          </ul>
+          </section>
 
           @if (list.total > list.pageSize) {
             <app-pager
@@ -274,8 +313,7 @@ import {
           }
 
           @if (cleanCount() > 0 && !list.projectArchived) {
-            <div class="form__actions form__actions--sticky review-confirm">
-              <span>{{ workers(cleanCount()) }} ready to confirm</span>
+            <div class="action-bar">
               <button
                 appButton
                 variant="primary"
@@ -283,7 +321,7 @@ import {
                 [busy]="confirming() === 'all'"
                 (click)="confirmAll()"
               >
-                Confirm all matching rows
+                Confirm {{ workers(cleanCount()) }}
               </button>
             </div>
           }
@@ -293,7 +331,7 @@ import {
 
     @if (adding(); as row) {
       <app-add-scan-dialog
-        [projectId]="projectId()!"
+        [projectId]="shownProject()!"
         [workerId]="row.workerId"
         [workerName]="row.workerName"
         [workDate]="day()!.workDate"
@@ -328,36 +366,49 @@ import {
       gap: var(--space-3);
     }
 
-    .review-rows {
+    // A person's day: the name and the hours on one line and the bar under them on a phone, side by side on a wide screen.
+    .line {
       display: grid;
-      gap: var(--space-3);
-      padding: 0;
-      list-style: none;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 6px 12px;
+      align-items: center;
+      padding: 10px 42px 12px 14px;
     }
 
-    .review-row {
-      display: grid;
-      gap: var(--space-2);
+    .review-row__name {
+      font-size: var(--text-md);
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+
+    .line__end {
+      grid-row: 1;
+      grid-column: 2;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 4px 10px;
+    }
+
+    .line__track {
+      grid-row: 2;
+      grid-column: 1 / -1;
+    }
+
+    .line--scale {
+      padding-top: 8px;
+      padding-bottom: 6px;
+      border-top: 1px solid var(--color-border);
     }
 
     .review-row--done {
       color: var(--color-text-muted);
     }
 
-    .review-row__head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2);
-    }
-
-    .review-row__name {
-      font-size: var(--text-lg);
-      margin-right: auto;
-    }
-
-    .review-row__hours {
+    .review-row__problem {
       font-weight: 600;
+      text-wrap: pretty;
     }
 
     .review-row__actions {
@@ -366,49 +417,46 @@ import {
       gap: var(--space-2);
     }
 
-    .review-muted {
-      color: var(--color-text-muted);
-    }
-
-    .review-scans ul {
-      display: grid;
-      gap: var(--space-1);
+    .review-scans {
+      margin: 0;
       padding: 0;
-      margin-top: var(--space-2);
       list-style: none;
-    }
 
-    .review-scans li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
-    }
-
-    .review-scans summary {
-      min-height: var(--touch-target);
-      display: flex;
-      align-items: center;
-      cursor: pointer;
+      li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0 var(--space-3);
+        min-height: var(--touch-target);
+        border-top: 1px solid var(--color-border);
+      }
     }
 
     .review-skip {
       display: block;
     }
 
-    .review-confirm {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
-    }
-
     @media (min-width: 40rem) {
       .review-bar {
         grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
-        align-items: end;
+      }
+    }
+
+    @media (min-width: 48rem) {
+      .line {
+        grid-template-columns: 168px minmax(0, 1fr) 184px;
+        gap: 16px;
+        padding: 11px 52px 11px 20px;
+      }
+
+      .line__track {
+        grid-row: 1;
+        grid-column: 2;
+      }
+
+      .line__end {
+        grid-column: 3;
       }
     }
   `,
@@ -423,12 +471,15 @@ export class TimeClockReviewPage {
   protected readonly page = computed(() => this.query.values().page);
 
   private readonly api = inject(TimeClockApi);
+  private readonly needsAction = inject(NeedsActionApi);
   private readonly router = inject(Router);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
 
   protected readonly chips = EXCEPTION_CHIPS;
   protected readonly formatDate = formatDate;
+  protected readonly weekday = formatDateWithWeekday;
+  protected readonly exceptionWords = exceptionWords;
   protected readonly clockTime = clockTime;
   protected readonly directionWords = directionWords;
   protected readonly hoursLine = hoursLine;
@@ -444,9 +495,39 @@ export class TimeClockReviewPage {
     this.projectList.hasValue() ? this.projectList.value() : [],
   );
 
+  /** Without a project in the address: the one the waiting list names first, whose scans have waited longest. */
+  private readonly waiting = rxResource({
+    params: () => (this.projectId() ? undefined : true),
+    stream: () =>
+      this.needsAction
+        .get()
+        .pipe(
+          map(
+            (result) =>
+              result.groups.find((group) => group.key === 'time-clock-to-review')?.rows[0]?.id ??
+              null,
+          ),
+        ),
+  });
+  /** Which scans wait could not be read. A project can still be chosen by hand, but nobody is told that nothing waits. */
+  protected readonly lookError = computed(() => {
+    const failure = this.waiting.error() ?? this.projectList.error();
+    return failure ? asApiError(failure) : null;
+  });
+  /** The page is still finding out which project to open. */
+  protected readonly looking = computed(
+    () => !this.projectId() && (this.waiting.isLoading() || this.projectList.isLoading()),
+  );
+  protected readonly shownProject = computed(() => {
+    const waiting = this.waiting.hasValue() ? this.waiting.value() : null;
+    const [only, ...others] = this.projects();
+    return this.projectId() ?? waiting ?? (others.length === 0 ? only?.id : undefined);
+  });
+
   private readonly dayResource = rxResource({
     params: () => {
-      const projectId = this.projectId();
+      if (this.looking()) return undefined;
+      const projectId = this.shownProject();
       return projectId ? { projectId, date: this.date(), page: this.page() } : undefined;
     },
     stream: ({ params }) => this.api.days(params.projectId, params.date, params.page),
@@ -466,7 +547,13 @@ export class TimeClockReviewPage {
   protected readonly removing = signal<{ punch: TimeClockPunch; name: string } | null>(null);
   protected readonly importing = signal(false);
 
-  /** The rows on the page that "Confirm all matching rows" takes: no exception, and any overtime approved. The server decides again when it confirms. */
+  /** The day as bars, the ones to look at first and what is already recorded last. */
+  protected readonly chart = computed(() => {
+    const place = (row: TimeClockDayRow) => (row.alreadyRecorded ? 2 : this.needsLook(row) ? 0 : 1);
+    return dayChart([...(this.day()?.items ?? [])].sort((a, b) => place(a) - place(b)));
+  });
+
+  /** The rows on the page that the confirm button takes: no exception, and any overtime approved. The server decides again when it confirms. */
   private readonly cleanRows = computed(() =>
     (this.day()?.items ?? []).filter(
       (row) =>
@@ -508,6 +595,11 @@ export class TimeClockReviewPage {
     this.dayResource.reload();
   }
 
+  protected lookAgain(): void {
+    if (this.waiting.error()) this.waiting.reload();
+    if (this.projectList.error()) this.projectList.reload();
+  }
+
   protected chooseProject(event: Event): void {
     const id = (event.target as HTMLSelectElement).value;
     if (id) void this.router.navigate(['/time-clock', id]);
@@ -529,6 +621,16 @@ export class TimeClockReviewPage {
   protected approve(workerId: string, event: Event): void {
     const checked = (event.target as HTMLInputElement).checked;
     this.approved.update((current) => ({ ...current, [workerId]: checked }));
+  }
+
+  /** Something stands in the way of confirming this day, or waits for a decision. */
+  protected needsLook(row: TimeClockDayRow): boolean {
+    return !row.alreadyRecorded && (row.exceptions.length > 0 || row.proposedOvertimeHours > 0);
+  }
+
+  protected addLabel(row: TimeClockDayRow): string {
+    const missing = this.suggested(row);
+    return missing ? `Add the ${directionWords(missing).toLowerCase()}` : 'Add a missing scan';
   }
 
   protected suggested(row: TimeClockDayRow): PunchDirection | null {

@@ -1,4 +1,10 @@
-import { currencySymbol, formatMoney, formatMoneyInput, parseMoneyInput } from './money';
+import {
+  currencySymbol,
+  formatMoney,
+  formatMoneyInput,
+  formatMoneyShort,
+  parseMoneyInput,
+} from './money';
 import { formatScaledDecimal, parseScaledDecimal } from './scaled-decimal';
 
 describe('parseMoneyInput', () => {
@@ -94,6 +100,34 @@ describe('formatMoney', () => {
     for (const minor of [0, 1, 99, 100, 101, 125050, 99999999999]) {
       expect(parseMoneyInput(formatMoneyInput(minor))).toBe(minor);
     }
+  });
+});
+
+describe('formatMoneyShort', () => {
+  it.each([
+    [1_083_929_329, '₱10.84M'],
+    [43_500_000, '₱435K'],
+    [4_350_000, '₱43.5K'],
+    [850_000, '₱8,500'],
+    [100, '₱1'],
+    [50, '₱0.50'],
+    [0, '₱0'],
+    [250_000_000_000, '₱2.5B'],
+    [1_200_000_000, '₱12M'],
+  ])('shortens %d to "%s"', (minor, expected) => {
+    expect(formatMoneyShort(minor, 'PHP')).toBe(expected);
+  });
+
+  it('chooses the unit after rounding, so it never reads "1,000K" or "1,000M"', () => {
+    expect(formatMoneyShort(99_999_600, 'PHP')).toBe('₱1M');
+    expect(formatMoneyShort(99_949_900, 'PHP')).toBe('₱999K');
+    expect(formatMoneyShort(99_999_999_999, 'PHP')).toBe('₱1B');
+    expect(formatMoneyShort(9_995_000, 'PHP')).toBe('₱100K');
+  });
+
+  it('puts the minus sign first, and never makes an amount look like nothing', () => {
+    expect(formatMoneyShort(-43_500_000, 'PHP')).toBe('-₱435K');
+    expect(formatMoneyShort(-10, 'PHP')).toBe('-₱0.10');
   });
 });
 

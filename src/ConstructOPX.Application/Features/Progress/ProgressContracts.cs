@@ -81,8 +81,10 @@ public sealed record ProgressLineDto(Guid BudgetLineId, string Description, stri
 /// <param name="Lines">The division's lines. Empty in the project report, which carries the totals only: read the lines a page at a time from
 /// <c>GET /api/projects/{id}/progress/lines</c>.</param>
 /// <param name="LineCount">How many active lines the division has.</param>
+/// <param name="NotUpdatedCount">How many of them nobody has recorded progress on yet. They count as 0% done, so money already spent on them
+/// makes the forecast read too high.</param>
 public sealed record ProgressDivisionDto(int? Division, string Name, long BudgetMinor, long EarnedMinor, int? PercentBps,
-    IReadOnlyList<ProgressLineDto> Lines, int LineCount = 0);
+    IReadOnlyList<ProgressLineDto> Lines, int LineCount = 0, int NotUpdatedCount = 0);
 
 /// <param name="AsOfDate">The date the figures are for.</param>
 /// <param name="Basis">IncludingVat or ExcludingVat: which amounts the budget and spending are compared on.</param>
@@ -110,5 +112,9 @@ public sealed record ProgressLineRequest(Guid BudgetLineId, int? PercentBps, str
 /// <param name="Lines">Up to 200 lines. A line whose percent did not change is skipped.</param>
 /// <param name="ClientRequestId">The web app sends a fresh one per form: sending the same one again returns the first result.</param>
 public sealed record RecordProgressRequest(DateOnly AsOfDate, IReadOnlyList<ProgressLineRequest>? Lines, string? ClientRequestId);
+
+/// <summary>Percentages a person is trying out before saving them. Nothing is recorded.</summary>
+/// <param name="Lines">Up to 200 lines with the percent to try; notes and expected percents are ignored.</param>
+public sealed record PreviewProgressRequest(DateOnly AsOfDate, IReadOnlyList<ProgressLineRequest>? Lines);
 
 public sealed record RecordProgressResult(DateOnly AsOfDate, int LinesUpdated, DateTimeOffset RecordedAtUtc);

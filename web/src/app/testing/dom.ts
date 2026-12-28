@@ -46,3 +46,28 @@ export function buttonNamed(root: ParentNode, name: string): HTMLElement {
   if (!match) throw new Error(`No button or link named "${name}"`);
   return match;
 }
+
+/** Opens the "More" list among a record page's steps, and returns it. */
+export async function openMore(fixture: ComponentFixture<unknown>): Promise<HTMLElement> {
+  const root = fixture.nativeElement as HTMLElement;
+  const menu = root.querySelector<HTMLElement>(
+    '.verdict__steps app-more-menu, .action-bar app-more-menu',
+  );
+  if (!menu) throw new Error('This page has no "More" button');
+  const trigger = menu.querySelector<HTMLButtonElement>('button')!;
+  if (trigger.getAttribute('aria-expanded') !== 'true') trigger.click();
+  await settle(fixture);
+  return menu;
+}
+
+/** Everything a record page lets the person do, in order: the buttons it shows, then the ones behind "More". */
+export async function stepsOf(fixture: ComponentFixture<unknown>): Promise<string[]> {
+  const root = fixture.nativeElement as HTMLElement;
+  const steps = root.querySelector('.verdict__steps, .action-bar');
+  if (!steps) return [];
+  const shown = Array.from(steps.querySelectorAll('.btn'))
+    .filter((button) => !button.closest('app-more-menu'))
+    .map((button) => button.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+  if (!steps.querySelector('app-more-menu')) return shown;
+  return [...shown, ...texts(await openMore(fixture), '.menu__item')];
+}

@@ -2,7 +2,13 @@
   [title]="context.name() || 'Project'"
   backLabel="All projects"
   [backLink]="['/projects']"
-/>
+>
+  @if (actionsInHeader()) {
+    <app-project-actions />
+  } @else if (state(); as chip) {
+    <app-status-chip [label]="chip.label" [tone]="chip.tone" [icon]="chip.icon" />
+  }
+</app-page-header>
 
 @switch (context.status()) {
   @case ('loading') {
@@ -20,93 +26,33 @@
     </div>
   }
   @case ('ready') {
-    @if (summary(); as info) {
-      <div class="stack">
-        @if (context.isArchived()) {
-          <app-alert tone="warning" title="This project is archived">
-            It is read-only{{ info.archiveNote }}. Restore it to make changes.
-          </app-alert>
-        }
-
-        @if (actionError(); as problem) {
-          <app-api-error-alert [error]="problem" reloadLabel="Reload project" (reload)="reload()" />
-        }
-
-        <div class="summary">
-          <div class="summary__info">
-            <app-status-chip
-              [label]="info.status.label"
-              [tone]="info.status.tone"
-              [icon]="info.status.icon"
-            />
-            @if (info.about) {
-              <p class="summary__about">{{ info.about }}</p>
-            }
-          </div>
-
-          @if (canManage()) {
-            <div class="summary__actions">
-              @if (info.plan.primary; as primary) {
-                @if (onOverview()) {
-                  <button
-                    appButton
-                    class="summary__primary"
-                    variant="primary"
-                    type="button"
-                    [busy]="busyAction() === primary"
-                    (click)="perform(primary)"
-                  >
-                    {{ labels[primary] }}
-                  </button>
-                }
-              }
-              <app-menu label="More" ariaLabel="More project actions" align="end">
-                @if (info.plan.primary; as primary) {
-                  <button
-                    type="button"
-                    class="menu__item"
-                    [class.menu__item--narrow]="onOverview()"
-                    (click)="perform(primary)"
-                  >
-                    {{ labels[primary] }}
-                  </button>
-                }
-                @for (action of info.plan.more; track action) {
-                  <button type="button" class="menu__item" (click)="perform(action)">
-                    {{ labels[action] }}
-                  </button>
-                }
-              </app-menu>
-            </div>
+    <div class="stack">
+      @if (context.isArchived()) {
+        <app-alert tone="warning" title="This project is archived">
+          It is read-only{{ archiveNote() }}.
+          @if (!canRestore()) {
+            A project manager can restore it.
+          } @else if (onOverview()) {
+            Restore it to make changes.
+          } @else {
+            To make changes, restore it on its
+            <a [routerLink]="['/projects', context.project().id]">Overview</a>.
           }
-        </div>
+        </app-alert>
+      }
 
-        @if (tabs().length > 1) {
-          <app-tab-nav label="Project sections" [tabs]="tabs()" />
-        }
+      @if (context.actionError(); as problem) {
+        <app-api-error-alert [error]="problem" reloadLabel="Reload project" (reload)="reload()" />
+      }
 
-        <router-outlet />
-      </div>
-    }
+      @if (sections().tabs.length > 1) {
+        <app-tab-nav label="Project sections" [tabs]="sections().tabs" />
+      }
+      @if (sections().views.length > 1) {
+        <app-tab-nav variant="switch" [label]="sections().openTab" [tabs]="sections().views" />
+      }
+
+      <router-outlet />
+    </div>
   }
-}
-
-@if (completeOpen() && context.status() === 'ready') {
-  <app-confirm-dialog
-    [title]="'Mark ' + context.name() + ' completed?'"
-    message="Costs and bills can still be voided, but nothing new can be recorded."
-    confirmLabel="Mark completed"
-    [busy]="busyAction() === 'complete'"
-    (confirmed)="confirmComplete()"
-    (cancelled)="completeOpen.set(false)"
-  />
-}
-
-@if (archiveOpen() && context.status() === 'ready') {
-  <app-archive-project-dialog
-    [project]="context.project()"
-    (archived)="archived($event)"
-    (dismissed)="archiveOpen.set(false)"
-    (reloaded)="reload()"
-  />
 }

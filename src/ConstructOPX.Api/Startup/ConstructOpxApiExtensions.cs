@@ -159,7 +159,7 @@ public static class ConstructOpxApiExtensions
                 // The person's role allows this; the company's plan does not include the feature right now. Say so, and say who can act.
                 await ApiProblems.WriteAsync(http, status, "Not part of your plan",
                     "This feature isn't part of your company's subscription right now. Your records are kept. " +
-                    "An administrator can add it under Administration, Subscription.", "feature_not_in_plan");
+                    "An administrator can add it under Company, Subscription.", "feature_not_in_plan");
                 return;
             }
             var (title, detail, code) = status switch

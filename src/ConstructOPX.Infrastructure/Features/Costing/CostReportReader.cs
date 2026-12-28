@@ -1,6 +1,7 @@
 using ConstructOPX.Application.Features.Costing;
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Projects;
+using ConstructOPX.Infrastructure.Common;
 using ConstructOPX.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,12 +13,25 @@ namespace ConstructOPX.Infrastructure.Features.Costing;
 /// </summary>
 internal sealed class CostReportReader(ConstructOpxDbContext db) : ICostReportReader
 {
-    public async Task<IReadOnlyList<ProjectHeader>> ListProjectsAsync(bool includeArchived, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ProjectHeader>> ListProjectsAsync(DashboardFilter filter, CancellationToken cancellationToken)
     {
-        var rows = await VisibleProjects(includeArchived).OrderBy(project => project.Name)
-            .Select(project => new { project.Id, project.Name, project.Status, project.ContractPriceMinor })
+        var projects = VisibleProjects(filter.ReadsArchived);
+        if (filter.Status is { } status) projects = projects.Where(project => project.Status == status);
+        if (!string.IsNullOrWhiteSpace(filter.Search))
+        {
+            var pattern = Sql.Contains(filter.Search);
+            projects = projects.Where(project => EF.Functions.Like(project.Name, pattern, Sql.LikeEscape) ||
+                (project.Client != null && EF.Functions.Like(project.Client, pattern, Sql.LikeEscape)));
+        }
+
+        var rows = await projects.OrderBy(project => project.Name)
+            .Select(project => new
+            {
+                project.Id, project.Name, project.Status, project.ContractPriceMinor, project.Client, project.Location, project.StartDate, project.TargetEndDate
+            })
             .ToListAsync(cancellationToken);
-        return rows.Select(row => new ProjectHeader(row.Id, row.Name, row.Status.ToString(), row.ContractPriceMinor)).ToArray();
+        return rows.Select(row => new ProjectHeader(row.Id, row.Name, row.Status.ToString(), row.ContractPriceMinor, row.Client, row.Location, row.StartDate,
+            row.TargetEndDate)).ToArray();
     }
 
     public async Task<IReadOnlyList<ProjectAmounts>> SumByProjectAsync(CostMeasure measure, bool includeArchived, CancellationToken cancellationToken)

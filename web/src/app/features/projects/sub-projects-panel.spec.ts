@@ -87,6 +87,12 @@ describe('SubProjectsPanel', () => {
     expect(root.querySelector('.sub-list')).toBeNull();
   });
 
+  it('invites nobody to split a project they cannot change', async () => {
+    const { root } = await open({ project: { ...project, status: 'Archived', subProjects: [] } });
+
+    expect(text(root, 'section')).toContain('This project is not split into sub-projects.');
+  });
+
   it('gives managers the buttons, and everyone else a read-only list', async () => {
     const manager = await open();
     expect(texts(manager.root, '.btn')).toEqual([

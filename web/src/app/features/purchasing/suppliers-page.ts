@@ -15,10 +15,8 @@ import { Pager } from '../../shared/ui/pager/pager';
 import { SearchBox } from '../../shared/ui/search-box/search-box';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { PurchasingApi } from './purchasing-api';
 import { kindLabel } from './purchasing-presentation';
-import { PurchasingTabs } from './purchasing-tabs';
 import { SupplierListItem } from './purchasing.models';
 
 export const KIND_FILTERS = ['All', 'Supplier', 'Subcontractor'] as const;
@@ -70,14 +68,13 @@ export class SupplierListState {
 
 /**
  * The firms the company buys from and hires: one spelling each, so orders and invoices name the same firm. People who manage firms
- * get the one next step, "Add a supplier"; archived firms sit behind "Show archived suppliers".
+ * get the one next step, "Add a supplier"; archived firms sit behind "Include archived".
  */
 @Component({
   selector: 'app-suppliers-page',
   imports: [
     RouterLink,
     PageHeader,
-    PurchasingTabs,
     SearchBox,
     Button,
     Icon,
@@ -94,7 +91,6 @@ export class SupplierListState {
 })
 export class SuppliersPage {
   protected readonly state = inject(SupplierListState);
-  protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
 
   protected readonly canManage = this.session.permit(Permission.suppliersManage);
@@ -113,13 +109,13 @@ export class SuppliersPage {
     this.state.items().map((firm) => ({
       id: firm.id,
       name: firm.name,
-      kind: kindLabel(firm),
-      contact: [firm.contactPerson, firm.phone, firm.email].filter(Boolean).join(' · '),
+      about: [kindLabel(firm), firm.contactPerson, firm.phone, firm.email].filter(Boolean).join(', '),
       archived: firm.isArchived,
     })),
   );
 
-  protected archivedChanged(event: Event): void {
-    this.state.query.set({ archived: (event.target as HTMLInputElement).checked });
-  }
+  protected readonly totalLabel = computed(() => {
+    const total = this.state.total();
+    return total === 1 ? '1 supplier' : `${total} suppliers`;
+  });
 }

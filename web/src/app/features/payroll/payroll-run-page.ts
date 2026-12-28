@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -18,10 +19,11 @@ import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { Icon } from '../../shared/ui/icon/icon';
-import { Menu } from '../../shared/ui/menu/menu';
+import { MoreMenu } from '../../shared/ui/menu/more-menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
+import { Step, Steps } from '../../shared/ui/steps/steps';
 import { Viewport } from '../../shared/ui/viewport/viewport';
 import { hoursWords } from '../workforce/attendance-sheet';
 import { ApproveRunDialog } from './approve-run-dialog';
@@ -47,23 +49,26 @@ import { AdjustStatutoryDialog } from './adjust-statutory-dialog';
 import { firstValueFrom } from 'rxjs';
 
 /**
- * One payroll run: its period and state, the API's totals, and a line for each worker that opens to show how the pay was made
- * up, what was deducted and which projects it is charged to. What a person can do follows what they hold and what state the run
- * is in: prepare people enter deductions and void a draft, approvers approve and void an approved payroll, and a person who
- * may only read sees the figures and no buttons. Every figure shown comes from the API.
+ * One payroll run: where a draft is on its way to the pay, what the workers receive and the one next step for this person; then a line for
+ * each worker that opens to show how the pay was made up, what was deducted and which projects it is charged to. On a phone the step stays in
+ * reach at the bottom of the screen. What a person can do follows what they hold and what state the run is in: prepare people enter
+ * deductions and void a draft, approvers approve and void an approved payroll, and a person who may only read sees the figures and no
+ * buttons. Every figure shown comes from the API.
  */
 @Component({
   selector: 'app-payroll-run-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     PageHeader,
     Alert,
     ApiErrorAlert,
     Button,
     Icon,
-    Menu,
+    MoreMenu,
     Skeleton,
     StatusChip,
+    Steps,
     ApproveRunDialog,
     DeductionsDialog,
     PayrollLineDetail,
@@ -105,19 +110,21 @@ export class PayrollRunPage {
     () => this.state.status() === 'ready' && this.state.run().kind === 'ThirteenthMonth',
   );
 
-  /** One quiet line when the company has no holiday entered for the payroll's year (the API decides). */
-  protected readonly holidayNote = computed(() =>
-    this.state.status() === 'ready' ? holidayNote(this.state.run()) : null,
+  /**
+   * Quiet lines under the workers: no holiday is entered for the payroll's year, or the server left workers posted to archived projects out
+   * of holiday pay (the API decides both).
+   */
+  protected readonly notes = computed(() =>
+    this.state.status() === 'ready'
+      ? [holidayNote(this.state.run()), archivedPostingsNote(this.state.run())].filter(
+          (note) => note !== null,
+        )
+      : [],
   );
 
   /** On an approved payroll: workers whose 13th-month pay was paid before it and who are owed the difference. */
   protected readonly differenceNote = computed(() =>
     this.state.status() === 'ready' ? thirteenthMonthDifferenceNote(this.state.run()) : null,
-  );
-
-  /** One quiet line when the server left workers posted to archived projects out of holiday pay. */
-  protected readonly archivedNote = computed(() =>
-    this.state.status() === 'ready' ? archivedPostingsNote(this.state.run()) : null,
   );
 
   protected readonly actions = computed(() =>
@@ -127,6 +134,30 @@ export class PayrollRunPage {
     }),
   );
   protected readonly canRun = this.session.permit(Permission.payrollRun);
+  protected readonly canSetUp = this.session.permit(Permission.statutoryManage);
+  protected readonly hasSteps = computed(() => {
+    const can = this.actions();
+    return can.approve || can.exportRegister || can.void || this.canRun();
+  });
+
+  /** A draft's way from the hours to the pay. Once approved there is no bar: whether the pay went out is not known here. */
+  protected readonly steps = computed<readonly Step[] | null>(() => {
+    if (this.state.status() !== 'ready' || this.state.run().status !== 'Draft') return null;
+    const run = this.state.run();
+    const hands: readonly Step[] = [
+      { name: run.createdByName ? `Prepared by ${run.createdByName}` : 'Prepared', state: 'done' },
+      { name: this.actions().approve ? 'Approve it' : 'An accountant approves it', state: 'now' },
+      { name: 'Pay the workers', state: 'later' },
+    ];
+    // 13th-month pay comes from the year's payrolls, not from hours, and carries no contributions.
+    return run.kind === 'ThirteenthMonth'
+      ? hands
+      : [
+          { name: 'Hours recorded', state: 'done' },
+          ...hands,
+          { name: 'Remit the contributions', state: 'later' },
+        ];
+  });
 
   protected readonly summary = computed(() => {
     if (this.state.status() !== 'ready') return null;
@@ -148,11 +179,14 @@ export class PayrollRunPage {
       status: PAYROLL_STATUS[run.status],
       workers: run.workerCount === 1 ? '1 worker' : `${run.workerCount} workers`,
       history,
+      meaning: this.meaning(run),
       voidReason: run.voidReason,
       gross: formatMoney(run.totalGrossMinor, currency),
-      deductions: formatMoney(run.totalDeductionsMinor, currency),
+      deductions: formatMoney(-run.totalDeductionsMinor, currency),
       net: formatMoney(run.totalNetMinor, currency),
       draft: run.status === 'Draft',
+      // Nothing is remitted for a voided payroll, so its page must not say "to remit".
+      voided: run.status === 'Voided',
       exportUrl: payrollExportUrl(run.id),
     };
   });
@@ -166,13 +200,14 @@ export class PayrollRunPage {
       line,
       id: line.workerId,
       name: line.workerName,
-      sub: `${line.employeeNumber} · ${line.designation}`,
+      sub: `${line.employeeNumber}, ${line.designation}`,
       hours:
         (line.thirteenthMonthPayMinor ?? 0) > 0
           ? `Basic pay ${money(line.thirteenthMonthBasisMinor ?? 0)}`
           : hoursWords(line.regularHours, line.overtimeHours),
       gross: money(line.grossPayMinor),
       deductions: money(line.deductionsMinor),
+      taken: money(-line.deductionsMinor),
       net: money(line.netPayMinor),
       breakdown: payBreakdown(line, money),
       deductionRows: line.deductions.map((item) => ({
@@ -207,9 +242,11 @@ export class PayrollRunPage {
       agencies: data.agencies.map((agency) => ({
         key: agency.agency,
         label: agency.label,
-        workers: agency.workerCount === 1 ? '1 worker' : `${agency.workerCount} workers`,
-        employee: money(agency.employeeMinor),
-        employer: agency.agency === 'WithholdingTax' ? null : money(agency.employerMinor),
+        from:
+          `${money(agency.employeeMinor)} from the pay of ${agency.workerCount === 1 ? '1 worker' : `${agency.workerCount} workers`}` +
+          (agency.agency === 'WithholdingTax'
+            ? ''
+            : `, ${money(agency.employerMinor)} from the company`),
         toRemit: money(agency.toRemitMinor),
       })),
     };
@@ -223,6 +260,22 @@ export class PayrollRunPage {
       ? needsSetupLines(this.statutoryStatus())
       : [],
   );
+
+  /** What the state means for the person looking: what approving does, who has to act, or that the figures are final. */
+  private meaning(run: PayrollRun): string {
+    if (run.status === 'Approved')
+      return 'The hours and amounts are final. Release the pay from your bank.';
+    if (run.status === 'Voided')
+      return run.kind === 'ThirteenthMonth'
+        ? 'It was voided. Its workers can be included in a new 13th-month payroll.'
+        : 'It was voided. Its attendance is free to be paid in a new payroll.';
+    if (run.status !== 'Draft') return '';
+    if (this.actions().approve)
+      return 'Approving makes the hours and amounts final and adds the cost to the projects. No money moves from here: you release the pay from your bank.';
+    return this.canRun()
+      ? 'Enter deductions and check the figures. Once they look right, ask an accountant to approve this payroll.'
+      : 'This payroll is waiting for an accountant to approve it.';
+  }
 
   /** A draft is worked out again from the current pay rules, holidays and tables by whoever prepares payroll. */
   protected readonly canRecalculate = computed(() => this.actions().editDeductions);

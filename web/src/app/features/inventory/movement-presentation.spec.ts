@@ -1,8 +1,10 @@
 import { movement } from './inventory.fixtures';
+import { MovementType } from './inventory.models';
 import {
   MOVEMENT_TYPE,
   NOT_REVERSIBLE,
   movementEnds,
+  movementWords,
   reverseCheck,
   reversalSummary,
 } from './movement-presentation';
@@ -38,6 +40,37 @@ describe('movementEnds', () => {
       'Write-off',
       'Reversal',
     ]);
+  });
+});
+
+describe('movementWords', () => {
+  it('says what happened in a sentence, from the ends that are known', () => {
+    const words = (type: MovementType, fromName: string | null, toName: string | null) =>
+      movementWords(movement({ type, fromName, toName }));
+
+    expect(words('Transfer', 'Warehouse', 'Riverside Residences')).toBe(
+      'Moved from Warehouse to Riverside Residences',
+    );
+    expect(words('Purchase', null, 'Warehouse')).toBe('Received into Warehouse');
+    expect(words('Adjustment', null, 'Warehouse')).toBe('Count found more at Warehouse');
+    expect(words('Adjustment', 'Warehouse', null)).toBe('Count found fewer at Warehouse');
+    expect(words('WriteOff', 'Warehouse', null)).toBe('Written off from Warehouse');
+    expect(words('Loan', 'Warehouse', null)).toBe('Lent to an employee from Warehouse');
+    expect(words('Issue', 'Riverside Residences', null)).toBe(
+      'Issued to an employee from Riverside Residences',
+    );
+    expect(words('Return', null, 'Warehouse')).toBe('Returned by an employee to Warehouse');
+  });
+
+  it('says which way a reversal put the stock', () => {
+    const words = (fromName: string | null, toName: string | null) =>
+      movementWords(movement({ type: 'Reversal', fromName, toName }));
+
+    expect(words('Riverside Residences', 'Warehouse')).toBe(
+      'Moved back from Riverside Residences to Warehouse',
+    );
+    expect(words(null, 'Warehouse')).toBe('Put back into Warehouse');
+    expect(words('Warehouse', null)).toBe('Taken back out of Warehouse');
   });
 });
 

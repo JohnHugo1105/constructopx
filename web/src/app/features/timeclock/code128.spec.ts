@@ -79,7 +79,7 @@ describe('BadgeCard', () => {
 
     expect(root.querySelector('.badge-card__company')!.textContent).toContain('Acme Builders');
     expect(root.querySelector('.badge-card__name')!.textContent).toContain('Juan Dela Cruz');
-    expect(root.querySelector('.badge-card__about')!.textContent).toContain('W-001 · Foreman');
+    expect(root.querySelector('.badge-card__about')!.textContent).toContain('W-001, Foreman');
     expect(root.querySelector('.badge-card__code')!.textContent).toContain('ABCD-EFGH-JKMN');
 
     const barcode = root.querySelector('svg.code128')!;

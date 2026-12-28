@@ -22,6 +22,7 @@
   list-style: none;
 }
 
+// The first line sits under the head's own rule.
 .lines__item {
   display: flex;
   flex-wrap: wrap;
@@ -44,5 +45,5 @@
 
 .lines__actions {
   display: flex;
-  gap: var(--space-1);
+  gap: var(--space-5);
 }

@@ -23,7 +23,7 @@ import { PurchaseOrder } from './purchasing.models';
       <div class="stack">
         <p>
           Close {{ order().number }} when the supplier delivered less than you ordered. What has not
-          been invoiced stops counting as committed cost. A closed order can't be opened again.
+          been billed stops counting as ordered. A closed order can't be opened again.
         </p>
         @if (error(); as problem) {
           <app-api-error-alert

@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -14,28 +15,28 @@ import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { formatDate } from '../../shared/presentation/business-time';
 import { formatMoney } from '../../shared/presentation/money';
+import { asSentence } from '../../shared/presentation/sentence';
 import { Alert } from '../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { Icon } from '../../shared/ui/icon/icon';
-import { Menu } from '../../shared/ui/menu/menu';
+import { MoreMenu } from '../../shared/ui/menu/more-menu';
 import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { Viewport } from '../../shared/ui/viewport/viewport';
-import { BalanceChips } from './balance-chips';
 import { CountStockDialog } from './count-stock-dialog';
-import { CATEGORY, ITEM_STATUS, quantityWithUnit } from './inventory-presentation';
+import { balanceName, itemWords, quantityWithUnit } from './inventory-presentation';
 import { ITEM_ACTION_LABELS, ItemAction, itemActionPlan } from './item-actions';
 import { ItemDetailState } from './item-detail-state';
 import { InventoryItem, StockMovement } from './inventory.models';
-import { MOVEMENT_TYPE, movementEnds, reverseCheck } from './movement-presentation';
+import { MOVEMENT_TYPE, movementEnds, movementWords, reverseCheck } from './movement-presentation';
 import { MoveStockDialog } from './move-stock-dialog';
 import { ReceiveStockDialog } from './receive-stock-dialog';
 import { RetireItemDialog } from './retire-item-dialog';
 import { ReverseMovementDialog } from './reverse-movement-dialog';
-import { StockPlaces } from './stock-places';
+import { StockPlaces, balanceKey } from './stock-places';
 import { WriteOffDialog } from './write-off-dialog';
 
 type OpenDialog =
@@ -60,17 +61,17 @@ const DONE_MESSAGES: Record<OpenDialog['kind'], string> = {
 @Component({
   selector: 'app-item-detail-page',
   imports: [
+    NgTemplateOutlet,
     RouterLink,
     PageHeader,
     Alert,
     ApiErrorAlert,
     Button,
     Icon,
-    Menu,
+    MoreMenu,
     Pager,
     Skeleton,
     StatusChip,
-    BalanceChips,
     MoveStockDialog,
     ReceiveStockDialog,
     CountStockDialog,
@@ -101,19 +102,28 @@ export class ItemDetailPage {
     const item = this.state.item();
     if (!item) return null;
     const currency = this.session.currencyCode();
+    const plan = this.canManage() ? itemActionPlan(item) : { primary: null, more: [] };
     return {
-      category: CATEGORY[item.category],
-      status: ITEM_STATUS[item.status],
-      about: [item.brand, item.serialNumber ? `Serial ${item.serialNumber}` : null]
-        .filter(Boolean)
-        .join(' · '),
-      total: item.totalQuantity > 0 ? quantityWithUnit(item.totalQuantity, item.unit) : '',
-      unitCost:
-        item.unitCostMinor > 0
+      about: itemWords(item),
+      total:
+        item.totalQuantity > 0
+          ? quantityWithUnit(item.totalQuantity, item.unit)
+          : 'No stock anywhere',
+      places: item.balances.map((balance) => ({
+        key: balanceKey(balance),
+        name: balanceName(balance),
+        quantity: quantityWithUnit(balance.quantity, item.unit),
+      })),
+      // Nothing for the warehouse, whose people never see a price: "No cost on record" would be untrue.
+      unitCost: !this.session.can(Permission.costsRead)
+        ? ''
+        : item.unitCostMinor > 0
           ? `${formatMoney(item.unitCostMinor, currency)} each, including VAT`
           : 'No cost on record',
       purchased: formatDate(item.purchaseDate),
-      plan: this.canManage() ? itemActionPlan(item) : { primary: null, more: [] },
+      retiredReason: item.retiredReason ? asSentence(item.retiredReason) : '',
+      plan,
+      hasSteps: plan.primary !== null || plan.more.length > 0,
     };
   });
 
@@ -126,13 +136,16 @@ export class ItemDetailPage {
     return this.state.movements().map((movement) => {
       const ends = movementEnds(movement);
       const check = reverseCheck(movement, item.status);
+      const type = MOVEMENT_TYPE[movement.type];
+      const date = formatDate(movement.date);
+      const quantity = quantityWithUnit(movement.quantity, item.unit);
       return {
         movement,
-        type: MOVEMENT_TYPE[movement.type],
-        date: formatDate(movement.date),
-        from: ends.from,
-        to: ends.to,
-        quantity: quantityWithUnit(movement.quantity, item.unit),
+        icon: type.icon,
+        words: movementWords(movement),
+        about: `${date}, recorded by ${movement.recordedBy}`,
+        quantity,
+        reverseLabel: `Reverse the ${type.label.toLowerCase()} of ${quantity} on ${date}`,
         charged:
           movement.chargedAmountMinor > 0
             ? `Charged ${formatMoney(movement.chargedAmountMinor, currency)} to ${ends.to}`

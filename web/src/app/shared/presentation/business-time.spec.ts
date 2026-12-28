@@ -23,16 +23,16 @@ describe('formatDate', () => {
 
 describe('formatDateTime', () => {
   it('shows an instant in the company time zone', () => {
-    expect(formatDateTime('2026-12-03T06:15:00Z', 'Asia/Manila')).toBe('3 Dec 2026, 2:15 pm');
-    expect(formatDateTime('2026-12-03T06:15:00Z', 'UTC')).toBe('3 Dec 2026, 6:15 am');
+    expect(formatDateTime('2026-12-03T06:15:00Z', 'Asia/Manila')).toBe('3 Dec 2026, 2:15\u00a0pm');
+    expect(formatDateTime('2026-12-03T06:15:00Z', 'UTC')).toBe('3 Dec 2026, 6:15\u00a0am');
   });
 
   it('moves to the next day when the zone is ahead of UTC', () => {
-    expect(formatDateTime('2026-12-03T18:00:00Z', 'Asia/Manila')).toBe('4 Dec 2026, 2:00 am');
+    expect(formatDateTime('2026-12-03T18:00:00Z', 'Asia/Manila')).toBe('4 Dec 2026, 2:00\u00a0am');
   });
 
   it('copes with a missing or unknown zone and bad input', () => {
-    expect(formatDateTime('2026-12-03T06:15:00Z', 'Not/AZone')).toBe('3 Dec 2026, 2:15 pm');
+    expect(formatDateTime('2026-12-03T06:15:00Z', 'Not/AZone')).toBe('3 Dec 2026, 2:15\u00a0pm');
     expect(formatDateTime('nonsense', 'UTC')).toBe('');
     expect(formatDateTime(null, 'UTC')).toBe('');
   });

@@ -1,5 +1,5 @@
 <app-page-header
-  [title]="isEdit() ? 'Edit details' : 'Register item'"
+  [title]="isEdit() ? 'Edit details' : 'Add an item'"
   [backLabel]="backLabel()"
   [backLink]="backLink()"
 />
@@ -52,7 +52,12 @@
           <div class="choice-list">
             @for (category of categories; track category.value) {
               <label class="choice">
-                <input type="radio" formControlName="category" [value]="category.value" />
+                <input
+                  type="radio"
+                  name="category"
+                  formControlName="category"
+                  [value]="category.value"
+                />
                 <span class="choice__text"
                   ><span class="choice__label">{{ category.label }}</span></span
                 >
@@ -160,7 +165,7 @@
       <div class="form__actions form__actions--sticky">
         <a appButton [routerLink]="backLink()">Cancel</a>
         <button appButton variant="primary" type="submit" [busy]="saving()">
-          {{ isEdit() ? 'Save details' : 'Register item' }}
+          {{ isEdit() ? 'Save details' : 'Add item' }}
         </button>
       </div>
     </form>

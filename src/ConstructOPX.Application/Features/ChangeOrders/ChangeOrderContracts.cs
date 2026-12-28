@@ -93,7 +93,11 @@ public sealed record ChangeOrderDto(Guid Id, Guid ProjectId, string? Number, str
     string? VoidedFromStatus, long ContractPriceDeltaMinor, long BudgetEffectNetMinor, long BudgetEffectVatMinor, long BudgetEffectGrossMinor,
     string? CreatedBy, DateTimeOffset CreatedAtUtc, string? SubmittedBy, DateTimeOffset? SubmittedAtUtc, string? DecidedBy,
     DateTimeOffset? DecidedAtUtc, string? DecisionReason, string? VoidedBy, DateTimeOffset? VoidedAtUtc, string? VoidReason, string? VoidBlockedBy,
-    IReadOnlyList<ChangeOrderLineDto> Lines, int Version, GovernmentLimitDto? GovernmentLimit = null);
+    IReadOnlyList<ChangeOrderLineDto> Lines, int Version, GovernmentLimitDto? GovernmentLimit = null)
+{
+    /// <summary>What the change does to the margin, with VAT: the change of the contract price minus the change of the budget. Negative means the client pays less than it costs.</summary>
+    public long MarginEffectMinor => checked(ContractPriceDeltaMinor - BudgetEffectGrossMinor);
+}
 
 /// <summary>
 /// Added variation orders on a government project against the agency's limit. <c>Applies</c> only for a government client with a locked

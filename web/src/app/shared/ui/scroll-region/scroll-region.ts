@@ -11,14 +11,21 @@ import {
 } from '@angular/core';
 
 /**
- * The labelled, keyboard-focusable box a wide table scrolls sideways in (the shared `.table-wrap`). A short "Scroll sideways"
- * hint shows under it only while the table really is wider than the box, so a table that fits carries no extra words.
+ * The box a wide table scrolls sideways in (the shared `.table-wrap`), edge to edge in its panel. Only while the table really is wider
+ * than the box is it a labelled stop for the keyboard with a short "Scroll sideways" hint under it, so a table that fits carries no
+ * extra words and no extra Tab.
  */
 @Component({
   selector: 'app-scroll-region',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="table-wrap" role="region" tabindex="0" [attr.aria-label]="label()" #region>
+    <div
+      class="table-wrap"
+      [attr.role]="overflowing() ? 'region' : null"
+      [attr.tabindex]="overflowing() ? 0 : null"
+      [attr.aria-label]="overflowing() ? label() : null"
+      #region
+    >
       <ng-content />
     </div>
     @if (overflowing()) {
@@ -31,9 +38,16 @@ import {
     }
 
     .scroll-hint {
-      margin-top: var(--space-2);
+      padding: 10px 14px;
+      border-top: 1px solid var(--color-border);
       font-size: var(--text-sm);
       color: var(--color-text-muted);
+    }
+
+    @media (min-width: 48rem) {
+      .scroll-hint {
+        padding-inline: 20px;
+      }
     }
   `,
 })

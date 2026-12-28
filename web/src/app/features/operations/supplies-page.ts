@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   effect,
   signal,
   input,
@@ -8,6 +9,12 @@ import {
   untracked,
 } from '@angular/core';
 import { protectUnsavedWork } from '../../core/navigation/unsaved-work';
+import { Alert } from '../../shared/ui/alert/alert';
+import { EmptyState } from '../../shared/ui/empty-state/empty-state';
+import { Icon } from '../../shared/ui/icon/icon';
+import { PageHeader } from '../../shared/ui/page-header/page-header';
+import { Skeleton } from '../../shared/ui/skeleton/skeleton';
+import { StatusChip } from '../../shared/ui/status-chip/status-chip';
 import { Desk, fields, value } from './desk';
 import { RegisterControls, RegisterPages } from './register-controls';
 import { Option, Page, Supply } from './operations.models';
@@ -15,11 +22,19 @@ import { Query } from './operations-api';
 
 @Component({
   selector: 'app-stock-picker',
-  imports: [RegisterPages],
+  imports: [Alert, RegisterPages],
   styleUrl: './operations.scss',
+  styles: `
+    .find {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--space-2);
+      align-items: end;
+    }
+  `,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: ` <div class="stack compact">
-    <div class="row">
+  template: ` <div class="stack stack--tight">
+    <div class="find">
       <label
         >Find {{ label()
         }}<input
@@ -30,12 +45,18 @@ import { Query } from './operations-api';
           (input)="$event.stopPropagation()"
           (keydown.enter)="$event.preventDefault(); load(search.value)"
       /></label>
-      <button class="btn" type="button" (click)="load(search.value)" [disabled]="busy()">
-        Search {{ label() }}
+      <button
+        class="btn"
+        type="button"
+        [attr.aria-label]="'Search ' + label()"
+        [disabled]="busy()"
+        (click)="load(search.value)"
+      >
+        Search
       </button>
     </div>
     @if (error()) {
-      <p role="alert">{{ error() }}</p>
+      <app-alert tone="danger" [title]="error()" />
     }
     <label
       >{{ label() === 'employee' ? 'Employee' : 'Warehouse item' }}
@@ -92,9 +113,20 @@ export class StockPicker extends Desk {
   }
 }
 
+/** Tools lent and consumables given to employees: who has what, what is still out, and taking it back. */
 @Component({
   selector: 'app-supplies-page',
-  imports: [RegisterControls, RegisterPages, StockPicker],
+  imports: [
+    PageHeader,
+    Alert,
+    EmptyState,
+    Icon,
+    Skeleton,
+    StatusChip,
+    RegisterControls,
+    RegisterPages,
+    StockPicker,
+  ],
   styleUrl: './operations.scss',
   templateUrl: './supplies-page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -105,6 +137,10 @@ export class SuppliesPage extends Desk {
   readonly edit = signal('');
   readonly page = signal<Page<Supply> | null>(null);
   readonly query = signal<Query>({});
+  /** Nothing was ever issued, rather than nothing that matches: then there is nothing to search or to narrow. */
+  readonly isEmpty = computed(
+    () => this.page()?.items.length === 0 && !Object.values(this.query()).some(Boolean),
+  );
   /** Asked by the leave guard before the router leaves the page with a half-typed issue or return. */
   readonly canLeave = protectUnsavedWork(this.unsaved);
   constructor() {
@@ -116,6 +152,39 @@ export class SuppliesPage extends Desk {
       untracked(() => this.unsaved.set(false));
     });
     void this.load({});
+  }
+  startIssue() {
+    this.notice.set('');
+    this.error.set('');
+    this.adding.set(true);
+  }
+  standing(row: Supply) {
+    if (row.loan && row.outstanding) {
+      const late = !!row.due && row.due < this.today;
+      return late
+        ? ({ label: 'Overdue', tone: 'danger', icon: 'error' } as const)
+        : ({ label: 'On loan', tone: 'info', icon: 'clock' } as const);
+    }
+    if (row.loan) return { label: 'Returned', tone: 'success', icon: 'check-circle' } as const;
+    return row.returnedOn
+      ? ({ label: 'Issue reversed', tone: 'neutral', icon: 'minus-circle' } as const)
+      : ({ label: 'Used', tone: 'neutral', icon: 'check' } as const);
+  }
+  /** Who has it and since when, what is still out, and what was said when it came back, a line each. */
+  about(row: Supply) {
+    const out = row.loan && row.outstanding;
+    return [
+      [row.employee, row.department, this.day(row.date), row.jobNumber].filter(Boolean).join(', '),
+      out
+        ? [
+            `${row.outstanding} ${row.unit ?? ''} still out`.replace('  ', ' '),
+            row.due ? `due ${this.day(row.due)}` : '',
+          ]
+            .filter(Boolean)
+            .join(', ')
+        : '',
+      row.returnedOn ? `${this.day(row.returnedOn)}: ${row.inspection ?? ''}` : '',
+    ].filter(Boolean);
   }
   async refresh(q: Query) {
     this.adding.set(false);

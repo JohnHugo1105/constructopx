@@ -23,7 +23,7 @@ import { DiaryEntry } from './site-diary.models';
   imports: [Dialog, Button, Skeleton, ApiErrorAlert, DiaryFilledInPanels],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-dialog [title]="title()" variant="sheet" (closed)="dismissed.emit()">
+    <app-dialog [title]="title()" (closed)="dismissed.emit()">
       <div class="stack">
         @if (error(); as problem) {
           <app-api-error-alert
@@ -85,19 +85,14 @@ import { DiaryEntry } from './site-diary.models';
           <app-skeleton [lines]="4" />
         }
       </div>
-      <div dialogActions class="dialog-actions">
-        <button appButton type="button" (click)="dismissed.emit()">Close</button>
-        @if (entry(); as report) {
-          @if (report.canChange) {
-            <button appButton variant="danger" type="button" (click)="voidIt.emit(report)">
-              Void report
-            </button>
-            <button appButton variant="primary" type="button" (click)="correct.emit(report)">
-              Correct report
-            </button>
-          }
-        }
-      </div>
+      @if (changeable(); as report) {
+        <div dialogActions class="dialog-actions">
+          <button appButton variant="primary" type="button" (click)="correct.emit(report)">
+            Correct report
+          </button>
+          <button appButton type="button" (click)="voidIt.emit(report)">Void report</button>
+        </div>
+      }
     </app-dialog>
   `,
   styles: `
@@ -139,6 +134,11 @@ export class DiaryEntryDialog {
     stream: ({ params }) => this.api.get(params.projectId, params.date),
   });
   protected readonly entry = computed(() => (this.resource.hasValue() ? this.resource.value() : undefined));
+  /** The report, when this person may correct or void it. */
+  protected readonly changeable = computed(() => {
+    const report = this.entry();
+    return report?.canChange ? report : null;
+  });
   protected readonly error = computed(() => {
     const failure = this.resource.error();
     return failure ? asApiError(failure) : null;

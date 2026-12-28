@@ -5,6 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { of, throwError } from 'rxjs';
+import { ApiError } from '../../core/api/api-error';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { buttonNamed, settle, text, texts } from '../../testing/dom';
@@ -191,14 +192,15 @@ describe('HolidaysPage', () => {
     const { root } = await open(HolidaysPage, '/payroll/holidays?year=2026', KEEPER, { holidays });
 
     expect(holidays).toHaveBeenCalledWith(2026);
-    const cards = root.querySelectorAll('.row-card');
-    expect(text(cards[0]!, '.row-card__title')).toBe('Founders day');
-    expect(text(cards[0]!, 'app-status-chip')).toBe('Regular holiday');
-    expect(text(cards[0]!, '.row-card__note')).toContain('An approved payroll covers this day.');
-    expect(cards[1]!.querySelector('.row-card__note')).toBeNull();
-    expect(texts(cards[0]!, 'button')).toEqual(['Rename']);
-    expect(texts(cards[1]!, 'button')).toEqual(['Change', 'Remove']);
-    expect(text(cards[1]!, 'app-status-chip')).toBe('Special day');
+    const rows = root.querySelectorAll('.holiday');
+    expect(text(rows[0]!, '.list-row__title')).toBe('Founders day');
+    expect(text(rows[0]!, '.list-row__sub')).toBe('Wed, 7 Oct 2026');
+    expect(text(rows[0]!, 'app-status-chip')).toBe('Regular holiday');
+    expect(text(rows[0]!, '.holiday__note')).toContain('An approved payroll covers this day.');
+    expect(rows[1]!.querySelector('.holiday__note')).toBeNull();
+    expect(texts(rows[0]!, 'button')).toEqual(['Rename']);
+    expect(texts(rows[1]!, 'button')).toEqual(['Change', 'Remove']);
+    expect(text(rows[1]!, 'app-status-chip')).toBe('Special day');
   });
 
   it('adds a holiday through the dialog and reads the year again', async () => {
@@ -223,6 +225,25 @@ describe('HolidaysPage', () => {
 
     expect(addHoliday).toHaveBeenCalledWith('2026-12-25', 'Christmas Day', 'Regular', expect.stringMatching(/^[0-9a-f-]{36}$/));
     expect(holidays).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the way to another year when one could not be loaded', async () => {
+    const failure = new ApiError({ status: 503, title: 'Something went wrong', detail: '' });
+    const holidays = vi.fn((year: number) =>
+      year === 2026 ? throwError(() => failure) : of({ year, holidays: [holiday()] }),
+    );
+    const { root, fixture } = await open(HolidaysPage, '/payroll/holidays?year=2026', KEEPER, {
+      holidays,
+    });
+
+    expect(text(root, '.alert__title')).toBe('Something went wrong');
+    expect(root.querySelector('app-empty-state')).toBeNull();
+    buttonNamed(root, '2025').click();
+    await settle(fixture);
+
+    expect(holidays).toHaveBeenLastCalledWith(2025);
+    expect(text(root, '.panel__title')).toBe('2025');
+    expect(root.querySelectorAll('.holiday')).toHaveLength(1);
   });
 
   it('shows the calendar without changes to someone who only reads payroll', async () => {

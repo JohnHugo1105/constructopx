@@ -48,9 +48,10 @@ function zeroOrOneForSinglePiece(single: () => boolean) {
     >
       <div class="stack">
         <p>
-          <strong>{{ item().description }}</strong>
-          <span class="text-muted">
-            · Record what you counted. The records are corrected to match.</span
+          <strong>{{ item().description }}</strong
+          ><br />
+          <span class="text-muted"
+            >Record what you counted. The records are corrected to match.</span
           >
         </p>
 

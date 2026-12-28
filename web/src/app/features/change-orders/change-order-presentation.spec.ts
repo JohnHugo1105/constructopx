@@ -1,7 +1,10 @@
 import {
   allowedActions,
   baselineView,
+  budgetGoesBy,
+  effectRows,
   effectSummary,
+  goesBy,
   governmentLimitNotice,
   signedMoney,
   statusLook,
@@ -15,10 +18,145 @@ describe('change order presentation', () => {
     expect(signedMoney(0, 'PHP')).toBe('No change');
   });
 
-  it('sums an order up in one phrase, leaving out what does not change', () => {
-    expect(effectSummary(99_999, 150_000, 'PHP')).toBe('Budget +₱999.99 · Price +₱1,500.00');
-    expect(effectSummary(-56_000, 0, 'PHP')).toBe('Budget -₱560.00');
-    expect(effectSummary(0, 0, 'PHP')).toBe('No change to the budget or the price');
+  it('says which way an amount goes in words, so it needs no sign', () => {
+    expect(goesBy(99_999, 'PHP')).toBe('goes up by ₱999.99');
+    expect(goesBy(-56_000, 'PHP')).toBe('goes down by ₱560.00');
+    expect(goesBy(0, 'PHP')).toBe('stays as it is');
+  });
+
+  it('says what approving an order does to the budget and to the contract price', () => {
+    expect(effectSummary(99_999, 150_000, 'PHP')).toBe(
+      'The budget goes up by ₱999.99 and the contract price goes up by ₱1,500.00',
+    );
+    expect(effectSummary(-56_000, 0, 'PHP')).toBe(
+      'The budget goes down by ₱560.00 and the contract price stays as it is',
+    );
+  });
+
+  /** Approved, so what it changes is in force. */
+  const approved = { status: 'Approved', voidedFromStatus: null } as const;
+
+  it('says what a change does to the budget, the price and the margin, the direction in words', () => {
+    const order = {
+      ...approved,
+      budgetEffectGrossMinor: 33_600_000,
+      contractPriceDeltaMinor: 26_700_000,
+      marginEffectMinor: -6_900_000,
+    };
+
+    expect(effectRows(order, true, 'PHP')).toEqual([
+      { label: 'Added to the budget', amount: '₱336,000.00', result: false },
+      { label: 'Added to the contract price', amount: '₱267,000.00', result: false },
+      { label: 'Comes out of your margin', amount: '₱69,000.00', result: true },
+    ]);
+    expect(
+      effectRows(
+        {
+          ...approved,
+          budgetEffectGrossMinor: -56_000,
+          contractPriceDeltaMinor: 0,
+          marginEffectMinor: 56_000,
+        },
+        true,
+        'PHP',
+      ),
+    ).toEqual([
+      { label: 'Taken off the budget', amount: '₱560.00', result: false },
+      { label: 'The contract price', amount: 'No change', result: false },
+      { label: 'Added to your margin', amount: '₱560.00', result: true },
+    ]);
+  });
+
+  it.each([
+    [
+      'Draft',
+      null,
+      [
+        'Would be added to the budget',
+        'Would be taken off the contract price',
+        'Would come out of your margin',
+      ],
+      'would go up by ₱100.00',
+    ],
+    [
+      'Submitted',
+      null,
+      [
+        'Would be added to the budget',
+        'Would be taken off the contract price',
+        'Would come out of your margin',
+      ],
+      'would go up by ₱100.00',
+    ],
+    [
+      'Approved',
+      null,
+      ['Added to the budget', 'Taken off the contract price', 'Comes out of your margin'],
+      'goes up by ₱100.00',
+    ],
+    [
+      'Voided',
+      'Approved',
+      ['Was added to the budget', 'Was taken off the contract price', 'Came out of your margin'],
+      'went up by ₱100.00',
+    ],
+    [
+      'Rejected',
+      null,
+      [
+        'Would have been added to the budget',
+        'Would have been taken off the contract price',
+        'Would have come out of your margin',
+      ],
+      'would have gone up by ₱100.00',
+    ],
+    [
+      'Voided',
+      'Submitted',
+      [
+        'Would have been added to the budget',
+        'Would have been taken off the contract price',
+        'Would have come out of your margin',
+      ],
+      'would have gone up by ₱100.00',
+    ],
+  ] as const)(
+    'never says a change counts while it does not: %s, voided from %s',
+    (status, voidedFromStatus, labels, net) => {
+      const order = {
+        status,
+        voidedFromStatus,
+        budgetEffectGrossMinor: 11_200,
+        budgetEffectNetMinor: 10_000,
+        contractPriceDeltaMinor: -5_000,
+        marginEffectMinor: -16_200,
+      };
+
+      expect(effectRows(order, true, 'PHP').map((row) => row.label)).toEqual(labels);
+      expect(budgetGoesBy(order, 'PHP')).toBe(net);
+    },
+  );
+
+  it('speaks of no margin where there is no contract price to take it from', () => {
+    const added = {
+      ...approved,
+      budgetEffectGrossMinor: 10_000,
+      contractPriceDeltaMinor: 0,
+      marginEffectMinor: -10_000,
+    };
+
+    expect(effectRows(added, false, 'PHP').map((row) => row.label)).toEqual([
+      'Added to the budget',
+      'The contract price',
+    ]);
+    // The change itself brings a price.
+    expect(
+      effectRows(
+        { ...added, contractPriceDeltaMinor: 25_000, marginEffectMinor: 15_000 },
+        false,
+        'PHP',
+      ).at(-1),
+    ).toEqual({ label: 'Added to your margin', amount: '₱150.00', result: true });
   });
 
   it('warns in one line only when added work on a government project passes the limit', () => {
@@ -71,7 +209,10 @@ describe('change order presentation', () => {
     expect(view.sentence).toBe(
       '1 approved change order explains the difference from the original.',
     );
-    expect(view.pending).toBe('1 change order waiting for approval: Budget -₱560.00 if approved.');
+    expect(view.pending).toEqual({
+      count: '1 change order waiting for approval',
+      effect: ['Budget -₱560.00'],
+    });
     expect(view.reconciles).toBe(true);
   });
 

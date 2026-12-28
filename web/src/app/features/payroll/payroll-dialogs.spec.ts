@@ -46,13 +46,15 @@ describe('ApproveRunDialog', () => {
     const { root } = await approve(run());
 
     expect(text(root, 'dialog h2')).toBe('Approve this payroll?');
+    expect(text(root, '.confirm-message')).toBe('₱12,475.00 goes to 2 workers. The labor cost is added to:');
     expect(texts(root, '.postings__row')).toEqual([
       'Harbour Annex₱4,000.00',
       'Riverside Residences₱4,312.50',
       'Riverside Residences, Tower A₱4,312.50',
-      'Total₱12,625.00',
+      'Total added to cost₱12,625.00',
     ]);
-    expect(text(root, '.postings__note')).toContain('Nobody can change this attendance until the payroll is voided.');
+    expect(text(root, '.postings__note')).toContain('void this payroll and prepare it again');
+    expect(text(root, '.postings__note')).toContain('No money moves yet.');
   });
 
   it('approves the version the person saw, and hands back the approved run', async () => {

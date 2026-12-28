@@ -1,8 +1,6 @@
 import { formatBpsInput, parsePercentInput } from '../../shared/presentation/percent';
 import { ProgressLine, RecordProgressRequest } from './progress.models';
 
-/** One step of the quick stepper: 5 percentage points. */
-export const STEP_BPS = 500;
 const FULL_BPS = 10_000;
 
 /** What a person has typed for one line and not saved yet. The text is kept as typed until the field is left. */
@@ -42,11 +40,9 @@ export function isLowering(line: ProgressLine, draft: LineDraft | undefined): bo
   return bps !== null && bps < line.percentBps;
 }
 
-/** The text after pressing the stepper: moves from what is typed (or saved) by whole steps and stays between 0 and 100. */
-export function steppedText(line: ProgressLine, draft: LineDraft | undefined, direction: 1 | -1): string {
-  const current = (draft ? draftBps(draft) : null) ?? line.percentBps;
-  const moved = Math.min(FULL_BPS, Math.max(0, current + direction * STEP_BPS));
-  return formatBpsInput(moved);
+/** The percent a line stands at while it is edited: what was typed when that is a percent, else what is saved. */
+export function currentBps(line: ProgressLine, draft: LineDraft | undefined): number {
+  return (draft ? draftBps(draft) : null) ?? line.percentBps;
 }
 
 /** The text a line's field shows: what was typed, else the saved percent. */

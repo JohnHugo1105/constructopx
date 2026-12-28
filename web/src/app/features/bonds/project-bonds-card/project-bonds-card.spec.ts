@@ -66,8 +66,8 @@ describe('ProjectBondsCard', () => {
     expect(forProject).toHaveBeenCalledWith('p1');
     expect(text(root, 'h2')).toBe('Bonds');
     expect(texts(root, '.row-card__title')).toEqual([
-      'Performance bond PB-2026-014 · Metro Surety',
-      'Warranty bond WB-9 · Metro Surety',
+      'Performance bond PB-2026-014, Metro Surety',
+      'Warranty bond WB-9, Metro Surety',
     ]);
     expect(texts(root, '.row-card app-status-chip')).toEqual(['Valid', 'Expires in 8 days']);
     // The project is named by the page around the card, not by each row.

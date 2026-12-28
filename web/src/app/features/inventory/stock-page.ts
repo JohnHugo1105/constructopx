@@ -9,23 +9,21 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Pager } from '../../shared/ui/pager/pager';
 import { SearchBox } from '../../shared/ui/search-box/search-box';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
-import { StatusChip } from '../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { SessionState } from '../../core/session/session-state';
-import { BalanceChips } from './balance-chips';
 import {
   CATEGORY,
   CATEGORY_FILTERS,
-  ITEM_STATUS,
   categoryFilterLabel,
+  itemWords,
+  placesWords,
   quantityWithUnit,
 } from './inventory-presentation';
 import { StockListState } from './stock-list-state';
 import { StockPlaces } from './stock-places';
 
 /**
- * The stock list: search, category chips, where it is, a table on wide screens and cards on phones, paged by the server. Active
- * items are listed; retired ones sit behind "Show retired". Managers get the one next step, "Add an item".
+ * The stock list, a row for each item: what it is, where it is and how many there are, paged by the server. Active items are listed;
+ * retired ones sit behind "Retired items". People who manage stock get the one next step, "Add an item".
  */
 @Component({
   selector: 'app-stock-page',
@@ -35,12 +33,10 @@ import { StockPlaces } from './stock-places';
     SearchBox,
     Button,
     Icon,
-    StatusChip,
     Pager,
     EmptyState,
     Skeleton,
     ApiErrorAlert,
-    BalanceChips,
   ],
   providers: [StockPlaces, StockListState],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -49,7 +45,6 @@ import { StockPlaces } from './stock-places';
 })
 export class StockPage {
   protected readonly state = inject(StockListState);
-  protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
   private readonly places = inject(StockPlaces);
 
@@ -61,27 +56,36 @@ export class StockPage {
     this.places.load();
   }
 
+  /** Nothing recorded yet: the empty list leads to the first item, without a search box and filters in the way. */
+  protected readonly bare = computed(
+    () =>
+      !this.state.loadingFirst() &&
+      this.state.items().length === 0 &&
+      !this.state.query.isFiltered() &&
+      this.state.error() === null,
+  );
+
   /** The rows with their words worked out, so the template only prints them. */
   protected readonly rows = computed(() =>
     this.state.items().map((item) => ({
       id: item.id,
       description: item.description,
-      category: CATEGORY[item.category],
-      retired: item.status === 'Retired' ? ITEM_STATUS.Retired : null,
-      subtitle: [item.brand, item.serialNumber ? `Serial ${item.serialNumber}` : null]
-        .filter(Boolean)
-        .join(' · '),
-      // An item with nothing left shows "No stock anywhere" in the places column instead of a zero.
+      icon: CATEGORY[item.category].icon,
+      about: itemWords(item),
+      // An item with nothing left says "No stock anywhere" instead of a zero.
+      places: placesWords(item.balances),
       quantity: item.totalQuantity > 0 ? quantityWithUnit(item.totalQuantity, item.unit) : '',
-      balances: item.balances,
     })),
   );
 
+  /** "24 items", or "3 retired items", so it is plain which ones are listed. */
+  protected readonly totalLabel = computed(() => {
+    const total = this.state.total();
+    const noun = this.state.query.values().retired ? 'retired item' : 'item';
+    return total === 1 ? `1 ${noun}` : `${total} ${noun}s`;
+  });
+
   protected placeChanged(event: Event): void {
     this.state.query.set({ place: (event.target as HTMLSelectElement).value });
-  }
-
-  protected retiredChanged(event: Event): void {
-    this.state.query.set({ retired: (event.target as HTMLInputElement).checked });
   }
 }

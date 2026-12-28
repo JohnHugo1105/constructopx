@@ -1,9 +1,12 @@
-<section class="card" aria-labelledby="breakdown-heading">
-  <div class="panel-head">
-    <h2 id="breakdown-heading" class="card__title">Where the money goes</h2>
+<section class="panel" aria-labelledby="breakdown-heading">
+  <div class="panel__head">
+    <div>
+      <h2 id="breakdown-heading" class="panel__title">Budget against cost</h2>
+      <p class="text-muted">{{ basisLine() }}</p>
+    </div>
     @if (choices().length > 1) {
       <app-segmented-control
-        label="Split the budget"
+        label="Split the budget by"
         [options]="choices()"
         [value]="view()"
         (selected)="show($event)"
@@ -12,21 +15,23 @@
   </div>
 
   @if (viewport.isTablet() && roomForTable()) {
-    <app-scroll-region [label]="'Budget against cost, ' + heading().toLowerCase()">
+    <app-scroll-region [label]="'Budget against cost, by ' + heading().toLowerCase()">
       <table class="data-table breakdown">
         <thead>
           <tr>
             <th scope="col">{{ heading() }}</th>
-            <th scope="col">Status</th>
-            <th scope="col" class="num">Remaining</th>
-            <th scope="col">Used</th>
             <th scope="col" class="num">Budget</th>
             <th scope="col" class="num">Spent</th>
+            @if (showsOrdered()) {
+              <th scope="col" class="num">Ordered</th>
+            }
+            <th scope="col" class="num">{{ leftHeading() }}</th>
+            <th scope="col">State</th>
           </tr>
         </thead>
         @for (item of rows(); track item.row.key) {
           <tbody [id]="'breakdown-' + item.row.key">
-            <tr class="breakdown__group">
+            <tr>
               <th scope="row">
                 @if (item.children.length > 0) {
                   <button
@@ -36,54 +41,29 @@
                     [attr.aria-controls]="'breakdown-' + item.row.key"
                     (click)="toggle(item.row.key, item.open)"
                   >
-                    <app-icon [name]="item.open ? 'chevron-down' : 'chevron-right'" [size]="18" />
+                    <app-icon name="chevron-right" [size]="18" />
                     {{ item.row.name }}
                   </button>
                 } @else {
                   <span class="breakdown__name">{{ item.row.name }}</span>
                 }
-                @if (item.row.note) {
+                @if (item.row.unassigned) {
                   <span class="cell-sub">{{ item.row.note }}</span>
-                }
-                @if (item.row.unassigned && canAssign()) {
-                  <button
-                    appButton
-                    variant="ghost"
-                    type="button"
-                    (click)="assignRequested.emit()"
-                  >
-                    Assign to a division
-                  </button>
-                }
-                @if (item.row.attention) {
-                  <span class="cell-sub breakdown__attention"
-                    >Needs a look: {{ item.row.attention }}</span
-                  >
+                  @if (canAssign()) {
+                    <button appButton variant="ghost" type="button" (click)="assignRequested.emit()">
+                      Assign to a division
+                    </button>
+                  }
+                } @else if (item.row.attention) {
+                  <span class="cell-sub breakdown__attention breakdown__attention--in">{{
+                    item.row.attention
+                  }}</span>
                 }
               </th>
-              <td>
-                <app-status-chip
-                  [label]="item.figures.health.label"
-                  [tone]="item.figures.health.tone"
-                  [icon]="item.figures.health.icon"
-                />
-              </td>
-              <td class="num" [class.breakdown__over]="item.figures.over">
-                {{ item.figures.remaining }}
-              </td>
-              <td>
-                <span class="breakdown__used">
-                  <span class="money">{{ item.figures.used }}</span>
-                  @if (!item.row.unassigned) {
-                    <app-used-bar
-                      [usedBps]="item.row.figures.usedBps"
-                      [health]="item.row.figures.health"
-                    />
-                  }
-                </span>
-              </td>
-              <td class="num">{{ item.figures.budget }}</td>
-              <td class="num">{{ item.figures.spent }}</td>
+              <ng-container
+                [ngTemplateOutlet]="cells"
+                [ngTemplateOutletContext]="{ $implicit: item.figures }"
+              />
             </tr>
             @if (item.open) {
               @for (child of item.children; track child.row.key) {
@@ -94,120 +74,118 @@
                       <span class="cell-sub">{{ child.row.note }}</span>
                     }
                   </th>
-                  <td>
-                    <app-status-chip
-                      [label]="child.figures.health.label"
-                      [tone]="child.figures.health.tone"
-                      [icon]="child.figures.health.icon"
-                    />
-                  </td>
-                  <td class="num" [class.breakdown__over]="child.figures.over">
-                    {{ child.figures.remaining }}
-                  </td>
-                  <td>
-                    <span class="breakdown__used">
-                      <span class="money">{{ child.figures.used }}</span>
-                      <app-used-bar
-                        [usedBps]="child.row.figures.usedBps"
-                        [health]="child.row.figures.health"
-                      />
-                    </span>
-                  </td>
-                  <td class="num">{{ child.figures.budget }}</td>
-                  <td class="num">{{ child.figures.spent }}</td>
+                  <ng-container
+                    [ngTemplateOutlet]="cells"
+                    [ngTemplateOutletContext]="{ $implicit: child.figures }"
+                  />
                 </tr>
               }
             }
           </tbody>
         }
+        <tfoot>
+          <tr>
+            <th scope="row">Whole project</th>
+            <ng-container [ngTemplateOutlet]="cells" [ngTemplateOutletContext]="{ $implicit: whole() }" />
+          </tr>
+        </tfoot>
       </table>
     </app-scroll-region>
   } @else {
-    <ul class="card-list">
+    <ul class="rows">
       @for (item of rows(); track item.row.key) {
-        <li class="breakdown-card">
-          <div class="row-card__head">
-            @if (item.children.length > 0) {
-              <button
-                type="button"
-                class="expander expander--card"
-                [attr.aria-expanded]="item.open"
-                [attr.aria-controls]="item.open ? 'breakdown-card-' + item.row.key : null"
-                (click)="toggle(item.row.key, item.open)"
-              >
-                <app-icon [name]="item.open ? 'chevron-down' : 'chevron-right'" [size]="18" />
-                {{ item.row.name }}
-              </button>
-            } @else {
-              <p class="row-card__title">{{ item.row.name }}</p>
-            }
-            <app-status-chip
-              [label]="item.figures.health.label"
-              [tone]="item.figures.health.tone"
-              [icon]="item.figures.health.icon"
-            />
-          </div>
-          @if (item.row.note) {
-            <p class="text-muted text-small">{{ item.row.note }}</p>
-          }
-          @if (item.row.unassigned && canAssign()) {
-            <button appButton variant="ghost" type="button" (click)="assignRequested.emit()">
-              Assign to a division
-            </button>
-          }
-          @if (item.row.attention) {
-            <p class="breakdown__attention text-small">Needs a look: {{ item.row.attention }}</p>
-          }
-          <p class="text-small">
-            <span class="money">{{ item.figures.spent }}</span> spent of
-            <span class="money">{{ item.figures.budget }}</span>
-          </p>
-          @if (!item.row.unassigned) {
-            <p class="text-small" [class.breakdown__over]="item.figures.over">
-              <span class="text-muted">Remaining</span>
-              <span class="money"> {{ item.figures.remaining }}</span>
-            </p>
-            <div class="breakdown-card__used">
-              <app-used-bar
-                [usedBps]="item.row.figures.usedBps"
-                [health]="item.row.figures.health"
+        <li>
+          <button
+            type="button"
+            class="part"
+            [attr.aria-expanded]="item.open"
+            [attr.aria-controls]="item.open ? 'breakdown-' + item.row.key : null"
+            (click)="toggle(item.row.key, item.open)"
+          >
+            <span class="part__head">
+              <span class="part__name">
+                <app-icon name="chevron-right" [size]="18" />
+                <b>{{ item.row.name }}</b>
+              </span>
+              <app-status-chip
+                [label]="item.figures.state.label"
+                [tone]="item.figures.state.tone"
+                [icon]="item.figures.state.icon"
               />
-              <span class="money text-small">{{ item.figures.used }} used</span>
-            </div>
-          }
-
-          @if (item.open && item.children.length > 0) {
-            <ul class="code-list" [id]="'breakdown-card-' + item.row.key">
-              @for (child of item.children; track child.row.key) {
-                <li class="code-card">
-                  <div class="row-card__head">
-                    <p class="code-card__name">{{ child.row.name }}</p>
-                    <app-status-chip
-                      [label]="child.figures.health.label"
-                      [tone]="child.figures.health.tone"
-                      [icon]="child.figures.health.icon"
-                    />
+            </span>
+            @if (item.figures.bar; as bar) {
+              <app-budget-bar [budget]="bar.budget" [spent]="bar.spent" [ordered]="bar.ordered" />
+            }
+            <span class="part__left">{{ item.figures.words }}</span>
+            @if (item.row.attention) {
+              <span class="breakdown__attention">{{ item.row.attention }}</span>
+            }
+          </button>
+          @if (item.open) {
+            <div class="part__more" [id]="'breakdown-' + item.row.key">
+              <dl class="sum-list">
+                <div>
+                  <dt>Spent</dt>
+                  <dd>{{ item.figures.spent }}</dd>
+                </div>
+                @if (showsOrdered()) {
+                  <div>
+                    <dt>Ordered, not billed</dt>
+                    <dd>{{ item.figures.ordered }}</dd>
                   </div>
-                  @if (child.row.note) {
-                    <p class="text-muted text-small">{{ child.row.note }}</p>
-                  }
-                  <p class="text-small">
-                    <span class="money">{{ child.figures.spent }}</span> spent of
-                    <span class="money">{{ child.figures.budget }}</span>
-                  </p>
-                  <p class="text-small" [class.breakdown__over]="child.figures.over">
-                    <span class="text-muted">Remaining</span>
-                    <span class="money"> {{ child.figures.remaining }}</span>
-                    @if (child.row.figures.usedBps !== null) {
-                      <span class="text-muted"> · {{ child.figures.used }} used</span>
-                    }
-                  </p>
-                </li>
+                }
+                @for (child of item.children; track child.row.key) {
+                  <div>
+                    <dt>{{ child.row.name }}</dt>
+                    <dd [class.breakdown__over]="child.figures.over">{{ child.figures.short }}</dd>
+                  </div>
+                }
+              </dl>
+              @if (item.row.unassigned) {
+                <p class="text-muted text-small">{{ item.row.note }}</p>
+                @if (canAssign()) {
+                  <button appButton type="button" (click)="assignRequested.emit()">
+                    Assign to a division
+                  </button>
+                }
               }
-            </ul>
+            </div>
           }
         </li>
       }
+      <li class="part part--whole">
+        <span class="part__head">
+          <b>Whole project</b>
+          <app-status-chip
+            [label]="whole().state.label"
+            [tone]="whole().state.tone"
+            [icon]="whole().state.icon"
+          />
+        </span>
+        <span class="part__left">{{ whole().words }}</span>
+      </li>
     </ul>
   }
+  <ng-content />
 </section>
+
+<ng-template #cells let-figures>
+  <td class="num">{{ figures.budget }}</td>
+  <td class="num" [class.text-muted]="figures.nothingSpent">{{ figures.spent }}</td>
+  @if (showsOrdered()) {
+    <td class="num" [class.text-muted]="figures.nothingOrdered">{{ figures.ordered }}</td>
+  }
+  <td class="num breakdown__left" [class.breakdown__over]="figures.over">{{ figures.left }}</td>
+  <td>
+    <span class="breakdown__state">
+      @if (figures.bar; as bar) {
+        <app-budget-bar [budget]="bar.budget" [spent]="bar.spent" [ordered]="bar.ordered" />
+      }
+      <app-status-chip
+        [label]="figures.state.label"
+        [tone]="figures.state.tone"
+        [icon]="figures.state.icon"
+      />
+    </span>
+  </td>
+</ng-template>

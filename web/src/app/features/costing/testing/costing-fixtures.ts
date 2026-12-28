@@ -159,11 +159,12 @@ export function pageWithTotals<T>(
   items: readonly T[],
   totals: MoneyTotals = TOTALS,
   total = items.length,
+  voidedCount = 0,
 ): TotaledPage<T> {
-  return { items, total, page: 1, pageSize: 25, totals };
+  return { items, total, page: 1, pageSize: 25, totals, voidedCount };
 }
 
-/** Riverside: concrete over budget at 105%, rebar near its limit, a pipe rental nobody budgeted. */
+/** Riverside: concrete over budget at 105%, rebar near its limit, a pipe rental nobody budgeted, and nothing on order. */
 export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummary {
   return {
     projectId: PROJECT_ID,
@@ -189,6 +190,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
         remainingMinor: 163500000,
         usedBps: 1162,
         health: 'OnTrack',
+        committedMinor: 0,
+        forecastRemainingMinor: 163500000,
+        forecastHealth: 'OnTrack',
         wbs: [
           {
             wbsCode: '15200',
@@ -198,6 +202,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
             remainingMinor: -21500000,
             usedBps: null,
             health: 'Unbudgeted',
+            committedMinor: 0,
+            forecastRemainingMinor: -21500000,
+            forecastHealth: 'Unbudgeted',
           },
           {
             wbsCode: '15400',
@@ -207,6 +214,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
             remainingMinor: 185000000,
             usedBps: 0,
             health: 'OnTrack',
+            committedMinor: 0,
+            forecastRemainingMinor: 185000000,
+            forecastHealth: 'OnTrack',
           },
         ],
       },
@@ -218,6 +228,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
         remainingMinor: 228600000,
         usedBps: 7165,
         health: 'OnTrack',
+        committedMinor: 0,
+        forecastRemainingMinor: 228600000,
+        forecastHealth: 'OnTrack',
         wbs: [
           {
             wbsCode: '3300',
@@ -227,6 +240,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
             remainingMinor: -18075000,
             usedBps: 10519,
             health: 'OverBudget',
+            committedMinor: 0,
+            forecastRemainingMinor: -18075000,
+            forecastHealth: 'OverBudget',
           },
           {
             wbsCode: '3200',
@@ -236,6 +252,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
             remainingMinor: 6675000,
             usedBps: 9694,
             health: 'NearLimit',
+            committedMinor: 0,
+            forecastRemainingMinor: 6675000,
+            forecastHealth: 'NearLimit',
           },
         ],
       },
@@ -247,6 +266,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
         remainingMinor: 318700000,
         usedBps: 2143,
         health: 'OnTrack',
+        committedMinor: 0,
+        forecastRemainingMinor: 318700000,
+        forecastHealth: 'OnTrack',
         wbs: [
           {
             wbsCode: '9300',
@@ -256,6 +278,9 @@ export function summaryFixture(overrides: Partial<CostSummary> = {}): CostSummar
             remainingMinor: 318700000,
             usedBps: 2143,
             health: 'OnTrack',
+            committedMinor: 0,
+            forecastRemainingMinor: 318700000,
+            forecastHealth: 'OnTrack',
           },
         ],
       },

@@ -1,27 +1,5 @@
 import { formatQuantity } from '../../shared/presentation/quantity';
-import { formatDate } from '../../shared/presentation/business-time';
-import { ChipTone } from '../../shared/ui/status-chip/status-chip';
-import { IconName } from '../../shared/ui/icon/icon';
-import { DeliveryState, OrderStatus } from './receiving.models';
-
-export interface Chip {
-  readonly label: string;
-  readonly tone: ChipTone;
-  readonly icon: IconName;
-}
-
-const DELIVERY_STATE: Record<DeliveryState, Chip> = {
-  NotReceived: { label: 'Nothing delivered yet', tone: 'neutral', icon: 'clock' },
-  PartlyReceived: { label: 'Partly delivered', tone: 'info', icon: 'clock' },
-  FullyReceived: { label: 'Delivered in full', tone: 'success', icon: 'check-circle' },
-};
-
-/** The words for a delivery state; one this client does not know is shown as it came, so a new state never breaks a page. */
-export function presentDelivery(state: string): Chip {
-  return Object.hasOwn(DELIVERY_STATE, state)
-    ? DELIVERY_STATE[state as DeliveryState]
-    : { label: state, tone: 'neutral', icon: 'info' };
-}
+import { OrderStatus, ReceivingLine } from './receiving.models';
 
 // One quantity format for the whole client (shared/presentation/quantity.ts); re-exported here so the receiving screens keep one import.
 export { formatQuantity };
@@ -31,9 +9,16 @@ export function placeOf(order: { projectName: string; subProjectName: string | n
   return order.subProjectName ? `${order.projectName}, ${order.subProjectName}` : order.projectName;
 }
 
-/** "Expected 5 Mar 2026", or "No date given" when the office did not say. */
-export function expectedOn(date: string | null): string {
-  return date ? `Expected ${formatDate(date)}` : 'No date given';
+/** What an order is still waiting for: "12 pc of Rebar 16 mm still to come", "3 items still to come", or that it is all here. */
+export function stillToCome(
+  lines: readonly Pick<ReceivingLine, 'description' | 'unit' | 'remainingQuantity'>[],
+): string {
+  const waiting = lines.filter((line) => line.remainingQuantity > 0);
+  const [only] = waiting;
+  if (!only) return 'Everything has arrived';
+  return waiting.length === 1
+    ? `${formatQuantity(only.remainingQuantity)} ${only.unit} of ${only.description} still to come`
+    : `${waiting.length} items still to come`;
 }
 
 /** Why a delivery can't be recorded on an order that is not open, in the person's words. */

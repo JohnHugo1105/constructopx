@@ -1,5 +1,8 @@
 import {
   GoodsReceipt,
+  OrderBudgetFit,
+  OrderFit,
+  OrderItemFit,
   PurchaseOrder,
   PurchaseOrderLine,
   PurchaseOrderListItem,
@@ -152,6 +155,49 @@ export function listItem(overrides: Partial<PurchaseOrderListItem> = {}): Purcha
     vatMinor: 0,
     grossMinor: 500_000,
     deliveryState: null,
+    ...overrides,
+  };
+}
+
+/** Finishes has ₱900,000: ₱200,000 spent, ₱100,000 on order, and this order asks for ₱435,000. */
+export function budgetFit(overrides: Partial<OrderBudgetFit> = {}): OrderBudgetFit {
+  return {
+    division: 9,
+    name: 'Finishes',
+    budgetMinor: 90_000_000,
+    actualMinor: 20_000_000,
+    committedMinor: 10_000_000,
+    orderMinor: 43_500_000,
+    leftMinor: 16_500_000,
+    health: 'OnTrack',
+    ...overrides,
+  };
+}
+
+/** 300 m² of tiles at ₱1,450, planned at ₱1,400 for 620 m², none bought yet. */
+export function itemFit(overrides: Partial<OrderItemFit> = {}): OrderItemFit {
+  return {
+    lineNumber: 1,
+    description: 'Floor tiles 60x60',
+    unit: 'm²',
+    unitCostMinor: 145_000,
+    plannedUnitCostMinor: 140_000,
+    unitDifferenceMinor: 5_000,
+    differenceBps: 357,
+    lineDifferenceMinor: 1_500_000,
+    plannedQuantity: 620,
+    boughtQuantity: 0,
+    quantityAfterOrder: 300,
+    ...overrides,
+  };
+}
+
+export function orderFit(overrides: Partial<OrderFit> = {}): OrderFit {
+  return {
+    basis: 'IncludingVat',
+    project: budgetFit({ division: null, name: 'Whole project' }),
+    divisions: [budgetFit()],
+    items: [],
     ...overrides,
   };
 }

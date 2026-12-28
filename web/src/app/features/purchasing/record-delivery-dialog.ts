@@ -54,8 +54,8 @@ import { PurchaseOrder } from './purchasing.models';
     <app-dialog [hasChanges]="form.dirty" title="Record a delivery" [locked]="saving()" (closed)="dismissed.emit()">
       <div class="stack">
         <p class="text-muted">
-          What the supplier brought for {{ order().number }}. This does not change what is
-          committed; that falls when an invoice is matched.
+          What the supplier brought for {{ order().number }}. The cost is counted when the
+          supplier's bill is recorded, not here.
         </p>
         @if (error(); as problem) {
           <app-api-error-alert

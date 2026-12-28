@@ -21,116 +21,38 @@
   @if (loading()) {
     <app-skeleton variant="card" [lines]="3" label="Loading users" />
   } @else if (rows().length > 0) {
-    @if (viewport.isTablet()) {
-      <div class="table-wrap" role="region" aria-label="Users" tabindex="0">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Name</th>
-              <th scope="col">Roles</th>
-              <th scope="col">Status</th>
-              <th scope="col">Last signed in</th>
-              <th scope="col"><span class="visually-hidden">Actions</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of rows(); track row.user.id) {
-              <tr>
-                <th scope="row">
-                  {{ row.user.displayName }}
-                  <span class="cell-sub">{{ row.user.username }}</span>
-                </th>
-                <td>
-                  <span class="chips">
-                    @for (role of row.roles; track role) {
-                      <span class="chip">{{ role }}</span>
-                    }
-                  </span>
-                </td>
-                <td>
-                  <app-status-chip
-                    [label]="row.status.label"
-                    [tone]="row.status.tone"
-                    [icon]="row.status.icon"
-                  />
-                  @if (row.user.mustChangePassword) {
-                    <span class="cell-sub">Has a temporary password</span>
-                  }
-                </td>
-                <td>{{ row.lastSignIn }}</td>
-                <td class="actions">
-                  <span class="row-actions">
-                    <a
-                      appButton
-                      variant="ghost"
-                      [attr.aria-label]="'Edit ' + row.user.displayName"
-                      [routerLink]="['/admin/users', row.user.id, 'edit']"
-                      >Edit</a
-                    >
-                    <app-menu
-                      [iconOnly]="true"
-                      [ariaLabel]="'More actions for ' + row.user.displayName"
-                      variant="ghost"
-                    >
-                      <app-icon menuTrigger name="more" />
-                      <button type="button" class="menu__item" (click)="resetFor.set(row.user)">
-                        Reset password
-                      </button>
-                      @if (row.user.isActive && !row.isSelf) {
-                        <button
-                          type="button"
-                          class="menu__item menu__item--danger"
-                          (click)="confirmOff.set(row.user)"
-                        >
-                          Turn off account
-                        </button>
-                      } @else if (!row.user.isActive) {
-                        <button type="button" class="menu__item" (click)="turnOn(row.user)">
-                          Turn on account
-                        </button>
-                      }
-                    </app-menu>
-                  </span>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
+    <section class="panel" aria-labelledby="users-heading">
+      <div class="panel__head">
+        <h2 id="users-heading" class="panel__title">{{ totalLabel() }}</h2>
       </div>
-    } @else {
-      <ul class="card-list">
+      <ul class="rows">
         @for (row of rows(); track row.user.id) {
-          <li class="row-card">
-            <div class="row-card__head">
-              <div>
-                <p class="row-card__title">{{ row.user.displayName }}</p>
-                <p class="text-muted text-small">{{ row.user.username }}</p>
-              </div>
-              <app-status-chip
-                [label]="row.status.label"
-                [tone]="row.status.tone"
-                [icon]="row.status.icon"
-              />
-            </div>
-            <span class="chips">
-              @for (role of row.roles; track role) {
-                <span class="chip">{{ role }}</span>
+          <li class="person">
+            <span class="face" aria-hidden="true">{{ row.initials }}</span>
+            <span class="person__text">
+              <a
+                class="person__name row-link row-link--stretch"
+                [routerLink]="['/admin/users', row.user.id, 'edit']"
+                >{{ row.user.displayName }}</a
+              >
+              <span class="person__sub">{{ row.about }}</span>
+              <span class="person__sub">{{ row.lastSignIn }}</span>
+              @if (row.user.mustChangePassword) {
+                <span class="person__sub">Has a temporary password</span>
               }
             </span>
-            <p class="text-muted text-small">
-              Last signed in: {{ row.lastSignIn }}
-              @if (row.user.mustChangePassword) {
-                <br />
-                Has a temporary password
+            <span class="person__end">
+              @if (!row.user.isActive) {
+                <app-status-chip label="Turned off" tone="neutral" icon="minus-circle" />
               }
-            </p>
-            <div class="row-actions">
-              <a appButton [routerLink]="['/admin/users', row.user.id, 'edit']">Edit</a>
               <app-menu
-                label="More"
+                class="user__menu"
+                [iconOnly]="true"
                 [ariaLabel]="'More actions for ' + row.user.displayName"
-                variant="secondary"
+                variant="ghost"
+                align="end"
               >
+                <app-icon menuTrigger name="more" />
                 <button type="button" class="menu__item" (click)="resetFor.set(row.user)">
                   Reset password
                 </button>
@@ -148,11 +70,11 @@
                   </button>
                 }
               </app-menu>
-            </div>
+            </span>
           </li>
         }
       </ul>
-    }
+    </section>
   } @else if (!loadError()) {
     <app-empty-state
       icon="users"

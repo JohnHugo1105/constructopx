@@ -77,7 +77,7 @@ export function progressFixture(overrides: Partial<Progress> = {}): Progress {
       divisionFixture(),
       {
         division: null,
-        name: 'Unclassified',
+        name: 'Not yet assigned to a division',
         budgetMinor: 20000000,
         earnedMinor: 20000000,
         percentBps: 10000,

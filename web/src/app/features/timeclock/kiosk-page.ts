@@ -47,7 +47,7 @@ export const RESEND_MS = 30_000;
           <label class="field">
             <span class="field__label">Kiosk key</span>
             <span class="field__hint" id="kiosk-key-hint"
-              >Your administrator sees it once, when they add the kiosk under Administration, Time
+              >Your administrator sees it once, when they add the kiosk under Company, Time
               clocks.</span
             >
             <input
@@ -73,6 +73,7 @@ export const RESEND_MS = 30_000;
       </main>
     } @else {
       <main class="kiosk__main">
+        <h1 class="visually-hidden">Time clock</h1>
         <p class="kiosk__clock" aria-hidden="true">{{ clock() }}</p>
 
         <section

@@ -77,7 +77,7 @@ import { HOLIDAY_TYPE_LABEL } from './premium-rules';
           <div class="choice-list">
             @for (choice of types; track choice.value) {
               <label class="choice">
-                <input type="radio" formControlName="type" [value]="choice.value" />
+                <input type="radio" name="type" formControlName="type" [value]="choice.value" />
                 <span class="choice__text">
                   <span class="choice__label">{{ choice.label }}</span>
                   <span class="choice__hint">{{ choice.hint }}</span>

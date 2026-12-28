@@ -87,12 +87,34 @@ public sealed class CostingProgressForecastTests
     }
 
     [Fact]
+    public void The_forecast_margin_compares_the_contract_price_with_the_forecast_including_VAT_on_either_basis()
+    {
+        var priced = new ProjectHeader(Guid.NewGuid(), "Priced", "Active", 500_000);
+        // With VAT: budget 100,000, work done 50,000, spent 56,000: forecast 112,000. Without VAT it is 100,000, which no contract price is compared with.
+        var progress = Inputs(priced.Id, 40_000, 50_000, 50_000, 56_000);
+
+        foreach (var basis in new[] { VarianceBasis.IncludingVat, VarianceBasis.ExcludingVat })
+            Assert.Equal(388_000, Dashboard(basis, priced, 80_000, 100_000, 50_000, 56_000, progress).Projects.Single().ForecastMarginMinor);
+
+        // No forecast, or no price to compare it with: no margin.
+        Assert.Null(Dashboard(VarianceBasis.IncludingVat, priced, 100_000, 100_000, 50_000, 50_000).Projects.Single().ForecastMarginMinor);
+        Assert.Null(Dashboard(VarianceBasis.IncludingVat, Tower, 100_000, 100_000, 50_000, 50_000, Inputs(Tower.Id, 50_000, 50_000, 50_000, 50_000))
+            .Projects.Single().ForecastMarginMinor);
+    }
+
+    [Fact]
     public void Work_that_somehow_exceeds_the_budget_shows_no_forecast_instead_of_failing_the_page()
     {
         // The budget and the work done are read in separate statements; a budget line added in between must not throw.
         var dashboard = Dashboard(VarianceBasis.IncludingVat, Tower, 100_000, 100_000, 40_000, 40_000, Inputs(Tower.Id, 100_001, 100_001, 40_000, 40_000));
 
         Assert.Null(dashboard.Projects.Single().ProgressForecast);
+
+        // The margin is worked out with VAT whatever the basis, so it is held to the budget with VAT too.
+        var priced = new ProjectHeader(Guid.NewGuid(), "Priced", "Active", 500_000);
+        var row = Dashboard(VarianceBasis.ExcludingVat, priced, 100_000, 100_000, 40_000, 40_000, Inputs(priced.Id, 90_000, 100_001, 40_000, 40_000)).Projects.Single();
+        Assert.NotNull(row.ProgressForecast);
+        Assert.Null(row.ForecastMarginMinor);
     }
 
     [Fact]
@@ -171,6 +193,7 @@ public sealed class CostingProgressForecastTests
                 new GroupedSums([], [], [new GroupedAmounts(null, null, null, null, ConstructOPX.Domain.Features.Costing.ItemType.Material, actual.NetMinor, actual.GrossMinor)]),
                 default, inputs);
 
+            Assert.Equal(report.ForecastMarginMinor, dashboard.Projects.Single().ForecastMarginMinor);
             var forecast = dashboard.Projects.Single().ProgressForecast!;
             Assert.Equal(report.ForecastMinor, forecast.EstimateAtCompletionMinor);
             Assert.Equal(-report.ForecastVarianceMinor, forecast.OverBudgetMinor);

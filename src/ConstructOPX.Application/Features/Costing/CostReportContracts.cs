@@ -1,5 +1,6 @@
 using ConstructOPX.Domain.Features.Costing;
 using ConstructOPX.Domain.Features.Organizations;
+using ConstructOPX.Domain.Features.Projects;
 
 namespace ConstructOPX.Application.Features.Costing;
 
@@ -20,8 +21,8 @@ public enum CostMeasure
 /// </summary>
 public interface ICostReportReader
 {
-    /// <summary>Every project (archived ones only when asked), in name order.</summary>
-    Task<IReadOnlyList<ProjectHeader>> ListProjectsAsync(bool includeArchived, CancellationToken cancellationToken);
+    /// <summary>The projects the filter keeps, in name order.</summary>
+    Task<IReadOnlyList<ProjectHeader>> ListProjectsAsync(DashboardFilter filter, CancellationToken cancellationToken);
 
     /// <summary>One sum per project that has any lines of the measure.</summary>
     Task<IReadOnlyList<ProjectAmounts>> SumByProjectAsync(CostMeasure measure, bool includeArchived, CancellationToken cancellationToken);
@@ -42,6 +43,12 @@ public interface ICommitmentSource
     /// is visible (archived ones only when asked). A project with nothing open is simply absent.
     /// </summary>
     Task<IReadOnlyList<ProjectAmounts>> OpenCommitmentsAsync(Guid? projectId, bool includeArchived, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The same remainder of one project split by work-breakdown item (division and code; both null for what is in no division). The rows add
+    /// up to what <see cref="OpenCommitmentsAsync"/> gives for the project. The project may be archived.
+    /// </summary>
+    Task<IReadOnlyList<WorkItemAmounts>> OpenCommitmentsByWorkItemAsync(Guid projectId, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -59,9 +66,38 @@ public interface IProgressForecastSource
     Task<IReadOnlyList<ProgressForecastInputs>> ForecastInputsAsync(Guid? projectId, bool includeArchived, DateOnly asOf, CancellationToken cancellationToken);
 }
 
-public sealed record ProjectHeader(Guid Id, string Name, string Status, long? ContractPriceMinor);
+/// <summary>Which projects the dashboard lists and adds up: the same choices as the project list, matched the same way.</summary>
+/// <param name="Search">Part of the project's or the client's name.</param>
+/// <param name="Status">Only projects with this status; <see cref="ProjectStatus.Archived"/> lists the archived ones.</param>
+public sealed record DashboardFilter(bool IncludeArchived = false, string? Search = null, ProjectStatus? Status = null)
+{
+    /// <summary>The longest text looked for. No name needs more, and nobody can make the database compare a page of it.</summary>
+    private const int LongestSearch = 100;
+
+    /// <summary>
+    /// The filter an address asks for. The search loses the spaces around it and anything past its longest; a status is known by its name alone, so a
+    /// number or a word that is no status leaves the list unfiltered.
+    /// </summary>
+    public static DashboardFilter From(bool? includeArchived, string? search, string? status)
+    {
+        var text = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
+        var name = Enum.GetNames<ProjectStatus>().FirstOrDefault(candidate => string.Equals(candidate, status?.Trim(), StringComparison.OrdinalIgnoreCase));
+        return new DashboardFilter(includeArchived ?? false, text is { Length: > LongestSearch } ? text[..LongestSearch] : text,
+            name is null ? null : Enum.Parse<ProjectStatus>(name));
+    }
+
+    /// <summary>Whether archived projects' money has to be read at all.</summary>
+    public bool ReadsArchived => IncludeArchived || Status == ProjectStatus.Archived;
+}
+
+public sealed record ProjectHeader(Guid Id, string Name, string Status, long? ContractPriceMinor, string? Client = null, string? Location = null,
+    DateOnly? StartDate = null, DateOnly? TargetEndDate = null);
 
 public sealed record ProjectAmounts(Guid ProjectId, long NetMinor, long GrossMinor);
+
+/// <param name="Division">The division number, or null for what is in no division.</param>
+/// <param name="WbsCode">The work-breakdown code, or null for work described in the division's own words.</param>
+public sealed record WorkItemAmounts(int? Division, string? WbsCode, long NetMinor, long GrossMinor);
 
 /// <param name="Earned">What the work done is worth: the sum over lines of budget x percent complete, each line rounded once.</param>
 /// <param name="Actual">Posted cost dated on or before the date the inputs are for: the Progress tab's "spent".</param>
@@ -105,9 +141,12 @@ public readonly record struct MeasuredAmounts(long NetMinor, long GrossMinor)
 /// purchase orders or subcontracts shows no empty figures.</param>
 /// <param name="ProgressForecast">Where the work done says the project will finish. Null until progress is recorded, so a project nobody has
 /// measured shows nothing. A separate signal from <c>Health</c>, which only compares money spent with the budget.</param>
+/// <param name="ForecastMarginMinor">Contract price minus the forecast cost with VAT, the figure the Progress tab shows. Null without a contract
+/// price or a progress forecast.</param>
 public sealed record DashboardProjectRowDto(Guid Id, string Name, string Status, long? ContractPriceMinor, long BudgetMinor, long ActualMinor,
     long RemainingMinor, int? UsedBps, string Health, long? MarginAfterActualMinor, long? BudgetMarginMinor,
-    CommitmentPositionDto? Commitments = null, ProgressForecastDto? ProgressForecast = null, HealthSignalDto? HealthSignal = null);
+    CommitmentPositionDto? Commitments = null, ProgressForecastDto? ProgressForecast = null, HealthSignalDto? HealthSignal = null,
+    long? ForecastMarginMinor = null, string? Client = null, string? Location = null, DateOnly? StartDate = null, DateOnly? TargetEndDate = null);
 
 /// <summary>
 /// The one verdict a project's health chip shows: the worst of money spent against the budget, the forecast with committed orders, and
@@ -137,11 +176,19 @@ public sealed record DashboardDto(string Basis, IReadOnlyList<DashboardProjectRo
 
 // ---- Project cost summary ---------------------------------------------------------------------------------------------------
 
-public sealed record WbsSummaryDto(string? WbsCode, string Name, long BudgetMinor, long ActualMinor, long RemainingMinor, int? UsedBps, string Health);
+/// <param name="CommittedMinor">Promised in approved orders and awarded subcontracts for this work and not yet invoiced or certified.</param>
+/// <param name="ForecastRemainingMinor">Budget minus actual minus committed: what is still free. Negative means more is spent and promised than budgeted.</param>
+/// <param name="ForecastHealth">The health once what is promised is counted.</param>
+public sealed record WbsSummaryDto(string? WbsCode, string Name, long BudgetMinor, long ActualMinor, long RemainingMinor, int? UsedBps, string Health,
+    long CommittedMinor = 0, long ForecastRemainingMinor = 0, string ForecastHealth = "NoActivity");
 
 /// <param name="Division">The division number, or null for lines with no classification (named "Unclassified").</param>
+/// <param name="CommittedMinor">Promised in approved orders and awarded subcontracts of this division and not yet invoiced or certified: the sum
+/// of its work items.</param>
+/// <param name="ForecastRemainingMinor">Budget minus actual minus committed: what is still free. Negative means more is spent and promised than budgeted.</param>
+/// <param name="ForecastHealth">The division's health once what is promised is counted.</param>
 public sealed record DivisionSummaryDto(int? Division, string Name, long BudgetMinor, long ActualMinor, long RemainingMinor, int? UsedBps,
-    string Health, IReadOnlyList<WbsSummaryDto> Wbs);
+    string Health, IReadOnlyList<WbsSummaryDto> Wbs, long CommittedMinor = 0, long ForecastRemainingMinor = 0, string ForecastHealth = "NoActivity");
 
 /// <param name="SubProjectId">The sub-project, or null for budget and cost that belong to the whole project.</param>
 public sealed record SubProjectSummaryDto(Guid? SubProjectId, string Name, long BudgetMinor, long ActualMinor, long RemainingMinor, int? UsedBps,

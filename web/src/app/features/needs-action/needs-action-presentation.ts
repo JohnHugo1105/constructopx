@@ -121,68 +121,213 @@ export function rowQuery(key: NeedsActionGroupKey): Params {
   return key === 'activities-behind' ? { view: 'schedule' } : {};
 }
 
-export interface PresentedRow {
-  readonly key: string;
-  readonly label: string;
-  readonly project: string;
-  readonly detail: string;
-  readonly amount: string;
-  readonly urgent: UrgentChip | null;
-  readonly link: Link;
-  readonly queryParams: Params;
-  readonly openLabel: string;
-  readonly primary: boolean;
+/** When a thing wants attention: a decision only this person can make, work for today, or something to keep in view. */
+export type WaitingPartKey = 'decide' | 'today' | 'later';
+
+const PART_NAMES: Readonly<Record<WaitingPartKey, string>> = {
+  decide: 'Decide',
+  today: 'Do today',
+  later: 'Coming up',
+};
+
+interface Kind {
+  readonly part: WaitingPartKey;
+  readonly icon: IconName;
+  /** What the row asks for, from the record's own label ("PO-0012, Visayas Steel"). A project's row names the job instead. */
+  readonly title: (label: string) => string;
+  /** The word on the row's button. Nothing is decided from the list: it opens the record. */
+  readonly act: string;
 }
 
-export interface PresentedGroup {
-  readonly key: NeedsActionGroupKey;
-  readonly heading: string;
-  readonly count: number;
-  readonly rows: readonly PresentedRow[];
-  /** "See all 12" to the matching list, or null. */
-  readonly seeAll: (SeeAll & { readonly label: string }) | null;
-  /** "12 in total" when more wait than are shown and no list matches; empty otherwise. */
-  readonly totalNote: string;
+/** "Progress bill for Harbor Logistics" goes into a sentence as "progress bill…"; a document number keeps its capitals. */
+function inSentence(label: string): string {
+  return /^[A-Z][a-z]/.test(label) ? label.charAt(0).toLowerCase() + label.slice(1) : label;
+}
+
+const KINDS: Readonly<Record<NeedsActionGroupKey, Kind>> = {
+  'purchase-orders-to-approve': {
+    part: 'decide',
+    icon: 'cart',
+    title: (label) => `Approve order ${label}`,
+    act: 'Review',
+  },
+  'change-orders-to-approve': {
+    part: 'decide',
+    icon: 'swap',
+    title: (label) => `Approve change ${label}`,
+    act: 'Review',
+  },
+  'bills-to-issue': {
+    part: 'decide',
+    icon: 'receipt',
+    title: (label) => `Issue the ${inSentence(label)}`,
+    act: 'Review',
+  },
+  'claims-to-certify': {
+    part: 'decide',
+    icon: 'contract',
+    title: (label) => `Certify the ${inSentence(label)}`,
+    act: 'Review',
+  },
+  'payroll-to-approve': {
+    part: 'decide',
+    icon: 'payroll',
+    title: (label) => `Approve the ${inSentence(label)}`,
+    act: 'Review',
+  },
+  'bills-to-chase': {
+    part: 'today',
+    icon: 'receipt',
+    title: (label) => `Collect ${label}`,
+    act: 'Open',
+  },
+  'deliveries-expected': {
+    part: 'today',
+    icon: 'truck',
+    title: (label) => `Receive ${label}`,
+    act: 'Open',
+  },
+  'progress-not-updated': {
+    part: 'today',
+    icon: 'sliders',
+    title: () => 'Update progress',
+    act: 'Update',
+  },
+  'attendance-not-recorded': {
+    part: 'today',
+    icon: 'users',
+    title: () => 'Record yesterday’s hours',
+    act: 'Record',
+  },
+  'time-clock-to-review': {
+    part: 'today',
+    icon: 'clock',
+    title: () => 'Confirm time clock hours',
+    act: 'Review',
+  },
+  'diary-not-written': {
+    part: 'today',
+    icon: 'pencil',
+    title: () => 'Write the site report',
+    act: 'Write',
+  },
+  'activities-behind': {
+    part: 'today',
+    icon: 'calendar',
+    title: () => 'Check the schedule',
+    act: 'Open',
+  },
+  'tasks-assigned': { part: 'later', icon: 'check-circle', title: (label) => label, act: 'Open' },
+  'bonds-to-attend': { part: 'later', icon: 'shield', title: (label) => label, act: 'Open' },
+  'documents-expiring': {
+    part: 'later',
+    icon: 'archive',
+    title: (label) => `Renew: ${label}`,
+    act: 'Open',
+  },
+  'statutory-needs-setup': {
+    part: 'later',
+    icon: 'sliders',
+    title: () => 'Set up the contribution and tax tables',
+    act: 'Set up',
+  },
+};
+
+export interface WaitingRow {
+  readonly key: string;
+  readonly icon: IconName;
+  readonly title: string;
+  /** The project and why it waits, in one line. */
+  readonly about: string;
+  readonly amount: string;
+  readonly urgent: UrgentChip | null;
+  readonly act: string;
+  readonly link: Link;
+  readonly queryParams: Params;
+}
+
+export interface WaitingPart {
+  readonly key: WaitingPartKey;
+  readonly name: string;
+  readonly rows: readonly WaitingRow[];
+  /** Kinds with more waiting than the server lists: a link to the list that holds them all, or the number in words. */
+  readonly more: readonly {
+    readonly text: string;
+    readonly link: Link | null;
+    readonly queryParams: Params;
+  }[];
+}
+
+export interface WaitingContext extends LinkContext {
+  readonly currencyCode: string;
+  /** The company's business date tomorrow: a task due by then is work for today. */
+  readonly tomorrow: string;
+}
+
+/** Something late is work for today whatever its kind; so is a task due by tomorrow. */
+function partOf(key: NeedsActionGroupKey, row: NeedsActionRow, tomorrow: string): WaitingPartKey {
+  const usual = KINDS[key].part;
+  if (usual !== 'later') return usual;
+  const dueSoon = key === 'tasks-assigned' && row.dueDate !== null && row.dueDate <= tomorrow;
+  return row.isUrgent || dueSoon ? 'today' : 'later';
 }
 
 /**
- * The page's groups as shown: groups with nothing are left out, every row gets its page and its amount in the company currency, and the
- * one primary action of the page is the first urgent row's Open (or the first row's, when nothing is urgent).
+ * Everything that waits, sorted into what to decide, what to do today and what is coming up. Late things come first in each part, then
+ * the server's own order. Parts with nothing in them are left out.
  */
-export function presentGroups(
+export function waitingParts(
   groups: readonly NeedsActionGroup[],
-  context: LinkContext & { readonly currencyCode: string },
-): PresentedGroup[] {
-  const shown = groups.filter((group) => group.count > 0 && group.rows.length > 0);
-  const all = shown.flatMap((group) => group.rows);
-  const primaryRow = all.find((row) => row.isUrgent) ?? all[0];
-
-  return shown.map((group) => {
-    const more = group.count > group.rows.length;
-    const list = more ? seeAllLink(group.key, context) : null;
-    return {
-      key: group.key,
-      heading: GROUP_HEADINGS[group.key],
-      count: group.count,
-      rows: group.rows.map((row, index) => ({
+  context: WaitingContext,
+): WaitingPart[] {
+  const partOfRow = (group: NeedsActionGroup, row: NeedsActionRow) =>
+    partOf(group.key, row, context.tomorrow);
+  const waiting = groups.flatMap((group) =>
+    group.rows.map((row, index) => ({
+      part: partOfRow(group, row),
+      row: {
         key: `${group.key}-${row.id}-${index}`,
-        label: row.label,
-        project: row.projectName && row.projectName !== row.label ? row.projectName : '',
-        detail: row.detail,
+        icon: KINDS[group.key].icon,
+        title: KINDS[group.key].title(row.label),
+        about: [row.projectName, row.detail].filter(Boolean).join('. '),
         amount:
           row.amountMinor === undefined || row.amountMinor === null
             ? ''
             : formatMoney(row.amountMinor, context.currencyCode),
         urgent: row.isUrgent ? urgentChip(group.key) : null,
+        act: KINDS[group.key].act,
         link: rowLink(group.key, row, context),
         queryParams: rowQuery(group.key),
-        openLabel: `Open ${row.label}`,
-        primary: row === primaryRow,
-      })),
-      seeAll: list ? { ...list, label: `See all ${group.count}` } : null,
-      totalNote: more && !list ? `${group.count} in total` : '',
-    };
-  });
+      } satisfies WaitingRow,
+    })),
+  );
+  // The server lists the most urgent first, so the ones it leaves out come after the last one listed: that is where they are counted.
+  const cut = groups
+    .filter((group) => group.rows.length > 0 && group.count > group.rows.length)
+    .map((group) => ({ group, part: partOfRow(group, group.rows.at(-1)!) }));
+
+  return (Object.keys(PART_NAMES) as WaitingPartKey[])
+    .map((key) => {
+      const rows = waiting.filter((item) => item.part === key).map((item) => item.row);
+      return {
+        key,
+        name: PART_NAMES[key],
+        rows: [...rows.filter((row) => row.urgent), ...rows.filter((row) => !row.urgent)],
+        more: cut
+          .filter(({ part }) => part === key)
+          .map(({ group }) => {
+            const list = seeAllLink(group.key, context);
+            return {
+              text: list
+                ? `${GROUP_HEADINGS[group.key]}: see all ${group.count}`
+                : `${GROUP_HEADINGS[group.key]}: ${group.count} in total, ${group.rows.length === 1 ? 'the most urgent one is' : `the ${group.rows.length} most urgent are`} listed.`,
+              link: list?.link ?? null,
+              queryParams: list?.queryParams ?? {},
+            };
+          }),
+      };
+    })
+    .filter((part) => part.rows.length > 0 || part.more.length > 0);
 }
 
 /** The sum of the groups' counts: the badge's number. */

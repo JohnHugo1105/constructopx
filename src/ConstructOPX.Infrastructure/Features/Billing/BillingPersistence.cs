@@ -158,7 +158,10 @@ internal sealed class BillingReader(ConstructOpxDbContext db) : IBillingReader
                     .Sum(bill => bill.GrossMinor),
                 AdvanceRecovered = db.Set<ClientInvoice>()
                     .Where(bill => bill.ProjectId == figures.ProjectId && bill.Kind == ClientInvoiceKind.Progress && bill.Status == ClientInvoiceStatus.Issued)
-                    .Sum(bill => bill.AdvanceRecoveryMinor)
+                    .Sum(bill => bill.AdvanceRecoveryMinor),
+                TaxWithheld = db.Set<ClientInvoice>()
+                    .Where(bill => bill.ProjectId == figures.ProjectId && bill.Status == ClientInvoiceStatus.Issued)
+                    .Sum(bill => bill.WithholdingMinor + bill.VatWithholdingMinor)
             })
             .SingleOrDefaultAsync(cancellationToken);
         if (project is null) return null;
@@ -184,7 +187,7 @@ internal sealed class BillingReader(ConstructOpxDbContext db) : IBillingReader
             figures.WithheldMinor, figures.ReleasedMinor, held, figures.CollectedMinor, figures.ReceivableMinor - figures.CollectedMinor,
             figures.ReceivableDueMinor - figures.CollectedDueMinor, project.OverdueCount, figures.Status == ProjectStatus.Completed && held > 0,
             project.AdvanceBilled, project.AdvanceRecovered, project.AdvanceBilled - project.AdvanceRecovered, project.AdvanceBillId,
-            advanceToBill is > 0 ? advanceToBill : null, terms, project.VatRateBps, bills);
+            advanceToBill is > 0 ? advanceToBill : null, terms, project.VatRateBps, bills, project.TaxWithheld);
     }
 
     public async Task<PagedResult<ClientInvoiceListItemDto>> ListAsync(ClientInvoiceListQuery query, DateOnly today, PageRequest page,
@@ -335,7 +338,7 @@ internal sealed class BillingReader(ConstructOpxDbContext db) : IBillingReader
         var items = pageRows.Select(row => new ReceivableRowDto(row.ProjectId, row.Name, row.Status.ToString(), row.BilledMinor, row.CollectedMinor,
             row.ReceivableMinor - row.CollectedMinor, row.ReceivableDueMinor - row.CollectedDueMinor, row.WithheldMinor - row.ReleasedMinor)).ToArray();
         return new ReceivablesDto(totals is null ? 0 : totals.Receivable - totals.Collected, totals is null ? 0 : totals.ReceivableDue - totals.CollectedDue,
-            totals is null ? 0 : totals.Withheld - totals.Released, PagedResult<ReceivableRowDto>.Of(items, total, page));
+            totals is null ? 0 : totals.Withheld - totals.Released, PagedResult<ReceivableRowDto>.Of(items, total, page), totals?.Collected ?? 0);
     }
 }
 

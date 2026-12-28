@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -9,6 +10,7 @@ import { ApiError } from '../../../core/api/api-error';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
+import { Viewport } from '../../../shared/ui/viewport/viewport';
 import { buttonNamed, flushMicrotasks, settle, text, texts, type } from '../../../testing/dom';
 import { signInForTest } from '../../../testing/session-fixture';
 import { PROJECT_ID, projectFixture } from '../../costing/testing/costing-fixtures';
@@ -23,6 +25,7 @@ import { ProgressState } from '../progress-state';
 import {
   COLUMNS_ID,
   FOOTINGS_ID,
+  earnedValueFixture,
   manyLinesFixture,
   linesPage,
   progressFixture,
@@ -40,7 +43,16 @@ interface Options {
   readonly report?: Progress;
   readonly api?: Record<string, Mock<Call>>;
   readonly url?: string;
+  readonly phone?: boolean;
 }
+
+/** What the server answers when it is asked what unsaved changes would do. */
+const TRIED = earnedValueFixture({
+  forecastMinor: 80000000,
+  forecastVarianceMinor: 90000000,
+  percentCompleteBps: 5000,
+  forecastMarginMinor: 220000000,
+});
 
 const READER = [Permission.projectsRead, Permission.progressRead];
 const WRITER = [...READER, Permission.progressWrite];
@@ -57,6 +69,7 @@ async function open(options: Options = {}) {
     ),
     history: stub(() => of({ items: [], total: 0, page: 1, pageSize: 10 })),
     record: stub(() => of({ asOfDate: '2026-11-02', linesUpdated: 1, recordedAtUtc: '2026-11-02T03:00:00Z' })),
+    preview: stub(() => of(TRIED)),
     ...options.api,
   };
   const scheduleApi = {
@@ -72,6 +85,14 @@ async function open(options: Options = {}) {
       { provide: ProjectsApi, useValue: {} },
       { provide: ProgressApi, useValue: api },
       { provide: ScheduleApi, useValue: scheduleApi },
+      ...(options.phone
+        ? [
+            {
+              provide: Viewport,
+              useValue: { isTablet: signal(false), isDesktop: signal(false) },
+            },
+          ]
+        : []),
     ],
   });
   await signInForTest(
@@ -86,12 +107,28 @@ async function open(options: Options = {}) {
   return { harness, root: harness.fixture.nativeElement as HTMLElement, api, scheduleApi };
 }
 
+const rowOf = (root: HTMLElement, description: string) =>
+  Array.from(root.querySelectorAll<HTMLElement>('app-progress-line-row')).find(
+    (row) => text(row, '.name') === description,
+  )!;
 const percentField = (root: HTMLElement, description: string) =>
-  root.querySelector<HTMLInputElement>(`input[appControl][type="text"]`)
-    ? Array.from(root.querySelectorAll<HTMLElement>('app-form-field'))
-        .find((field) => field.textContent?.includes(`Percent complete, ${description}`))!
-        .querySelector<HTMLInputElement>('input')!
-    : null;
+  root.querySelector<HTMLInputElement>(`input[aria-label="Percent built, ${description}"]`);
+const slider = (root: HTMLElement, description: string) =>
+  root.querySelector<HTMLInputElement>(`input[aria-label="How much of ${description} is built"]`)!;
+const divisionHeads = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>('.division button'));
+/** The lines that wait to be saved, each marked as such. */
+const unsaved = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLElement>('app-progress-line-row'))
+    .filter((row) => row.querySelector('app-status-chip'))
+    .map((row) => `${text(row, '.name')}: ${text(row, 'app-status-chip')}`);
+const canSave = (root: HTMLElement) => root.querySelector('app-progress-save') !== null;
+const figures = (root: HTMLElement) => texts(root, '.standing .sum-list > div');
+
+function set(input: HTMLInputElement, value: string): void {
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
 
 async function typePercent(
   harness: RouterTestingHarness,
@@ -99,25 +136,29 @@ async function typePercent(
   description: string,
   value: string,
 ) {
-  const input = percentField(root, description)!;
-  input.value = value;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
+  set(percentField(root, description)!, value);
   await settle(harness.fixture);
 }
 
-describe('ProjectProgressTab: the summary', () => {
-  it('leads with percent complete, then what was spent for the work, the forecast and the margin, from the server figures', async () => {
+describe('ProjectProgressTab: where the project stands', () => {
+  it('says where the project will finish, what is built and what is kept, then what is behind it, from the server figures', async () => {
     const { root } = await open();
 
-    expect(text(root, '.headline')).toBe('47% complete');
-    expect(texts(root, '.facts__item')).toEqual([
+    expect(text(root, '#standing-heading')).toBe('Where the project stands');
+    expect(figures(root)).toEqual([
+      'Likely finish ₱850,000.00',
+      'Against the budget ₱850,000.00 under',
+      'Work done 47%',
+      'Margin you keep ₱2,150,000.00',
+    ]);
+    expect(texts(root, '.standing .facts li')).toEqual([
       'Spent ₱400,000.00 for work worth ₱800,000.00',
-      'Forecast to finish at ₱850,000.00, which is ₱850,000.00 under the budget.',
-      'Forecast margin on the contract price: ₱2,150,000.00',
       'Each peso spent is earning ₱2.00 of work.',
       'Ahead of schedule: the work done is 118% of what was planned by today.',
     ]);
-    expect(text(root, '#progress-heading + p')).toBe('Last updated 20 Oct 2026 · Amounts include VAT');
+    expect(text(root, '.standing details .text-muted')).toBe(
+      'Last updated 20 Oct 2026. Amounts include VAT.',
+    );
   });
 
   it('leaves out the margin without a contract price and the schedule without a target end date', async () => {
@@ -136,73 +177,98 @@ describe('ProjectProgressTab: the summary', () => {
       },
     });
 
-    const facts = texts(root, '.facts__item');
-    expect(facts.some((fact) => fact.includes('Forecast margin'))).toBe(false);
-    expect(facts.some((fact) => fact.includes('schedule'))).toBe(false);
+    expect(figures(root).some((figure) => figure.includes('Margin'))).toBe(false);
+    expect(texts(root, '.standing .facts li').some((fact) => fact.includes('schedule'))).toBe(false);
   });
 
-  it('says what to do instead of showing a summary before any progress exists', async () => {
+  it('says what the figures will show before any progress exists, with the update form right there', async () => {
     const { root } = await open({ report: untouchedFixture() });
 
-    expect(root.querySelector('.headline')).toBeNull();
-    expect(text(root, 'app-empty-state')).toContain('Record progress to see how far along the project is');
-    // The update form is right there.
+    expect(figures(root)).toEqual([]);
+    expect(text(root, 'app-progress-standing')).toContain('No progress is recorded yet.');
+    expect(root.querySelector('.standing details')).toBeNull();
     expect(root.querySelectorAll('input[type="text"]').length).toBe(3);
   });
 
   it('tells people who cannot record that someone else has to', async () => {
     const { root } = await open({ report: untouchedFixture(), permissions: READER });
 
-    expect(text(root, 'app-empty-state')).toContain('A project manager or cost engineer can record it.');
+    expect(text(root, '#lines-heading + p')).toBe(
+      'No progress has been recorded yet. A project manager or cost engineer can record it.',
+    );
     expect(root.querySelectorAll('input').length).toBe(0);
   });
 
   it('points to the budget when the project has no budget lines', async () => {
-    const { root } = await open({ report: progressFixture({ hasProgress: false, divisions: [] }) });
+    const { root } = await open({
+      report: progressFixture({ hasProgress: false, divisions: [] }),
+      permissions: [...WRITER, Permission.costsWrite],
+    });
 
     expect(text(root, 'app-empty-state')).toContain('No budget lines yet');
-    expect(root.querySelector('.savebar')).toBeNull();
+    expect(root.querySelector('.standing')).toBeNull();
+    expect(buttonNamed(root, 'Go to the budget').getAttribute('href')).toBe(
+      `/projects/${PROJECT_ID}/budget`,
+    );
+    TestBed.resetTestingModule();
+
+    // Someone who can't write a budget is told who does, not asked for one.
+    const reader = await open({
+      report: progressFixture({ hasProgress: false, divisions: [] }),
+      permissions: [Permission.projectsRead, Permission.progressRead],
+    });
+    expect(text(reader.root, 'app-empty-state')).toContain('A cost engineer can add them.');
+    expect(reader.root.querySelector('app-empty-state a')).toBeNull();
   });
 });
 
 describe('ProjectProgressTab: the lines', () => {
-  it('groups lines by division with each division rolled up, and a short list starts open', async () => {
+  it('groups lines by division with each division rolled up, open when the list is short, and draws a lone line as itself', async () => {
     const { root, api } = await open();
 
-    expect(texts(root, '.division__name')).toEqual(['Concrete', 'Unclassified']);
-    expect(texts(root, '.division__figure')).toEqual(['40%', '100%']);
-    expect(texts(root, '.division__sub')[0]).toBe('₱600,000.00 worth of ₱1,500,000.00 · 2 lines');
-    expect(texts(root, '.line__name')).toEqual(['Footings', 'Columns', 'Site office']);
-    expect(texts(root, '.line__meta')[0]).toBe('3100 · ₱1,000,000.00 budget · Updated 20 Oct 2026');
+    expect(divisionHeads(root).map((head) => text(head, '.division__name'))).toEqual(['Concrete']);
+    expect(text(divisionHeads(root)[0]!, '.division__name + span')).toBe('40%');
+    expect(texts(root, '.division__about')).toEqual([
+      '₱600,000.00 worth of ₱1,500,000.00, 2 lines',
+    ]);
+    expect(texts(root, '.name')).toEqual(['Footings', 'Columns', 'Site office']);
+    expect(text(rowOf(root, 'Footings'), '.about')).toBe(
+      '3100, ₱1,000,000.00 budget. Updated 20 Oct 2026',
+    );
+    // With no heading above it, the line says its division itself.
+    expect(text(rowOf(root, 'Site office'), '.about')).toBe(
+      'Not yet assigned to a division, ₱200,000.00 budget. Updated 20 Oct 2026',
+    );
     expect(api.get).toHaveBeenCalledOnce();
     expect(api.lines).not.toHaveBeenCalled();
   });
 
   it('folds and opens a division', async () => {
     const { harness, root } = await open();
-    const head = root.querySelector<HTMLButtonElement>('.division__head')!;
+    const head = divisionHeads(root)[0]!;
     expect(head.getAttribute('aria-expanded')).toBe('true');
 
     head.click();
     await settle(harness.fixture);
 
     expect(head.getAttribute('aria-expanded')).toBe('false');
-    expect(texts(root, '.line__name')).toEqual(['Site office']);
+    expect(texts(root, '.name')).toEqual(['Site office']);
   });
 
   it('starts folded and draws only part of a very long division until asked for more', async () => {
     const { harness, root, api } = await open({ report: manyLinesFixture(100) });
-    expect(root.querySelectorAll('.line').length).toBe(0);
+    const drawn = () => root.querySelectorAll('app-progress-line-row').length;
+    expect(drawn()).toBe(0);
     // The report carries no lines: none are fetched until a division is opened.
     expect(api.lines).not.toHaveBeenCalled();
 
-    root.querySelector<HTMLButtonElement>('.division__head')!.click();
+    divisionHeads(root)[0]!.click();
     await settle(harness.fixture);
-    expect(root.querySelectorAll('.line').length).toBe(40);
+    expect(drawn()).toBe(40);
 
     buttonNamed(root, 'Show more lines (60 left)').click();
     await settle(harness.fixture);
-    expect(root.querySelectorAll('.line').length).toBe(80);
+    expect(drawn()).toBe(80);
     // A page of 40 at a time, never the whole division.
     expect(api.lines.mock.calls.map((call) => [call[2], call[3], call[4]])).toEqual([
       [1, 40, progressFixture().asOfDate],
@@ -223,7 +289,7 @@ describe('ProjectProgressTab: the lines', () => {
     const { harness, root } = await open({ report, api: { lines } });
     const state = harness.routeDebugElement!.injector.get(ProgressState);
 
-    root.querySelector<HTMLButtonElement>('.division__head')!.click();
+    divisionHeads(root)[0]!.click();
     await settle(harness.fixture);
     buttonNamed(root, 'Show more lines (60 left)').click();
     state.reload();
@@ -238,45 +304,70 @@ describe('ProjectProgressTab: the lines', () => {
     await settle(harness.fixture);
 
     expect(lines.mock.calls.map((call) => call[2])).toEqual([1, 2, 1, 2]);
-    expect(root.querySelectorAll('.line')).toHaveLength(80);
+    expect(root.querySelectorAll('app-progress-line-row')).toHaveLength(80);
     expect(percentField(root, description)?.value).toBe('75');
-    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    expect(unsaved(root)).toEqual(['Line 1: Changed from 10%, not saved']);
   });
 
-  it('shows a line that was never updated as not updated yet', async () => {
-    const { root } = await open({ report: untouchedFixture() });
+  it('says which lines were never updated, and how many, because they make the finish read too high', async () => {
+    const report = progressFixture();
+    const { root } = await open({
+      report: {
+        ...report,
+        divisions: report.divisions.map((division, index) =>
+          index > 0
+            ? division
+            : {
+                ...division,
+                notUpdatedCount: 1,
+                lines: division.lines.map((line) =>
+                  line.budgetLineId === COLUMNS_ID
+                    ? { ...line, percentBps: 0, lastUpdatedOn: null }
+                    : line,
+                ),
+              },
+        ),
+      },
+    });
 
-    expect(texts(root, '.line__meta')[0]).toContain('Not updated yet');
+    expect(text(rowOf(root, 'Columns'), '.about')).toBe(
+      '3300, ₱500,000.00 budget. Never updated',
+    );
+    expect(text(root, '.division__about')).toContain('2 lines, 1 never updated');
+    expect(text(root, '.panel__head')).toContain('1 line never updated');
   });
 });
 
 describe('ProjectProgressTab: recording', () => {
-  it('shows nothing to save until a line changes, then counts the changed lines', async () => {
+  it('shows nothing to save until a line changes, then marks each changed line', async () => {
     const { harness, root } = await open();
-    expect(root.querySelector('.savebar')).toBeNull();
+    expect(canSave(root)).toBe(false);
 
     await typePercent(harness, root, 'Footings', '60');
-    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    expect(canSave(root)).toBe(true);
+    expect(unsaved(root)).toEqual(['Footings: Changed from 50%, not saved']);
 
     await typePercent(harness, root, 'Columns', '25');
-    expect(text(root, '.savebar__count')).toBe('2 lines changed');
+    expect(unsaved(root)).toHaveLength(2);
 
     // Typing a line back to what is saved is no change.
     await typePercent(harness, root, 'Columns', '20');
-    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    expect(unsaved(root)).toEqual(['Footings: Changed from 50%, not saved']);
   });
 
-  it('steps a line by 5 points and stops at 100', async () => {
+  it('moves the slider and the exact percent together', async () => {
     const { harness, root } = await open();
+    expect(slider(root, 'Footings').value).toBe('50');
 
-    root.querySelector<HTMLButtonElement>('[aria-label="Raise Footings by 5%"]')!.click();
+    set(slider(root, 'Footings'), '55');
     await settle(harness.fixture);
     expect(percentField(root, 'Footings')!.value).toBe('55');
+    expect(slider(root, 'Footings').getAttribute('aria-valuetext')).toBe('55%');
 
-    root.querySelector<HTMLButtonElement>('[aria-label="Lower Footings by 5%"]')!.click();
-    root.querySelector<HTMLButtonElement>('[aria-label="Lower Footings by 5%"]')!.click();
-    await settle(harness.fixture);
-    expect(percentField(root, 'Footings')!.value).toBe('45');
+    // The field keeps the exact figure; the slider stands at the nearest whole percent.
+    await typePercent(harness, root, 'Footings', '62.4');
+    expect(percentField(root, 'Footings')!.value).toBe('62.4');
+    expect(slider(root, 'Footings').value).toBe('62');
   });
 
   it('asks why only when a line goes down', async () => {
@@ -296,8 +387,13 @@ describe('ProjectProgressTab: recording', () => {
     buttonNamed(root, 'Save progress').click();
     await settle(harness.fixture);
 
-    expect(root.textContent).toContain('Enter a percent between 0 and 100.');
+    expect(text(rowOf(root, 'Footings'), '[role="alert"]')).toBe(
+      'Enter a percent between 0 and 100.',
+    );
+    expect(percentField(root, 'Footings')!.getAttribute('aria-invalid')).toBe('true');
     expect(api['record']).not.toHaveBeenCalled();
+    // Nor is the server asked what "lots" would do to the finish.
+    expect(api['preview']).not.toHaveBeenCalled();
   });
 
   it('saves every changed line together with the date, the note and the percent the person saw, then reloads', async () => {
@@ -320,7 +416,25 @@ describe('ProjectProgressTab: recording', () => {
     ]);
     expect(TestBed.inject(ToastService).toasts().at(-1)?.message).toBe('Progress saved for 1 line.');
     expect(api['get']).toHaveBeenCalledTimes(2);
-    expect(root.querySelector('.savebar')).toBeNull();
+    expect(canSave(root)).toBe(false);
+  });
+
+  it('is true for today unless another day is picked', async () => {
+    const { harness, root, api } = await open();
+    await typePercent(harness, root, 'Footings', '60');
+    expect(root.querySelector('app-progress-save input[type="date"]')).toBeNull();
+
+    texts(root, 'app-progress-save .text-link').forEach((label, index) =>
+      expect(label).toMatch(index === 0 ? /^As of today, / : /^Undo changes$/),
+    );
+    root.querySelector<HTMLButtonElement>('app-progress-save .text-link')!.click();
+    await settle(harness.fixture);
+    set(root.querySelector<HTMLInputElement>('app-progress-save input[type="date"]')!, '2026-10-30');
+    await settle(harness.fixture);
+    buttonNamed(root, 'Save progress').click();
+    await settle(harness.fixture);
+
+    expect(api['record']!.mock.calls[0]![1]).toMatchObject({ asOfDate: '2026-10-30' });
   });
 
   it('puts the server message on the line it is about and keeps what the person typed', async () => {
@@ -337,9 +451,11 @@ describe('ProjectProgressTab: recording', () => {
     buttonNamed(root, 'Save progress').click();
     await settle(harness.fixture);
 
-    expect(text(root, '.line--edited .field__error')).toBe('Say why the progress went down, for example rework.');
+    expect(text(rowOf(root, 'Footings'), '.field__error')).toBe(
+      'Say why the progress went down, for example rework.',
+    );
     expect(percentField(root, 'Footings')!.value).toBe('40');
-    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    expect(unsaved(root)).toEqual(['Footings: Changed from 50%, not saved']);
   });
 
   it('shows a stale figure as a conflict with a way to reload, and keeps the edit', async () => {
@@ -355,11 +471,11 @@ describe('ProjectProgressTab: recording', () => {
     buttonNamed(root, 'Save progress').click();
     await settle(harness.fixture);
 
-    expect(text(root, '.savebar')).toContain('This record changed');
+    expect(text(root, 'app-progress-save')).toContain('This record changed');
     buttonNamed(root, 'Reload progress').click();
     await settle(harness.fixture);
     expect(api['get']).toHaveBeenCalledTimes(2);
-    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    expect(unsaved(root)).toEqual(['Footings: Changed from 50%, not saved']);
   });
 
   it('sends the percentage originally edited after a refresh reveals a newer saved percentage', async () => {
@@ -390,19 +506,157 @@ describe('ProjectProgressTab: recording', () => {
     expect(record).toHaveBeenCalledWith(PROJECT_ID, expect.objectContaining({
       lines: [{ budgetLineId: FOOTINGS_ID, percentBps: 7000, note: null, expectedPercentBps: 5000 }],
     }));
-    expect(text(root, '.savebar')).toContain('This record changed');
-    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    expect(text(root, 'app-progress-save')).toContain('This record changed');
+    expect(unsaved(root)).toHaveLength(1);
   });
 
-  it('discards the edits when asked', async () => {
+  it('puts every line back when asked', async () => {
     const { harness, root } = await open();
     await typePercent(harness, root, 'Footings', '60');
 
-    buttonNamed(root, 'Discard changes').click();
+    buttonNamed(root, 'Undo changes').click();
     await settle(harness.fixture);
 
-    expect(root.querySelector('.savebar')).toBeNull();
+    expect(canSave(root)).toBe(false);
+    expect(slider(root, 'Footings').value).toBe('50');
     expect(percentField(root, 'Footings')!.value).toBe('50');
+  });
+});
+
+describe('ProjectProgressTab: what unsaved changes do to the finish', () => {
+  it('shows each figure beside what it was, as the server works it out, before anything is saved', async () => {
+    const { harness, root, api } = await open();
+    expect(text(root, 'app-progress-standing [role="status"]')).toBe(
+      'Move a slider to see what it does to the finish.',
+    );
+
+    await typePercent(harness, root, 'Footings', '60');
+
+    expect(text(root, '#standing-heading')).toBe('What it does to the finish');
+    expect(api['preview']).toHaveBeenCalledWith(PROJECT_ID, {
+      asOfDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      lines: [{ budgetLineId: FOOTINGS_ID, percentBps: 6000, note: null, expectedPercentBps: 5000 }],
+    });
+    expect(figures(root)).toEqual([
+      'Likely finish ₱800,000.00 was ₱850,000.00',
+      'Against the budget ₱900,000.00 under was ₱850,000.00 under',
+      'Work done 50% was 47%',
+      'Margin you keep ₱2,200,000.00 was ₱2,150,000.00',
+    ]);
+    expect(text(root, 'app-progress-standing [role="status"]')).toBe(
+      '₱50K less than before these changes.',
+    );
+    expect(api['record']).not.toHaveBeenCalled();
+
+    // Undone, the saved figures are back and nothing "was".
+    buttonNamed(root, 'Undo changes').click();
+    await settle(harness.fixture);
+    expect(figures(root)[0]).toBe('Likely finish ₱850,000.00');
+  });
+
+  it('asks once when a slider is dragged, for where it came to rest', async () => {
+    const { harness, root, api } = await open();
+
+    for (const value of ['52', '58', '66', '70']) set(slider(root, 'Footings'), value);
+    await settle(harness.fixture);
+
+    expect(api['preview']).toHaveBeenCalledTimes(1);
+    expect(api['preview']!.mock.calls[0]![1]).toMatchObject({ lines: [{ percentBps: 7000 }] });
+  });
+
+  it('keeps the last answer, dimmed, while the next one is worked out', async () => {
+    const next = new Subject<typeof TRIED>();
+    const preview = stub(() => next).mockReturnValueOnce(of(TRIED));
+    const { harness, root } = await open({ api: { preview } });
+    await typePercent(harness, root, 'Footings', '60');
+    expect(root.querySelector('.sum-list.waiting')).toBeNull();
+
+    set(slider(root, 'Footings'), '80');
+    harness.detectChanges();
+    expect(figures(root)[0]).toBe('Likely finish ₱800,000.00 was ₱850,000.00');
+    expect(root.querySelector('.sum-list.waiting')).not.toBeNull();
+    expect(text(root, 'app-progress-standing [role="status"]')).toBe('Working out the finish…');
+
+    await vi.waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+    next.next({ ...TRIED, forecastMinor: 70000000 });
+    next.complete();
+    await settle(harness.fixture);
+    expect(figures(root)[0]).toBe('Likely finish ₱700,000.00 was ₱850,000.00');
+  });
+
+  it('says when the finish cannot be worked out, and still saves', async () => {
+    const failure = new ApiError({ status: 503, title: 'Something went wrong', detail: 'Try again.' });
+    const { harness, root, api } = await open({
+      api: { preview: stub(() => throwError(() => failure)) },
+    });
+    await typePercent(harness, root, 'Footings', '60');
+
+    expect(text(root, 'app-progress-standing [role="status"]')).toBe(
+      "The finish can't be worked out right now. You can still save.",
+    );
+    // The figures shown are the saved ones, so none of them says what it "was".
+    expect(figures(root)[0]).toBe('Likely finish ₱850,000.00');
+    buttonNamed(root, 'Save progress').click();
+    await settle(harness.fixture);
+    expect(api['record']).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets go of the last answer when the next try-out fails: it was about other changes', async () => {
+    const failure = new ApiError({ status: 503, title: 'Something went wrong', detail: 'Try again.' });
+    const preview = stub(() => throwError(() => failure)).mockReturnValueOnce(of(TRIED));
+    const { harness, root } = await open({ api: { preview } });
+    await typePercent(harness, root, 'Footings', '60');
+    expect(figures(root)[0]).toBe('Likely finish ₱800,000.00 was ₱850,000.00');
+
+    await typePercent(harness, root, 'Footings', '70');
+    expect(preview).toHaveBeenCalledTimes(2);
+    expect(text(root, 'app-progress-standing [role="status"]')).toBe(
+      "The finish can't be worked out right now. You can still save.",
+    );
+    expect(figures(root)[0]).toBe('Likely finish ₱850,000.00');
+  });
+
+  it('shows what the very first update would say', async () => {
+    const { harness, root } = await open({ report: untouchedFixture() });
+
+    await typePercent(harness, root, 'Footings', '30');
+
+    expect(figures(root)[0]).toBe('Likely finish ₱800,000.00');
+    expect(text(root, 'app-progress-standing [role="status"]')).toBe(
+      'This is what the first update would show.',
+    );
+  });
+});
+
+describe('ProjectProgressTab: on a phone', () => {
+  it('leads with what is built and the likely finish on one line that opens', async () => {
+    const { root } = await open({ phone: true });
+
+    expect(text(root, 'details.standing > summary')).toBe(
+      '47% built Likely finish ₱850,000.00',
+    );
+    expect(root.querySelector('.savebar')).toBeNull();
+  });
+
+  it('keeps saving in reach with the finish the changes lead to and how many lines changed', async () => {
+    const { harness, root } = await open({ phone: true });
+    await typePercent(harness, root, 'Footings', '60');
+
+    expect(text(root, '.savebar b')).toBe('Likely finish ₱800,000.00');
+    expect(text(root, '.savebar__count')).toBe('1 line changed');
+    await typePercent(harness, root, 'Columns', '30');
+    expect(text(root, '.savebar__count')).toBe('2 lines changed');
+    expect(root.querySelectorAll('app-progress-save')).toHaveLength(1);
+
+    buttonNamed(root, 'Save progress').click();
+    await settle(harness.fixture);
+    expect(root.querySelector('.savebar')).toBeNull();
+  });
+
+  it('says nothing is recorded yet instead of a zero', async () => {
+    const { root } = await open({ phone: true, report: untouchedFixture() });
+
+    expect(text(root, 'details.standing > summary')).toBe('Nothing recorded yet');
   });
 });
 
@@ -411,16 +665,21 @@ describe('ProjectProgressTab: who may change it', () => {
     const { root } = await open({ permissions: READER });
 
     expect(root.querySelectorAll('input').length).toBe(0);
-    expect(root.querySelector('.savebar')).toBeNull();
-    expect(texts(root, '.line__read')[0]).toBe('50% complete');
-    expect(buttonNamed(root, 'History')).toBeTruthy();
+    expect(canSave(root)).toBe(false);
+    expect(text(rowOf(root, 'Footings'), '.read')).toBe('50%');
+    expect(rowOf(root, 'Footings').querySelector<HTMLElement>('.bar i')!.style.width).toBe('50%');
+    expect(root.querySelector('button[aria-label^="History of Footings"]')).not.toBeNull();
+    // There is no slider to move, so nobody is told to move one.
+    expect(text(root, 'app-progress-standing [role="status"]')).toBe('');
   });
 
   it('is read-only on an archived project and says why', async () => {
     const { root } = await open({ project: projectFixture({ status: 'Archived' }) });
 
     expect(root.querySelectorAll('input').length).toBe(0);
-    expect(text(root, '#lines-heading + p')).toBe("Archived: progress can't be changed.");
+    expect(text(root, '#lines-heading + p')).toBe(
+      "This project is archived, so progress can't be recorded.",
+    );
   });
 });
 
@@ -445,7 +704,11 @@ describe('ProjectProgressTab: history', () => {
     );
     const { harness, root, api } = await open({ api: { history } });
 
-    root.querySelector<HTMLButtonElement>('[aria-label="History of Footings"]')!.click();
+    root
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="History of Footings, updated 20 Oct 2026"]',
+      )!
+      .click();
     await settle(harness.fixture);
 
     expect(api['history']).toHaveBeenCalledWith(FOOTINGS_ID, 1, 10);
@@ -521,11 +784,11 @@ describe('ProjectProgressTab: the schedule view', () => {
 
     expect(get).toHaveBeenCalledTimes(2);
     expect(percentField(root, 'Footings')?.value).toBe('70');
-    expect(text(root, '.savebar__count')).toBe('1 line changed');
-    root.querySelectorAll<HTMLButtonElement>('.division__head')[1]!.click();
+    expect(unsaved(root)).toHaveLength(1);
+    divisionHeads(root)[1]!.click();
     await settle(harness.fixture);
     await typePercent(harness, root, 'Line 1', '35');
-    expect(text(root, '.savebar__count')).toBe('2 lines changed');
+    expect(unsaved(root)).toHaveLength(2);
 
     buttonNamed(root, 'Save progress').click();
     await settle(harness.fixture);
@@ -546,7 +809,7 @@ describe('ProjectProgressTab: the schedule view', () => {
       report: { ...report, plannedFrom: 'Schedule', earnedValue: { ...report.earnedValue, spiBps: 7900 } },
     });
 
-    expect(texts(root, '.facts__item')).toContain(
+    expect(texts(root, '.standing .facts li')).toContain(
       'Behind schedule: the work done is 79% of what the schedule planned by today.',
     );
   });

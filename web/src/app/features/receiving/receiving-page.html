@@ -1,6 +1,6 @@
-<app-page-header title="Receiving" description="Deliveries that are still to come." />
+<app-page-header title="Deliveries" />
 
-<div class="stack">
+<div class="stack stack--flow">
   @if (!bare()) {
     <app-search-box
       label="Search deliveries by order number, supplier or project"
@@ -22,36 +22,38 @@
   @if (state.loadingFirst()) {
     <app-skeleton variant="card" [lines]="4" label="Loading deliveries" />
   } @else if (rows().length > 0) {
-    <ul
-      class="card-list"
-      aria-label="Deliveries still to come"
+    <section
+      class="panel"
+      aria-labelledby="on-the-way"
       [class.results--refreshing]="state.refreshing()"
       [attr.aria-busy]="state.refreshing()"
     >
-      @for (row of rows(); track row.id) {
-        <li class="row-card">
-          <div class="row-card__head">
-            <h2 class="row-card__title">{{ row.supplier }}</h2>
-            <app-status-chip
-              [label]="row.delivery.label"
-              [tone]="row.delivery.tone"
-              [icon]="row.delivery.icon"
-            />
-          </div>
-          <p class="text-muted text-small">{{ row.number }} · {{ row.place }}</p>
-          <p class="text-small">{{ row.expected }}</p>
-          <p>
-            <a
-              appButton
-              variant="primary"
-              [routerLink]="['/receiving', row.id]"
-              [attr.aria-label]="'Open ' + row.number + ' from ' + row.supplier"
-              >Open</a
-            >
-          </p>
-        </li>
-      }
-    </ul>
+      <div class="panel__head">
+        <h2 class="panel__title" id="on-the-way">On the way</h2>
+      </div>
+      <ul class="rows">
+        @for (row of rows(); track row.id) {
+          <li>
+            <a class="list-row" [routerLink]="['/receiving', row.id]">
+              <span class="list-row__icon"><app-icon name="truck" [size]="20" /></span>
+              <span class="list-row__text">
+                <span class="list-row__title">{{ row.what }}</span>
+                <span class="list-row__sub">{{ row.from }}</span>
+                <span class="list-row__sub">{{ row.about }}</span>
+              </span>
+              <span class="list-row__tag">
+                <app-status-chip
+                  [label]="row.delivery.label"
+                  [tone]="row.delivery.tone"
+                  [icon]="row.delivery.icon"
+                />
+              </span>
+              <span class="list-row__act">Receive</span>
+            </a>
+          </li>
+        }
+      </ul>
+    </section>
 
     <app-pager
       [page]="state.query.values().page"

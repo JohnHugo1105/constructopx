@@ -114,7 +114,9 @@ describe('BadgesPage', () => {
     await settle(harness.fixture);
 
     expect(findWorkers).toHaveBeenCalledWith('Lito');
-    expect(texts(root, '.badges-found li > span:first-child')).toEqual(['Lito Abad W-005']);
+    // Only people who still work here can be given a badge.
+    expect(texts(root, '.badges-found .person__name')).toEqual(['Lito Abad']);
+    expect(texts(root, '.badges-found .person__sub')).toEqual(['W-005']);
     root.querySelector<HTMLButtonElement>('button[aria-label="Add Lito Abad"]')!.click();
     await settle(harness.fixture);
     expect(TestBed.inject(Router).url).toBe('/time-clock/badges?workers=w5');

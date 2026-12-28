@@ -56,24 +56,24 @@ describe('TimeClockDevicesPage', () => {
   it('says the time clock needs setup while no clock is registered, and that attendance is typed by hand until then', async () => {
     const { root } = await open({
       items: [],
-      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab." },
+      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance in the project, under Site, Crew." },
     });
 
     expect(text(root, '.alert__title')).toBe('Time clock: Needs setup');
     expect(text(root, '.alert__text')).toBe(
-      "Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab.",
+      "Register a time clock below and enter its key on the machine. Until then, record attendance in the project, under Site, Crew.",
     );
   });
 
   it('does not say register one below above a clock that is registered but has sent no scans yet', async () => {
     const { root } = await open({
       items: [device()],
-      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance on the project's Team tab." },
+      capability: { status: 'NeedsSetup', message: "Time clock: Needs setup (no device has connected yet). Register a time clock below and enter its key on the machine. Until then, record attendance in the project, under Site, Crew." },
     });
 
     expect(text(root, '.alert__title')).toBe('Time clock: No scans yet');
     expect(text(root, '.alert__text')).toBe(
-      "A time clock is registered but has not sent any scans yet. Enter its key on the machine. Until scans arrive, record attendance on the project's Team tab.",
+      "A time clock is registered but has not sent any scans yet. Enter its key on the machine. Until scans arrive, record attendance in the project, under Site, Crew.",
     );
     expect(root.querySelector('.alert__text')!.textContent).not.toContain('Register a time clock below');
     expect(texts(root, '.chip')).toEqual(['Not connected yet']);
@@ -94,8 +94,10 @@ describe('TimeClockDevicesPage', () => {
 
     expect(text(root, '.alert__title')).toBe('Time clock: Available');
     expect(texts(root, '.chip')).toEqual(['Connected', 'Revoked']);
-    expect(root.textContent).toContain('Last sent scans 2 Nov 2026, 8:05 am');
-    expect(root.querySelectorAll('.devices__actions')).toHaveLength(1);
+    expect(root.textContent).toContain('Last sent scans 2 Nov 2026, 8:05\u00a0am');
+    const [gate, old] = Array.from(root.querySelectorAll('.device'));
+    expect(texts(gate!, 'button')).toEqual(['Give it a new key', 'Where it may send from', 'Revoke']);
+    expect(texts(old!, 'button')).toEqual([]);
   });
 
   it('shows where a device last sent from and where it may send from', async () => {
@@ -107,7 +109,7 @@ describe('TimeClockDevicesPage', () => {
       capability: { status: 'Available', message: 'Time clock: Available.' },
     });
 
-    expect(root.textContent).toContain('Last sent scans 2 Nov 2026, 8:05 am from 198.51.100.20');
+    expect(root.textContent).toContain('Last sent scans 2 Nov 2026, 8:05\u00a0am from 198.51.100.20');
     expect(root.textContent).toContain('May send from anywhere');
     expect(root.textContent).toContain('May send only from 203.0.113.0/24, 198.51.100.7/32');
   });
@@ -159,7 +161,7 @@ describe('TimeClockDevicesPage', () => {
     expect(root.textContent).not.toContain('THE-ONE-TIME-KEY');
   });
 
-  it('gives a device a new key and revokes one after a confirmation', async () => {
+  it('gives a device a new key and revokes one, each after a confirmation', async () => {
     const { fixture, root, api } = await open({
       items: [device()],
       capability: { status: 'NeedsSetup', message: 'Time clock: Needs setup.' },
@@ -167,7 +169,15 @@ describe('TimeClockDevicesPage', () => {
 
     buttonNamed(root, 'Give it a new key').click();
     await settle(fixture);
+    // The key in use stops at once, so the page says so and asks before it does anything.
+    const question = document.body.querySelector('app-confirm-dialog')!;
+    expect(text(question, 'h2')).toBe('Give Main gate a new key?');
+    expect(text(question, '.confirm-message')).toContain('stops working at once');
+    expect(api.rotateKey).not.toHaveBeenCalled();
+    buttonNamed(question, 'Give it a new key').click();
+    await settle(fixture);
     expect(api.rotateKey).toHaveBeenCalledWith('d1', 1);
+    expect(document.body.querySelector('app-confirm-dialog')).toBeNull();
     expect(text(root, '.device-key code')).toBe('A-NEW-KEY');
 
     buttonNamed(root, 'Revoke').click();

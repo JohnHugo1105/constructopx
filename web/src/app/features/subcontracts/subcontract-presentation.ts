@@ -1,5 +1,8 @@
+import { formatMoney } from '../../shared/presentation/money';
+import { formatBps } from '../../shared/presentation/percent';
 import { IconName } from '../../shared/ui/icon/icon';
 import { ChipTone } from '../../shared/ui/status-chip/status-chip';
+import type { SumStep } from '../../shared/ui/waterfall/waterfall';
 import { VatTreatment } from '../costing/costing.models';
 import {
   PaymentMethod,
@@ -43,6 +46,54 @@ export function claimLook(claim: Pick<SubcontractClaim, 'status' | 'claimNumber'
 /** "Claim 2", or "Draft claim" before it is certified. */
 export function claimName(claim: Pick<SubcontractClaim, 'claimNumber'>): string {
   return claim.claimNumber === null ? 'Draft claim' : `Claim ${claim.claimNumber}`;
+}
+
+/**
+ * How a claim comes to what is paid to the subcontractor, and what is still owed on it, one line at a time. Every amount is the server's; a
+ * line that is nothing is left out.
+ */
+export function claimSum(
+  claim: SubcontractClaim,
+  terms: Pick<Subcontract, 'retentionBps' | 'withholdingBps'>,
+  currency: string,
+): readonly SumStep[] {
+  const money = (minor: number) => formatMoney(minor, currency);
+  const less = (name: string, size: number, note?: string): SumStep => ({
+    kind: 'less',
+    name,
+    size,
+    text: `-${money(size)}`,
+    note,
+  });
+  const steps: SumStep[] = [
+    {
+      kind: 'whole',
+      name: 'Work in this claim',
+      size: claim.grossMinor,
+      text: money(claim.grossMinor),
+      note: claim.vatMinor > 0 ? `${money(claim.vatMinor)} of it is VAT` : undefined,
+    },
+    less('Retention', claim.retentionMinor, `${formatBps(terms.retentionBps)}, held until the work is completed`),
+    less('Tax withheld', claim.withholdingMinor, `${formatBps(terms.withholdingBps)} of the amount before VAT`),
+    {
+      kind: 'whole',
+      name: 'To pay',
+      size: claim.netPayableMinor,
+      text: money(claim.netPayableMinor),
+      strong: true,
+    },
+  ];
+  if (claim.status === 'Certified' && claim.paidMinor > 0) {
+    steps.push(less('Paid so far', claim.paidMinor));
+    steps.push({
+      kind: 'owed',
+      name: 'Still owed',
+      size: claim.outstandingMinor,
+      text: money(claim.outstandingMinor),
+      strong: true,
+    });
+  }
+  return steps.filter((step) => step.size > 0);
 }
 
 /** What the contract sum's amount means: the words beside it. */

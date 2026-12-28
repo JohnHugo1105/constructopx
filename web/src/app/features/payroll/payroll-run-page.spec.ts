@@ -10,7 +10,7 @@ import { PageTitleState } from '../../core/layout/page-title-state';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { Viewport } from '../../shared/ui/viewport/viewport';
-import { buttonNamed, settle, text, texts, type } from '../../testing/dom';
+import { buttonNamed, openMore, settle, stepsOf, text, texts, type } from '../../testing/dom';
 import { signInForTest } from '../../testing/session-fixture';
 import { conflict, ruleViolation, validationError } from '../workforce/workforce.fixtures';
 import { PayrollApi } from './payroll-api';
@@ -64,6 +64,7 @@ async function open(
   permissions: readonly string[],
   api: Record<string, Mock<Call>> = {},
   statutoryApi: Record<string, Mock<Call>> = {},
+  wide = true,
 ) {
   const get = stub(() => of(current));
   const statutory = {
@@ -81,7 +82,7 @@ async function open(
       provideHttpClientTesting(),
       { provide: PayrollApi, useValue: { get, ...api } },
       { provide: StatutoryApi, useValue: statutory },
-      { provide: Viewport, useValue: { isTablet: signal(true), isDesktop: signal(true) } },
+      { provide: Viewport, useValue: { isTablet: signal(wide), isDesktop: signal(wide) } },
     ],
   });
   await signInForTest(TestBed.inject(SessionState), TestBed.inject(HttpTestingController), {
@@ -99,12 +100,10 @@ async function open(
   };
 }
 
-const actionButtons = (root: HTMLElement) => texts(root, '.head__actions .btn');
+const statusOf = (root: HTMLElement) => text(root, '.verdict app-status-chip');
 /** Void payroll sits under More, away from the main action. */
-async function voidFromMenu(root: HTMLElement, fixture: ComponentFixture<unknown>): Promise<void> {
-  buttonNamed(root, 'More').click();
-  await settle(fixture);
-  buttonNamed(root, 'Void payroll').click();
+async function voidFromMenu(fixture: ComponentFixture<unknown>): Promise<void> {
+  buttonNamed(await openMore(fixture), 'Void payroll').click();
   await settle(fixture);
 }
 
@@ -125,23 +124,73 @@ describe('PayrollRunPage figures', () => {
   it('shows the period, the state and the API’s totals, formatted in the company currency', async () => {
     const { root } = await open(run(), READER);
 
-    expect(text(root, '.head app-status-chip')).toBe('Draft');
-    expect(text(root, '.head__workers')).toBe('2 workers');
-    expect(texts(root, '.totals__item')).toEqual([
-      'Net pay₱12,475.00',
+    expect(statusOf(root)).toBe('Draft');
+    expect(text(root, '.verdict .cluster .text-muted')).toBe('Net pay for 2 workers');
+    expect(text(root, '.verdict__amount')).toBe('₱12,475.00');
+    expect(texts(root, '.verdict .sum-list > div')).toEqual([
       'Gross pay₱12,625.00',
-      'Deductions₱150.00',
+      'Deductions-₱150.00',
     ]);
-    expect(text(root, '.head__history')).toContain('Prepared by Hannah HR-Officer');
+    expect(texts(root, '.history li')[0]).toContain('Prepared by Hannah HR-Officer');
     const rows = root.querySelectorAll('tbody tr');
-    expect(texts(rows[0]!, 'th, td').slice(0, 5)).toEqual([
-      'Juan Dela Cruz W-001 · Foreman',
+    expect(text(rows[0]!, 'th button')).toBe('Juan Dela Cruz');
+    expect(text(rows[0]!, 'th .cell-sub')).toBe('W-001, Foreman');
+    expect(texts(rows[0]!, 'td')).toEqual([
       '80 h + 4 h overtime',
       '₱8,625.00',
       '₱0.00',
       '₱8,625.00',
     ]);
-    expect(texts(rows[1]!, 'td').slice(1, 4)).toEqual(['₱4,000.00', '₱150.00', '₱3,850.00']);
+    expect(texts(rows[1]!, 'td').slice(1)).toEqual(['₱4,000.00', '₱150.00', '₱3,850.00']);
+  });
+
+  it('writes no deductions as nothing, not as minus nothing', async () => {
+    const { root } = await open(
+      run({ totalDeductionsMinor: 0, totalNetMinor: 1262500, lines: [line()] }),
+      READER,
+    );
+
+    expect(texts(root, '.verdict .sum-list dd')[1]).toBe('₱0.00');
+  });
+
+  it('shows where a draft is on its way from the hours to the pay, and drops the way once it is approved', async () => {
+    const draft = await open(run(), PREPARER);
+    expect(texts(draft.root, 'app-steps li')).toEqual([
+      'Hours recorded, done',
+      'Prepared by Hannah HR-Officer, done',
+      'An accountant approves it',
+      'Pay the workers',
+      'Remit the contributions',
+    ]);
+    TestBed.resetTestingModule();
+
+    // Whether the pay went out is not known here, so nothing claims it.
+    const done = await open(approved(), PREPARER);
+    expect(done.root.querySelector('app-steps')).toBeNull();
+  });
+
+  it('lists the workers as rows on a phone, each opening to the same figures and steps', async () => {
+    const { root, fixture } = await open(run(), PREPARER, {}, {}, false);
+
+    expect(root.querySelector('table')).toBeNull();
+    const [, pedro] = Array.from(root.querySelectorAll<HTMLButtonElement>('.rows button.list-row'));
+    expect(text(pedro!, '.list-row__title')).toBe('Pedro Reyes');
+    expect(text(pedro!, '.list-row__sub')).toBe('40 h');
+    expect(text(pedro!, '.list-row__end b')).toBe('₱3,850.00');
+    expect(text(pedro!, '.list-row__note')).toBe('after ₱150.00 off');
+
+    pedro!.click();
+    await settle(fixture);
+    expect(pedro!.getAttribute('aria-expanded')).toBe('true');
+    const opened = root.querySelector('.list-fold__body')!;
+    expect(texts(opened, '.sum-list dd')).toEqual(['₱4,000.00', '-₱150.00', '₱3,850.00']);
+    expect(texts(opened, 'button')).toContain('Edit deductions');
+    // The one next step stays in reach at the bottom of the screen.
+    expect(await stepsOf(fixture)).toEqual([
+      'Copy link for an accountant',
+      'Recalculate payroll',
+      'Void payroll',
+    ]);
   });
 
   it('opens a worker to show how the pay is made up, what is deducted and where it is charged', async () => {
@@ -162,7 +211,7 @@ describe('PayrollRunPage figures', () => {
   });
 
   it('shows the reason on a voided payroll and offers nothing to do with it', async () => {
-    const { root } = await open(
+    const { root, fixture } = await open(
       run({
         status: 'Voided',
         voidReason: 'Wrong period',
@@ -172,47 +221,60 @@ describe('PayrollRunPage figures', () => {
       APPROVER,
     );
 
-    expect(text(root, 'app-alert')).toContain('Reason: Wrong period');
-    expect(actionButtons(root)).toEqual([]);
-    expect(texts(root, 'button')).not.toContain('Edit deductions');
+    expect(text(root, '.verdict .meaning')).toBe(
+      'It was voided. Its attendance is free to be paid in a new payroll.',
+    );
+    expect(text(root, '.verdict__reason')).toBe('Reason: Wrong period');
+    expect(await stepsOf(fixture)).toEqual([]);
+    expect(root.querySelector('.edit-line')).toBeNull();
   });
 });
 
 describe('PayrollRunPage who can do what', () => {
   it('lets a preparer enter deductions and void a draft, and tells them an accountant approves', async () => {
-    const { root } = await open(run(), PREPARER);
+    const { root, fixture } = await open(run(), PREPARER);
 
-    expect(actionButtons(root)).toEqual(['Copy link for an accountant', 'More']);
-    expect(texts(root, 'button')).toContain('Edit deductions');
-    expect(text(root, 'app-alert .alert__title')).toBe('An accountant approves payroll');
-    expect(text(root, 'app-alert')).toContain('ask an accountant to approve this payroll');
+    expect(root.querySelector('.edit-line')!.getAttribute('aria-label')).toBe(
+      'Edit deductions of Juan Dela Cruz',
+    );
+    expect(text(root, '.meaning')).toContain('ask an accountant to approve this payroll');
+    expect(await stepsOf(fixture)).toEqual([
+      'Copy link for an accountant',
+      'Recalculate payroll',
+      'Void payroll',
+    ]);
   });
 
-  it('gives an approver the approve button and no note', async () => {
-    const { root } = await open(run(), APPROVER);
+  it('gives an approver the approve button, and says what approving does and does not do', async () => {
+    const { root, fixture } = await open(run(), APPROVER);
 
-    expect(actionButtons(root)).toEqual(['Approve payroll', 'More']);
+    expect(buttonNamed(root, 'Approve payroll').className).toContain('primary');
+    expect(text(root, '.meaning')).toContain('No money moves from here');
     expect(root.querySelector('app-alert')).toBeNull();
+    expect(await stepsOf(fixture)).toEqual([
+      'Approve payroll',
+      'Recalculate payroll',
+      'Void payroll',
+    ]);
   });
 
   it('gives a person who may only read the figures and no action buttons', async () => {
-    const { root } = await open(run(), READER);
+    const { root, fixture } = await open(run(), READER);
 
-    expect(actionButtons(root)).toEqual([]);
-    expect(texts(root, 'button')).not.toContain('Edit deductions');
-    expect(texts(root, 'button')).not.toContain('Approve payroll');
+    expect(root.querySelector('.edit-line')).toBeNull();
     // They are told what the payroll is waiting for, without being offered it.
-    expect(text(root, 'app-alert')).toContain('waiting for an accountant to approve it');
+    expect(text(root, '.meaning')).toBe('This payroll is waiting for an accountant to approve it.');
+    expect(await stepsOf(fixture)).toEqual([]);
   });
 
   it('lets only an approver void an approved payroll, and offers the register to everyone who reads', async () => {
     const preparer = await open(approved(), PREPARER);
-    expect(actionButtons(preparer.root)).toEqual(['Export register', 'Payslips']);
+    expect(await stepsOf(preparer.fixture)).toEqual(['Export register', 'Payslips']);
     expect(preparer.root.querySelector('app-alert')).toBeNull();
     TestBed.resetTestingModule();
 
-    const { root } = await open(approved(), APPROVER);
-    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'More']);
+    const { fixture } = await open(approved(), APPROVER);
+    expect(await stepsOf(fixture)).toEqual(['Export register', 'Payslips', 'Void payroll']);
   });
 
   it('tells an approved payroll that some workers are owed 13th-month pay, and links to prepare it', async () => {
@@ -250,17 +312,18 @@ describe('PayrollRunPage approving', () => {
     const dialog = root.querySelector('app-approve-run-dialog')!;
     expect(text(dialog, '.dialog__title')).toBe('Approve this payroll?');
     expect(text(dialog, '.confirm-message')).toBe(
-      'Approving locks this attendance and posts the labor cost to:',
+      '₱12,475.00 goes to 2 workers. The labor cost is added to:',
     );
     expect(texts(dialog, '.postings__row')).toEqual([
       'Harbour Annex₱4,000.00',
       'Riverside Residences₱4,312.50',
       'Riverside Residences, Tower A₱4,312.50',
-      'Total₱12,625.00',
+      'Total added to cost₱12,625.00',
     ]);
-    expect(text(dialog, '.postings__note')).toBe(
-      'Nobody can change this attendance until the payroll is voided.',
-    );
+    expect(texts(dialog, '.postings__note p')).toEqual([
+      'The hours and amounts become final. To change them later, void this payroll and prepare it again.',
+      'No money moves yet. You release the pay from your bank.',
+    ]);
   });
 
   it('approves the version the person opened, then shows the approved payroll', async () => {
@@ -274,8 +337,8 @@ describe('PayrollRunPage approving', () => {
 
     expect(approve).toHaveBeenCalledWith('run1', 2);
     expect(root.querySelector('app-approve-run-dialog')).toBeNull();
-    expect(text(root, '.head app-status-chip')).toBe('Approved');
-    expect(actionButtons(root)).toEqual(['Export register', 'Payslips', 'More']);
+    expect(statusOf(root)).toBe('Approved');
+    expect(await stepsOf(fixture)).toEqual(['Export register', 'Payslips', 'Void payroll']);
   });
 
   it('keeps the dialog open on a refusal, says it in the API’s words and offers to reload', async () => {
@@ -300,7 +363,7 @@ describe('PayrollRunPage approving', () => {
 
     expect(get).toHaveBeenCalledTimes(2);
     expect(root.querySelector('app-approve-run-dialog')).toBeNull();
-    expect(text(root, '.head app-status-chip')).toBe('Approved');
+    expect(statusOf(root)).toBe('Approved');
   });
 
   it('offers the same reload when someone else changed the payroll first', async () => {
@@ -326,7 +389,7 @@ describe('PayrollRunPage voiding', () => {
     const voidRun = stub(() => of(run({ status: 'Voided', voidReason: 'Prepared by mistake' })));
     const { root, fixture } = await open(run(), PREPARER, { void: voidRun });
 
-    await voidFromMenu(root, fixture);
+    await voidFromMenu(fixture);
     const dialog = root.querySelector('app-void-run-dialog')!;
     expect(text(dialog, '.dialog__body p')).toBe(
       'Voiding this draft releases its attendance so it can be paid in a new payroll. The draft stays on record.',
@@ -343,14 +406,14 @@ describe('PayrollRunPage voiding', () => {
     await settle(fixture);
 
     expect(voidRun).toHaveBeenCalledWith('run1', 'Prepared by mistake', 2);
-    expect(text(root, '.head app-status-chip')).toBe('Voided');
-    expect(actionButtons(root)).toEqual([]);
+    expect(statusOf(root)).toBe('Voided');
+    expect(await stepsOf(fixture)).toEqual([]);
   });
 
   it('says an approved payroll also reverses the labor cost already posted, and to which projects', async () => {
     const { root, fixture } = await open(approved(), APPROVER);
 
-    await voidFromMenu(root, fixture);
+    await voidFromMenu(fixture);
 
     const dialog = root.querySelector('app-void-run-dialog')!;
     expect(text(dialog, '.dialog__body p')).toBe(
@@ -367,7 +430,7 @@ describe('PayrollRunPage voiding', () => {
     const voidRun = stub(() => throwError(() => conflict()));
     const { root, fixture } = await open(run(), PREPARER, { void: voidRun });
 
-    await voidFromMenu(root, fixture);
+    await voidFromMenu(fixture);
     const dialog = root.querySelector('app-void-run-dialog')!;
     type(dialog, 'textarea', 'Wrong period');
     buttonNamed(dialog, 'Void payroll').click();
@@ -382,8 +445,7 @@ describe('PayrollRunPage deductions', () => {
     const setDeductions = stub(() => of(run({ version: 3 })));
     const { root, fixture } = await open(run({ version: 2 }), PREPARER, { setDeductions });
 
-    root.querySelectorAll<HTMLButtonElement>('tbody button')[0]!.click();
-    // The first button on the first row is the worker's "Edit deductions".
+    root.querySelector<HTMLButtonElement>('.edit-line')!.click();
     await settle(fixture);
     const dialog = root.querySelector('app-deductions-dialog')!;
     expect(text(dialog, '.dialog__body p')).toContain(
@@ -420,7 +482,7 @@ describe('PayrollRunPage deductions', () => {
     );
     const { root, fixture } = await open(run(), PREPARER, { setDeductions });
 
-    root.querySelectorAll<HTMLButtonElement>('tbody button')[0]!.click();
+    root.querySelector<HTMLButtonElement>('.edit-line')!.click();
     await settle(fixture);
     const dialog = root.querySelector('app-deductions-dialog')!;
     buttonNamed(dialog, 'Add a deduction').click();
@@ -442,7 +504,7 @@ describe('PayrollRunPage deductions', () => {
     const setDeductions = stub(() => of(run()));
     const { root, fixture } = await open(run(), PREPARER, { setDeductions });
 
-    root.querySelectorAll<HTMLButtonElement>('tbody button')[0]!.click();
+    root.querySelector<HTMLButtonElement>('.edit-line')!.click();
     await settle(fixture);
     const dialog = root.querySelector('app-deductions-dialog')!;
     buttonNamed(dialog, 'Add a deduction').click();
@@ -455,11 +517,6 @@ describe('PayrollRunPage deductions', () => {
     expect(text(dialog, '.field__error')).toBe(
       'Describe the deduction, for example SSS contribution.',
     );
-  });
-
-  it('gives a person who may not prepare payroll no way to change deductions', async () => {
-    const { root } = await open(run(), READER);
-    expect(texts(root, 'button')).not.toContain('Edit deductions');
   });
 });
 
@@ -519,7 +576,7 @@ describe('PayrollRunPage contributions and tax', () => {
     ],
   });
 
-  it('says in one quiet line per agency what was not calculated, and only on a draft', async () => {
+  it('says for each agency what was not calculated, and only on a draft', async () => {
     const status = allSetUp();
     const needsSss: StatutoryStatus = {
       ...status,
@@ -536,13 +593,18 @@ describe('PayrollRunPage contributions and tax', () => {
     };
 
     const draft = await open(run(), PREPARER, {}, { status: stub(() => of(needsSss)) });
-    expect(texts(draft.root, '.setup-line')).toEqual([
+    expect(text(draft.root, 'app-alert .alert__title')).toBe(
+      'Some contributions are not calculated',
+    );
+    expect(texts(draft.root, 'app-alert .alert__text p')).toEqual([
       'SSS contributions were not calculated because no SSS table is set up. Enter them as deductions, or ask an accountant to set the table up.',
     ]);
+    // Only someone who keeps the tables is led to them.
+    expect(draft.root.querySelector('app-alert a')).toBeNull();
     TestBed.resetTestingModule();
 
     const done = await open(approved(), APPROVER, {}, { status: stub(() => of(needsSss)) });
-    expect(texts(done.root, '.setup-line')).toEqual([]);
+    expect(done.root.querySelector('app-alert')).toBeNull();
   });
 
   it('shows where each deduction came from, the employer share and the limit, and adjusts one with a reason', async () => {
@@ -557,19 +619,24 @@ describe('PayrollRunPage contributions and tax', () => {
     root.querySelector<HTMLButtonElement>('tbody button[aria-expanded]')!.click();
     await settle(fixture);
     const detail = root.querySelector('.detail-row')!;
-    expect(texts(detail, 'section[aria-label^="Deductions"] li .text-small')).toEqual([
+    expect(texts(detail, '.detail__source > .text-muted')).toEqual([
       'Adjusted',
-      'Reason: Agency statement',
       'Limited to the pay',
     ]);
+    expect(text(detail, 'section[aria-label^="Deductions"] li')).toContain(
+      'Reason: Agency statement',
+    );
     expect(texts(detail, '.detail__note')).toEqual([
       'Deductions were limited to the pay.',
       'Employer adds ₱222.23 (not taken from pay).',
     ]);
     // Adjust is offered on calculated amounts only, never on one typed by hand.
-    expect(detail.querySelectorAll('.detail__adjust')).toHaveLength(2);
+    expect(texts(detail, '.detail__source button')).toEqual([
+      'Adjust SSS contribution',
+      'Adjust Withholding tax',
+    ]);
 
-    detail.querySelector<HTMLButtonElement>('.detail__adjust')!.click();
+    detail.querySelector<HTMLButtonElement>('.detail__source button')!.click();
     await settle(fixture);
     const dialog = root.querySelector('app-adjust-statutory-dialog')!;
     expect(text(dialog, '.dialog__body p')).toContain('The table gave ₱150.00 for Juan Dela Cruz.');
@@ -591,11 +658,16 @@ describe('PayrollRunPage contributions and tax', () => {
       { recalculate, runStatutory: stub(() => of(remittance('run1'))) },
     );
 
-    expect(texts(root, '.remit__amount')).toEqual(['₱388.90', '₱25.77']);
-    expect(text(root, '.remit__total')).toBe('Total to remit₱414.67');
-    expect(texts(root, '.remit__who strong')).toEqual(['SSS', 'Withholding tax']);
+    const remit = root.querySelector('details.fold')!;
+    expect(text(remit, 'summary')).toBe('Contributions and tax to remit ₱414.67');
+    expect(texts(remit, 'dt .agency')).toEqual(['SSS', 'Withholding tax']);
+    expect(texts(remit, 'dt .text-small')).toEqual([
+      '₱166.67 from the pay of 1 worker, ₱222.23 from the company',
+      '₱25.77 from the pay of 1 worker',
+    ]);
+    expect(texts(remit, 'dd')).toEqual(['₱388.90', '₱25.77', '₱414.67']);
 
-    buttonNamed(root, 'Recalculate').click();
+    buttonNamed(await openMore(fixture), 'Recalculate payroll').click();
     await settle(fixture);
     const dialog = root.querySelector('app-recalculate-statutory-dialog')!;
     expect(text(dialog, 'strong')).toBe('1 adjusted amount goes');
@@ -603,6 +675,19 @@ describe('PayrollRunPage contributions and tax', () => {
     await settle(fixture);
 
     expect(recalculate).toHaveBeenCalledWith('run1', 2);
+  });
+
+  it('asks nobody to remit for a payroll that was voided', async () => {
+    const { root } = await open(
+      withStatutory({ status: 'Voided', voidReason: 'Prepared by mistake' }),
+      PREPARER,
+      {},
+      { runStatutory: stub(() => of(remittance('run1'))) },
+    );
+
+    const amounts = root.querySelector('details.fold')!;
+    expect(text(amounts, 'summary')).toBe('Contributions and tax worked out ₱414.67');
+    expect(amounts.textContent).not.toContain('remit');
   });
 
   it('gives a reader the summary but no way to adjust or recalculate', async () => {
@@ -615,9 +700,13 @@ describe('PayrollRunPage contributions and tax', () => {
     root.querySelector<HTMLButtonElement>('tbody button[aria-expanded]')!.click();
     await settle(fixture);
 
-    expect(texts(root, '.remit__amount')).toEqual(['₱388.90', '₱25.77']);
-    expect(root.querySelectorAll('.detail__adjust')).toHaveLength(0);
-    expect(texts(root, 'button')).not.toContain('Recalculate');
+    expect(texts(root, 'details.fold dd')).toEqual(['₱388.90', '₱25.77', '₱414.67']);
+    expect(texts(root, '.detail__source > .text-muted')).toEqual([
+      'Adjusted',
+      'Limited to the pay',
+    ]);
+    expect(root.querySelector('.detail__source button')).toBeNull();
+    expect(await stepsOf(fixture)).toEqual([]);
   });
 });
 
@@ -638,7 +727,7 @@ describe('PayrollRunPage premiums and 13th-month pay', () => {
     });
     const { root, fixture } = await open(premium, READER);
 
-    expect(root.querySelector('.setup-line')).toBeNull();
+    expect(root.querySelector('.rows__note')).toBeNull();
     root.querySelector<HTMLButtonElement>('tbody button[aria-expanded]')!.click();
     await settle(fixture);
     expect(texts(root, '.detail__pairs dt')).toEqual([
@@ -652,7 +741,7 @@ describe('PayrollRunPage premiums and 13th-month pay', () => {
   it('says in one line that no holiday is entered for the year, only when the API says so', async () => {
     const { root } = await open(run({ holidaysMissingForYear: 2026 }), READER);
 
-    expect(texts(root, '.setup-line')).toContain(
+    expect(texts(root, '.rows__note')).toContain(
       'No holidays are entered for 2026. Add them under Payroll, Holidays if any fall in this period.',
     );
   });
@@ -660,13 +749,13 @@ describe('PayrollRunPage premiums and 13th-month pay', () => {
   it('says in one line how many workers on archived projects were left out of holiday pay, only when there are any', async () => {
     const { root } = await open(run({ workersOnArchivedProjectsLeftOut: 2 }), READER);
 
-    expect(texts(root, '.setup-line')).toContain(
+    expect(texts(root, '.rows__note')).toContain(
       '2 workers posted to archived projects were left out of holiday pay.',
     );
   });
 
   it('offers a preparer one way to recalculate a draft, even without contribution tables', async () => {
-    const { root } = await open(
+    const { fixture } = await open(
       run(),
       PREPARER,
       {},
@@ -675,9 +764,9 @@ describe('PayrollRunPage premiums and 13th-month pay', () => {
       },
     );
 
-    expect(texts(root, 'button').filter((label) => label === 'Recalculate payroll')).toHaveLength(
-      1,
-    );
+    expect(
+      (await stepsOf(fixture)).filter((label) => label === 'Recalculate payroll'),
+    ).toHaveLength(1);
   });
 
   it('shows a 13th-month payroll by its year with each worker’s basic pay, and asks for no contributions', async () => {
@@ -706,8 +795,15 @@ describe('PayrollRunPage premiums and 13th-month pay', () => {
 
     expect(TestBed.inject(PageTitleState).title()).toBe('13th-month pay 2026');
     expect(texts(root, 'tbody tr:first-child td')[0]).toBe('Basic pay ₱2,400.00');
+    expect(text(root, 'thead th:nth-child(2)')).toBe('Worked out from');
+    // It comes from the year's payrolls, not from hours, and carries no contributions.
+    expect(texts(root, 'app-steps li')).toEqual([
+      'Prepared by Hannah HR-Officer, done',
+      'An accountant approves it',
+      'Pay the workers',
+    ]);
     expect(status).not.toHaveBeenCalled();
     expect(runStatutory).not.toHaveBeenCalled();
-    expect(root.querySelector('.setup-line')).toBeNull();
+    expect(root.querySelector('app-alert, .rows__note')).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 using ConstructOPX.Application.Common;
 using ConstructOPX.Application.Features.Costing;
+using ConstructOPX.Application.Features.Progress;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ConstructOPX.Api.Endpoints;
@@ -12,9 +13,20 @@ public sealed class ReportEndpoints : IEndpointModule
 
     public void Map(RouteGroupBuilder api)
     {
-        api.MapFeature("/reports", "Reports").MapGet("/dashboard", async ([FromQuery] bool? includeArchived, [AsParameters] PageQuery page, CostReportService reports, CancellationToken ct) =>
-            Results.Ok(await reports.DashboardAsync(includeArchived ?? false,
+        var company = api.MapFeature("/reports", "Reports");
+
+        company.MapGet("/dashboard", async ([FromQuery] bool? includeArchived, [FromQuery] string? search, [FromQuery] string? status,
+                [AsParameters] PageQuery page, CostReportService reports, CancellationToken ct) =>
+            Results.Ok(await reports.DashboardAsync(DashboardFilter.From(includeArchived, search, status),
                 page.Page is null && page.PageSize is null ? null : new PageRequest(page.Page ?? 1, page.PageSize ?? DashboardPageSize), ct)))
+            .RequirePermission(Permissions.CostsRead);
+
+        // What a home page leads with: the open project that needs a look first, and why.
+        company.MapGet("/outlook", async (ProjectOutlookService outlook, CancellationToken ct) => Results.Ok(await outlook.FirstAsync(ct)))
+            .RequirePermission(Permissions.CostsRead);
+
+        api.MapFeature("/projects/{id:guid}/outlook", "Reports")
+            .MapGet("", async (Guid id, ProjectOutlookService outlook, CancellationToken ct) => Results.Ok(await outlook.GetAsync(id, ct)))
             .RequirePermission(Permissions.CostsRead);
 
         var summary = api.MapFeature("/projects/{id:guid}/cost-summary", "Reports");

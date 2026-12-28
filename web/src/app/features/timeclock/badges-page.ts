@@ -21,6 +21,7 @@ import { PageHeader } from '../../shared/ui/page-header/page-header';
 import { Skeleton } from '../../shared/ui/skeleton/skeleton';
 import { BadgeCard } from './badge-card';
 import { TimeClockApi } from './timeclock-api';
+import { initialsOf } from '../../shared/presentation/initials';
 import { workers } from './timeclock-presentation';
 import { BadgeSheet, WorkerOption } from './timeclock.models';
 
@@ -42,7 +43,12 @@ export const MAXIMUM_BADGES = 100;
   // Unencapsulated so the print rules can hide the app around the badges; every class here starts with "badges-".
   encapsulation: ViewEncapsulation.None,
   template: `
-    <app-page-header title="Badges" backLabel="Time clock" [backLink]="['/time-clock']">
+    <app-page-header
+      class="badges-controls"
+      title="Badges"
+      backLabel="Time clock"
+      [backLink]="['/time-clock']"
+    >
       @if (printable().length > 0) {
         <button appButton variant="primary" type="button" (click)="print()">Print badges</button>
       }
@@ -76,9 +82,11 @@ export const MAXIMUM_BADGES = 100;
         </app-alert>
       }
 
-      <section class="card stack" aria-labelledby="badges-choose-heading">
-        <h2 id="badges-choose-heading" class="card__title">Choose workers</h2>
-        <form class="badges-search" role="search" (submit)="search($event)">
+      <section class="panel" aria-labelledby="badges-choose-heading">
+        <div class="panel__head">
+          <h2 id="badges-choose-heading" class="panel__title">Choose workers</h2>
+        </div>
+        <form class="panel__body badges-search" role="search" (submit)="search($event)">
           <label class="field">
             <span class="field__label">Name or employee number</span>
             <input
@@ -92,22 +100,24 @@ export const MAXIMUM_BADGES = 100;
           <button appButton type="submit" [busy]="searching()">Find workers</button>
         </form>
         @if (searched() && found().length === 0) {
-          <p class="badges-muted">No active worker matches "{{ lastTerm() }}".</p>
+          <p class="rows__note">No active worker matches "{{ lastTerm() }}".</p>
         }
         @if (found().length > 0) {
-          <ul class="badges-found">
+          <ul class="rows badges-found">
             @for (worker of found(); track worker.id) {
-              <li>
-                <span
-                  >{{ worker.fullName }}
-                  <span class="badges-muted">{{ worker.employeeNumber }}</span></span
-                >
+              <li class="person">
+                <span class="face" aria-hidden="true">{{ initialsOf(worker.fullName) }}</span>
+                <span class="person__text">
+                  <span class="person__name">{{ worker.fullName }}</span>
+                  <span class="person__sub">{{ worker.employeeNumber }}</span>
+                </span>
                 @if (chosen().includes(worker.id)) {
-                  <span class="badges-muted">Added</span>
+                  <span class="person__end badges-muted">Added</span>
                 } @else {
                   <button
                     appButton
                     type="button"
+                    class="person__end"
                     (click)="add(worker)"
                     [attr.aria-label]="'Add ' + worker.fullName"
                   >
@@ -125,14 +135,15 @@ export const MAXIMUM_BADGES = 100;
       <app-skeleton variant="card" [lines]="3" label="Loading badges" />
     } @else if (chosen().length === 0) {
       <app-empty-state
+        class="badges-empty"
         icon="users"
         title="No badges chosen yet"
         [message]="(sheet()?.activeWithoutCode ?? 0) > 0 ? 'Find workers above, or issue codes for everyone who has no code yet.' : 'Find workers above to see their badges here.'"
       />
     } @else if (sheet(); as current) {
-      <p class="badges-muted badges-controls">
-        {{ workers(current.items.length) }} chosen.
-        <button appButton variant="ghost" type="button" (click)="clear()">Clear the list</button>
+      <p class="cluster badges-chosen badges-controls">
+        {{ workers(current.items.length) }} chosen
+        <button type="button" class="text-link" (click)="clear()">Clear the list</button>
       </p>
       @for (page of pages(); track $index) {
         <div class="badges-sheet">
@@ -148,10 +159,8 @@ export const MAXIMUM_BADGES = 100;
                 </div>
               }
               <button
-                appButton
-                variant="ghost"
                 type="button"
-                class="badges-remove"
+                class="text-link badges-remove"
                 [attr.aria-label]="'Remove ' + badge.fullName + ' from the list'"
                 (click)="remove(badge.workerId)"
               >
@@ -170,23 +179,21 @@ export const MAXIMUM_BADGES = 100;
     }
 
     .badges-found {
-      display: grid;
-      gap: var(--space-1);
-      padding: 0;
-      list-style: none;
+      border-top: 1px solid var(--color-border);
     }
 
-    .badges-found li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
-      min-height: var(--touch-target);
+    .badges-empty {
+      display: block;
+      margin-top: var(--space-4);
     }
 
     .badges-muted {
       color: var(--color-text-muted);
+    }
+
+    .badges-chosen {
+      margin-top: var(--space-4);
+      font-weight: 600;
     }
 
     .badges-sheet {
@@ -230,12 +237,13 @@ export const MAXIMUM_BADGES = 100;
         display: none !important;
       }
 
+      /* Five rows of 54mm and their gaps fit the 277mm an A4 page leaves between its margins. */
       .badges-sheet {
         position: relative;
         display: grid;
         grid-template-columns: 85.6mm 85.6mm;
         grid-auto-rows: 54mm;
-        gap: 2mm 6mm;
+        gap: 1.5mm 6mm;
         margin: 0;
         break-after: page;
       }
@@ -254,6 +262,7 @@ export class BadgesPage {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
 
+  protected readonly initialsOf = initialsOf;
   protected readonly sheet = signal<BadgeSheet | null>(null);
   protected readonly loading = signal(false);
   protected readonly error = signal<ApiError | null>(null);

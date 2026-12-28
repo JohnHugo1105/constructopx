@@ -83,7 +83,7 @@ import { Bond, BondDirection, BondKind } from './bonds.models';
               <div class="choice-list">
                 @for (choice of directions; track choice.value) {
                   <label class="choice">
-                    <input type="radio" formControlName="direction" [value]="choice.value" />
+                    <input type="radio" name="direction" formControlName="direction" [value]="choice.value" />
                     <span class="choice__text">
                       <span class="choice__label">{{ choice.label }}</span>
                       <span class="choice__hint">{{ choice.hint }}</span>

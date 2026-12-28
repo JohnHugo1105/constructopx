@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
 import { ApiError } from '../../../core/api/api-error';
@@ -8,7 +9,7 @@ import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
 import { buttonNamed, settle, text, texts, type } from '../../../testing/dom';
 import { signInForTest } from '../../../testing/session-fixture';
-import { projectFixture } from '../../costing/testing/costing-fixtures';
+import { PROJECT_ID, projectFixture } from '../../costing/testing/costing-fixtures';
 import { ProjectContext } from '../../projects/project-context';
 import { ProjectsApi } from '../../projects/projects-api';
 import { Project } from '../../projects/projects.models';
@@ -44,6 +45,7 @@ async function open(options: Options = {}) {
   };
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
       provideHttpClient(),
       provideHttpClientTesting(),
       ProjectContext,
@@ -67,37 +69,64 @@ describe('ScheduleView: the plan', () => {
   it('lists each activity with its dates, percent, budget and a state in words', async () => {
     const { root } = await open();
 
-    expect(texts(root, '.activity .row-card__title')).toEqual([
-      'Foundations',
-      'Masonry walls',
-      'Floor tiles',
+    expect(texts(root, '.activity__name')).toEqual(['Foundations', 'Masonry walls', 'Floor tiles']);
+    // Floor tiles are planned for later: calling them "On track" would say more than is known.
+    expect(texts(root, '.activity app-status-chip')).toEqual(['Done', 'Behind', 'Not started']);
+    expect(texts(root, '.activity__state b')).toEqual(['100% done', '40% done', '0% done']);
+    expect(texts(root.querySelector('.activity')!, '.activity__text p')).toEqual([
+      '1 Sep 2026 to 30 Sep 2026, 30 days',
+      '₱1,000,000.00 budget, Footings',
     ]);
-    expect(texts(root, '.activity app-status-chip')).toEqual(['Done', 'Behind', 'On track']);
-    expect(text(root, '.activity .row-card__meta')).toBe(
-      '1 Sep 2026 to 30 Sep 2026 · 30 days · 100% complete · ₱1,000,000.00 budget',
-    );
   });
 
-  it('sums the plan up in words from the server figures', async () => {
+  it('leads the summary with what is behind, then the plan, from the server figures', async () => {
     const { root } = await open();
 
     expect(texts(root, '.facts__item')).toEqual([
-      '₱1,300,000.00 of work planned by today, of ₱2,200,000.00 budgeted',
       '1 of 3 activities is behind',
+      '₱1,300,000.00 of work planned by today, of ₱2,200,000.00 budgeted',
       "1 budget line (₱200,000.00) is not in any activity, so it is planned evenly over the project's dates.",
     ]);
   });
 
-  it('draws the S-curve with a sentence and the same figures as a table', async () => {
-    const { root } = await open();
+  it('draws plan, work done and spending with a sentence, and the same figures as a table', async () => {
+    const { fixture, root } = await open();
 
-    const chart = root.querySelector('svg.curve__chart')!;
-    expect(chart.getAttribute('role')).toBe('img');
+    const chart = root.querySelector('app-s-curve-chart [role="img"]')!;
     expect(chart.getAttribute('aria-label')).toContain('By today (2 Nov 2026)');
     expect(root.querySelectorAll('polyline')).toHaveLength(3);
-    expect(root.querySelectorAll('.curve__table tbody tr')).toHaveLength(5);
-    expect(text(root, '.curve__table tbody tr:nth-child(3) th')).toBe('2 Nov 2026 (today)');
-    expect(text(root, '.curve__table tbody tr:nth-child(4) td:nth-of-type(2)')).toBe('Not yet');
+    // The amounts of one date, today's to begin with, stand beside the lines.
+    expect(text(root, '.reader b')).toBe('2 Nov 2026 (today)');
+    expect(texts(root, 'app-s-curve-chart .legend dd')).toEqual([
+      '₱1,300,000.00',
+      '₱1,240,000.00',
+      '₱1,180,000.00',
+    ]);
+
+    buttonNamed(root, 'Show as a table').click();
+    await settle(fixture);
+    expect(root.querySelector('polyline')).toBeNull();
+    expect(root.querySelectorAll('app-s-curve-chart tbody tr')).toHaveLength(5);
+    expect(text(root, 'app-s-curve-chart tbody tr:nth-child(3) th')).toBe('2 Nov 2026 (today)');
+    expect(text(root, 'app-s-curve-chart tbody tr:nth-child(4) td:nth-of-type(2)')).toBe('Not yet');
+  });
+
+  it('reads the amounts of another date with the slider, in words for a screen reader too', async () => {
+    const { fixture, root } = await open();
+    const slider = root.querySelector<HTMLInputElement>('.reader input')!;
+    expect(slider.max).toBe('4');
+
+    slider.value = '1';
+    slider.dispatchEvent(new Event('input'));
+    await settle(fixture);
+
+    expect(text(root, '.reader b')).toBe('6 Oct 2026');
+    expect(texts(root, 'app-s-curve-chart .legend dd')).toEqual([
+      '₱1,085,714.29',
+      '₱950,000.00',
+      '₱900,000.00',
+    ]);
+    expect(slider.getAttribute('aria-valuetext')).toContain('6 Oct 2026, Planned ₱1,085,714.29');
   });
 
   it('flags an activity without budget lines and leaves the S-curve out while nothing has weight', async () => {
@@ -141,12 +170,25 @@ describe('ScheduleView: the plan', () => {
 
 describe('ScheduleView: before there is a plan', () => {
   it('explains that the budget comes first when the project has no budget lines', async () => {
-    const { root } = await open({
-      schedule: scheduleFixture({ activities: [], budgetLines: [], usesSchedule: false }),
-    });
+    const schedule = scheduleFixture({ activities: [], budgetLines: [], usesSchedule: false });
+    const { root } = await open({ schedule, permissions: [...PLANNER, Permission.costsWrite] });
 
-    expect(text(root, 'app-empty-state')).toContain('Add the budget before planning the schedule');
+    expect(text(root, 'app-empty-state')).toContain('The budget comes before the schedule');
     expect(root.textContent).not.toContain('Add activity');
+    expect(buttonNamed(root, 'Go to the budget').getAttribute('href')).toBe(
+      `/projects/${PROJECT_ID}/budget`,
+    );
+    TestBed.resetTestingModule();
+
+    // Someone who cannot change the budget is told who can.
+    const planner = await open({ schedule });
+    expect(text(planner.root, 'app-empty-state')).toContain('A cost engineer can add them.');
+    expect(planner.root.querySelector('app-empty-state a')).toBeNull();
+    TestBed.resetTestingModule();
+
+    // Nobody can any more once the project is archived.
+    const archived = await open({ schedule, project: projectFixture({ status: 'Archived' }) });
+    expect(text(archived.root, 'app-empty-state')).not.toContain('can add them');
   });
 
   it('invites a planner to add the first activity', async () => {
@@ -161,10 +203,10 @@ describe('ScheduleView: before there is a plan', () => {
   it('gives a reader the plan without any planning buttons', async () => {
     const { root } = await open({ permissions: READER });
 
-    expect(root.querySelectorAll('.activity')).toHaveLength(3);
+    expect(root.querySelectorAll('.activity__name')).toHaveLength(3);
     expect(root.textContent).not.toContain('Add activity');
     expect(root.textContent).not.toContain('Set baseline');
-    expect(root.querySelector('.activity__actions')).toBeNull();
+    expect(root.querySelector('.activity app-menu')).toBeNull();
   });
 
   it('keeps an archived project read-only and says why', async () => {
@@ -194,7 +236,8 @@ describe('ScheduleView: planning', () => {
     expect(api.setBaseline).toHaveBeenCalledTimes(1);
     expect(api.setBaseline.mock.calls[0]![1]).toHaveLength(3);
     expect(document.querySelector('dialog')).toBeNull();
-    expect(text(root, '.panel-head .text-muted')).toContain('Baseline set 2 Nov 2026');
+    expect(text(root, '.panel__foot')).toContain('Baseline set 2 Nov 2026');
+    expect(text(root, '.panel__foot')).toContain('Set the baseline again');
   });
 
   it('shows a schedule that changed meanwhile as a warning with a way to reload', async () => {
@@ -282,7 +325,9 @@ describe('ScheduleView: planning', () => {
   it('changes an activity with its version, keeping its own lines ticked', async () => {
     const { fixture, root, api } = await open();
 
-    buttonNamed(root, 'Change').click();
+    root.querySelector<HTMLButtonElement>('.activity app-menu button')!.click();
+    await settle(fixture);
+    buttonNamed(root, 'Change dates or budget lines').click();
     await settle(fixture);
     const form = dialog();
     expect(texts(form, '.choice__label')).toEqual(['Footings', 'Site office']);

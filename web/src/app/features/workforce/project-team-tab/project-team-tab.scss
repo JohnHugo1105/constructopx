@@ -2,190 +2,68 @@
   display: block;
 }
 
+// One day at a time: back, the day itself, forward.
 .day-bar {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
+  gap: var(--space-2);
+
+  .btn {
+    flex: none;
+    min-height: var(--field-height);
+    padding-inline: 12px;
+  }
+
+  input {
+    width: 10.5rem;
+  }
+}
+
+// Which part of the project the hours belong to.
+.against {
+  display: flex;
+  flex: 1 1 14rem;
+  align-items: center;
   gap: var(--space-3);
-}
+  max-width: 26rem;
+  white-space: nowrap;
 
-.day-bar__date,
-.day-bar__sub {
-  display: grid;
-  gap: 6px;
-}
-
-.day-bar__date {
-  flex: 1 1 10rem;
-  max-width: 14rem;
-}
-
-.day-bar__sub {
-  flex: 1 1 10rem;
-  max-width: 20rem;
+  .input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 .general {
   display: block;
 }
 
-.sheet {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.sheet__title {
-  font-size: var(--text-lg);
-}
-
-.sheet__list {
-  display: grid;
-  gap: var(--space-3);
-  margin: var(--space-1) 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sheet__list--busy {
-  opacity: 0.7;
-}
-
-// A line of the sheet is a card on a phone: one worker, regular and overtime hours side by side.
-.line {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  background: var(--color-surface);
-}
-
-.line > * {
-  grid-column: 1 / -1;
-}
-
-.line > .line__field {
-  grid-column: auto;
-}
-
-// Hours that are not saved yet stand out by the border colour all round and by the words "Not saved yet".
-.line--draft {
-  border-color: var(--color-brand);
-}
-
-.line--away {
-  background: var(--color-surface-2);
-}
-
-.line--saved {
-  border-color: var(--color-success-border);
-}
-
-.line__who {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-}
-
-.line__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.line__chips:empty {
-  display: none;
-}
-
 .holiday-line {
   margin: 0;
 }
 
-.line__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--color-brand-text);
-  font-size: var(--text-sm);
-  font-weight: 650;
-}
-
-.worked {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  min-width: 0;
-  min-height: var(--touch-target);
-  cursor: pointer;
-
-  input {
-    margin: 0 calc(var(--space-2) * -1) 0 calc(var(--space-3) * -1);
-  }
-}
-
-.worked__text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.worked__name {
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
-.worked__sub {
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-
-.line__field {
-  display: grid;
-  gap: 6px;
-  align-content: start;
-  min-width: 0;
-}
-
-.line__label {
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-
-.line__remarks {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-  min-width: 0;
-
-  .input {
-    width: 100%;
-  }
-}
-
-.line__summary {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.line__hours {
-  font-weight: 600;
-  min-width: 0;
-}
-
-.line__actions {
+// The usual day in one tap, above the names it is about.
+.ask {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  padding: 14px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-md);
 }
 
-.line__error {
-  margin: 0;
+.ask__answers {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+
+  .btn {
+    flex: 1 1 auto;
+  }
 }
 
 .all-done {
@@ -199,15 +77,15 @@
 // The day's save action stays on screen, above the bottom navigation, and sits after the last line so it never covers it.
 .save-bar {
   position: sticky;
-  bottom: calc(var(--bottom-nav-height) + var(--safe-bottom));
+  bottom: var(--bottom-chrome);
   z-index: 5;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-3);
-  margin: 0 calc(var(--space-4) * -1);
-  padding: var(--space-3) var(--space-4);
+  margin: 0 calc(var(--page-gutter) * -1);
+  padding: var(--space-3) var(--page-gutter);
   border-top: 1px solid var(--color-border);
   background: var(--color-surface);
 }
@@ -223,59 +101,25 @@
 }
 
 @media (min-width: 48rem) {
-  // Wider screens lay each line out as a row: who, regular, overtime, remark.
-  .line--draft:not(.line--away),
-  .line--editing {
-    grid-template-columns: minmax(12rem, 1.3fr) minmax(0, 11rem) minmax(0, 11rem) minmax(10rem, 1fr);
-    align-items: start;
+  .ask {
+    padding: 16px 20px;
   }
 
-  .line--draft:not(.line--away) > *,
-  .line--editing > * {
-    grid-column: auto;
+  .ask__answers {
+    flex: none;
+
+    .btn {
+      flex: none;
+    }
   }
 
-  .line--editing > .line__actions,
-  .line--editing > app-api-error-alert {
-    grid-column: 1 / -1;
+  .against {
+    flex: 0 1 22rem;
   }
 
-  .line--saved:not(.line--editing) {
-    grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.6fr);
-    align-items: center;
-  }
-
-  .line--saved:not(.line--editing) .line__actions {
-    flex-wrap: nowrap;
-  }
-
-  .line--saved:not(.line--editing) .line__actions .btn {
-    white-space: nowrap;
-  }
-
-  .line__error {
-    grid-column: 1 / -1;
-  }
-
-  .line--saved:not(.line--editing) > * {
-    grid-column: auto;
-  }
-
-  .line--draft.line--away {
-    grid-template-columns: minmax(12rem, 1fr);
-  }
-
-  .line--draft .line__who,
-  .line--editing .line__who {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-}
-
-@media (min-width: 64rem) {
   .save-bar {
-    bottom: 0;
     margin: 0;
+    padding-inline: 20px;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-2);

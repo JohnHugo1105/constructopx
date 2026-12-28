@@ -9,6 +9,14 @@ export function formatBps(bps: number): string {
   return `${formatScaledDecimal(bps, PERCENT_DECIMALS, { trimZeros: true })}%`;
 }
 
+/** To the nearest whole percent, for a headline or beside a bar: 3325 gives "33%". Work that has started never reads 0%, nor unfinished work 100%. */
+export function formatBpsWhole(bps: number): string {
+  const whole = Math.round(bps / 100);
+  if (bps > 0 && whole === 0) return 'under 1%';
+  if (bps < 10_000 && whole === 100) return '99%';
+  return `${whole}%`;
+}
+
 /** The number alone for an input: 1250 gives "12.5". */
 export function formatBpsInput(bps: number): string {
   return formatScaledDecimal(bps, PERCENT_DECIMALS, { trimZeros: true, group: false });

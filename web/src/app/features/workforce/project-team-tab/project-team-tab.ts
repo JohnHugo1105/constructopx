@@ -14,7 +14,7 @@ import { RouterLink } from '@angular/router';
 import { ToastService } from '../../../core/notifications/toast-service';
 import { Permission } from '../../../core/session/permissions';
 import { SessionState } from '../../../core/session/session-state';
-import { formatDate } from '../../../shared/presentation/business-time';
+import { addDays, formatDate } from '../../../shared/presentation/business-time';
 import { Alert } from '../../../shared/ui/alert/alert';
 import { ApiErrorAlert } from '../../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../../shared/ui/button/button';
@@ -22,22 +22,21 @@ import { Control } from '../../../shared/ui/form-field/control';
 import { ConfirmDialog } from '../../../shared/ui/dialog/confirm-dialog';
 import { EmptyState } from '../../../shared/ui/empty-state/empty-state';
 import { Icon } from '../../../shared/ui/icon/icon';
-import { Menu } from '../../../shared/ui/menu/menu';
 import { Skeleton } from '../../../shared/ui/skeleton/skeleton';
 import { StatusChip } from '../../../shared/ui/status-chip/status-chip';
-import { Viewport } from '../../../shared/ui/viewport/viewport';
 import { ProjectContext } from '../../projects/project-context';
 import { TeamTimeClockNotice } from '../../timeclock/team-time-clock-notice';
 import { AttendanceSheetState } from '../attendance-sheet-state';
-import { dayTypeChip, holidayLine, hoursWords } from '../attendance-sheet';
-import { HoursField } from '../hours-field';
+import { holidayLine, hoursWords } from '../attendance-sheet';
 import { VoidAttendanceDialog } from '../void-attendance-dialog';
 import { AttendanceEntry } from '../workforce.models';
+import { CrewRecorded } from './crew-recorded';
+import { CrewToRecord } from './crew-to-record';
 
 /**
- * The Team tab of a project: a daily attendance sheet for the crew posted here. People who may record attendance fill in a day
- * and save it in one step; everyone else sees who worked and for how long. An archived project is read-only. Hours only: pay
- * never appears here.
+ * A project's crew on one day. People who may record attendance are first asked whether everyone worked a full day, which records the usual
+ * day in one tap; otherwise they change only who was different and save the day in one step. Everyone else sees who worked and for how
+ * long. An archived project is read-only. Hours only: pay never appears here.
  */
 @Component({
   selector: 'app-project-team-tab',
@@ -48,10 +47,10 @@ import { AttendanceEntry } from '../workforce.models';
     Button,
     Control,
     ConfirmDialog,
+    CrewRecorded,
+    CrewToRecord,
     EmptyState,
-    HoursField,
     Icon,
-    Menu,
     Skeleton,
     StatusChip,
     VoidAttendanceDialog,
@@ -69,7 +68,6 @@ export class ProjectTeamTab {
   private readonly unsaved = computed(() => this.state.edited() || this.state.editing() !== null);
   readonly canLeave = protectUnsavedWork(this.unsaved);
   protected readonly context = inject(ProjectContext);
-  protected readonly viewport = inject(Viewport);
   private readonly session = inject(SessionState);
   private readonly toast = inject(ToastService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -79,7 +77,6 @@ export class ProjectTeamTab {
   protected readonly canRecord = computed(
     () => this.session.can(Permission.attendanceWrite) && !this.context.isArchived(),
   );
-  protected readonly canManageWorkers = this.session.permit(Permission.workforceManage);
 
   protected readonly dayLabel = computed(() => formatDate(this.state.date()));
   protected readonly removing = signal<AttendanceEntry | null>(null);
@@ -95,24 +92,41 @@ export class ProjectTeamTab {
     return `${count} recorded: ${hoursWords(sheet.totalRegularHours, sheet.totalOvertimeHours)}`;
   });
 
-  /** The saved entries, each with its words worked out so the template only prints them. */
-  protected readonly entries = computed(() =>
-    (this.state.sheet()?.entries ?? []).map((entry) => ({
-      entry,
-      hours: hoursWords(entry.regularHours, entry.overtimeHours, entry.nightHours),
-      place: entry.subProjectName,
-      editable: this.canRecord() && !entry.isLocked,
-      // A rest day or holiday for this worker, as the server decided it; nothing on an ordinary day.
-      day: dayTypeChip(entry.dayType),
-    })),
-  );
+  protected readonly entries = computed(() => this.state.sheet()?.entries ?? []);
+
+  /** The day the person chose to go through one worker at a time. */
+  private readonly listedDay = signal<string | null>(null);
+
+  /**
+   * The question that records the usual day in one tap. It is asked only while its answer would be true to the lines: nothing changed yet,
+   * nobody marked as away, no earlier typing offered back and nothing refused.
+   */
+  protected readonly asking = computed(() => {
+    const rows = this.state.rows();
+    const first = rows[0];
+    if (!first || !this.canRecord() || this.listedDay() === this.state.date()) return null;
+    if (this.state.edited() || this.state.notWorking() > 0 || this.state.draft.offer()) return null;
+    if (this.state.general().length > 0 || this.state.error() || this.state.problems().size > 0)
+      return null;
+    if (rows.length === 1)
+      return {
+        title: `Did ${first.name} work a full day?`,
+        yes: 'Yes, a full day',
+        no: 'Enter the hours',
+      };
+    const others = this.entries().length > 0;
+    return {
+      title: `Did everyone${others ? ' else' : ''} work a full day?`,
+      yes: `Yes, a full day for ${others ? 'the other' : 'all'} ${rows.length}`,
+      no: 'Record one by one',
+    };
+  });
 
   /** The company holiday on the day, in one chip; nothing on an ordinary day. */
   protected readonly holiday = computed(() => {
     const sheet = this.state.sheet();
     return sheet ? holidayLine(sheet) : null;
   });
-  protected readonly anyLocked = computed(() => this.entries().some((item) => item.entry.isLocked));
 
   protected readonly crewLabel = computed(() => {
     // A person who cannot record is told once that nothing is recorded; the names below are the crew, not a list of jobs.
@@ -149,9 +163,22 @@ export class ProjectTeamTab {
   }
 
   protected today(): void {
-    const date = this.state.today();
+    this.go(this.state.today());
+  }
+
+  /** One day back or forward. */
+  protected step(days: number): void {
+    const date = addDays(this.state.date(), days);
+    if (date && date <= this.state.today()) this.go(date);
+  }
+
+  private go(date: string): void {
     if (this.state.edited()) this.pendingDay.set({ date, input: null });
     else this.state.setDate(date);
+  }
+
+  protected oneByOne(): void {
+    this.listedDay.set(this.state.date());
   }
 
   protected subProjectChosen(event: Event): void {
@@ -192,15 +219,8 @@ export class ProjectTeamTab {
 
   protected removed(): void {
     this.removing.set(null);
+    this.state.cancelEdit();
     this.state.reload();
     this.toast.success('Entry voided.');
-  }
-
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
-
-  protected remarksTyped(event: Event): string {
-    return (event.target as HTMLInputElement).value;
   }
 }

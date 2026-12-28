@@ -156,7 +156,7 @@ const SERVER_FIELD_NAMES = { rateMinor: 'rate' } as const;
             >
               <div class="choice-list">
                 <label class="choice">
-                  <input type="radio" formControlName="rateUnit" value="Daily" />
+                  <input type="radio" name="rateUnit" formControlName="rateUnit" value="Daily" />
                   <span class="choice__text">
                     <span class="choice__label">Per day</span>
                     <span class="choice__hint"
@@ -165,7 +165,7 @@ const SERVER_FIELD_NAMES = { rateMinor: 'rate' } as const;
                   </span>
                 </label>
                 <label class="choice">
-                  <input type="radio" formControlName="rateUnit" value="Hourly" />
+                  <input type="radio" name="rateUnit" formControlName="rateUnit" value="Hourly" />
                   <span class="choice__text">
                     <span class="choice__label">Per hour</span>
                     <span class="choice__hint">Paid for each hour worked.</span>

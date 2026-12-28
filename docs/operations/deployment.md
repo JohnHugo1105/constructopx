@@ -55,10 +55,10 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
    **Open the site through its `https` address** (the TLS proxy in front of the web container, which must send `X-Forwarded-Proto`).
    Over plain `http` the page loads, but sign-in, setup and every save are refused with "Open the secure address", because the
    session and anti-forgery cookies are issued over `https` only.
-5. Decide which paid features to offer. A new company starts with the core tools (projects, budget and costs, dashboard, workers,
+5. Decide which paid features to offer. A new company starts with the core tools (Today, projects, budget and costs, workers,
    tasks, documents, administration). Purchasing, Stock, Payroll, Billing, Subcontracts, Planning, Shop and Cash stay closed, and the
    subscription page shows "Price pending", until the operator sets a monthly price and payment instructions: copy
-   `deploy/api.env.example` to `deploy/api.env`, fill it in and restart the API. (The optional file needs Docker Compose 2.24 or later.) A company then requests a plan on Administration >
+   `deploy/api.env.example` to `deploy/api.env`, fill it in and restart the API. (The optional file needs Docker Compose 2.24 or later.) A company then requests a plan on Company >
    Subscription, and the operator confirms the payment with `confirm-plan`
    ([subscriptions runbook](modular-subscriptions.md#confirm-an-offline-payment)). Nothing is charged or switched on automatically.
 
@@ -75,7 +75,7 @@ client ──TLS──> reverse proxy / load balancer ──> web (nginx: static
 5. **Check**: `GET /health/live` 200; `GET /health/ready` 200 (`database: ok`, `migrations: current`); `GET /health/version` shows
    the SHA you deployed, and so does `/version.json` on the web server. A deploy is healthy only when both report the commit that was
    deployed.
-6. **Restore traffic and smoke test** the verified candidate: sign in, open the dashboard, open a project.
+6. **Restore traffic and smoke test** the verified candidate: sign in, see that Today shows what waits for you, open a project.
 7. **Record**: SHA, who approved, when (UTC), the migration decision, and the previous tags for rollback.
 
 ## Rollback
@@ -104,7 +104,7 @@ it, every restart signs everyone out and the API logs a warning. With more than 
 `/var/lib/constructopx/files`; empty means file storage is not set up, uploads are refused in plain words and people add links instead.
 With more than one API instance, point them all at one shared folder), `FileStorage__MaxFileMegabytes` (default 25),
 `FileStorage__AllowedExtensions` (optional, narrows the built-in list) and `FileStorage__UploadsEnabled` (default true; set false to stop
-uploads in an emergency, files already stored still download). The Administration > System readiness page shows whether file storage works.
+uploads in an emergency, files already stored still download). The Company > Setup check page shows whether file storage works.
 The bundled web container (`deploy/web/nginx.conf`) accepts requests up to 2 MB everywhere except the two upload routes (a new document
 and a new version), which accept up to 26 MB so that the default 25 MB file fits. **If you raise `FileStorage__MaxFileMegabytes`, raise
 `client_max_body_size` on that upload location to the new limit plus 1 MB**, or nginx refuses a large file with its own error page before the

@@ -65,7 +65,10 @@ async function open(options: Options = {}) {
           {
             path: 'projects/:id',
             component: ProjectDetailPage,
-            children: [{ path: '', component: Overview }],
+            children: [
+              { path: '', component: Overview },
+              { path: 'budget', component: Overview },
+            ],
           },
           { path: 'projects', component: Overview },
         ],
@@ -87,7 +90,8 @@ async function open(options: Options = {}) {
   return { harness, root: harness.fixture.nativeElement as HTMLElement, get, transition, archive };
 }
 
-const actionsOf = (root: HTMLElement) => root.querySelector<HTMLElement>('.summary__actions');
+const actionsOf = (root: HTMLElement) => root.querySelector<HTMLElement>('app-project-actions');
+const chipOf = (root: HTMLElement) => text(root, 'app-project-actions app-status-chip');
 const openMore = async (harness: RouterTestingHarness, root: HTMLElement) => {
   buttonNamed(root, 'More').click();
   await settle(harness.fixture);
@@ -97,13 +101,11 @@ describe('ProjectDetailPage lifecycle actions', () => {
   it('leads with the one next step and folds the rest under More', async () => {
     const { harness, root } = await open();
 
-    expect(text(root, '.summary__info')).toContain('Planning');
-    expect(text(root, '.summary__info')).toContain('Acme Realty · Cebu');
+    expect(chipOf(root)).toBe('Planning');
     expect(texts(actionsOf(root)!, '.btn')).toEqual(['Start project', 'More']);
 
     await openMore(harness, root);
-    // On a phone the main action also sits first in the menu (the header keeps one line); wide screens show it as the button.
-    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Start project', 'Archive project']);
+    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Archive project']);
   });
 
   it('starts the project with the version it loaded, then offers the next step', async () => {
@@ -114,10 +116,11 @@ describe('ProjectDetailPage lifecycle actions', () => {
     await settle(harness.fixture);
 
     expect(transition).toHaveBeenCalledWith('p1', 'start', 7);
-    expect(text(root, '.summary__info')).toContain('Active');
+    // "Active" is what a project normally is, so it no longer says its state.
+    expect(chipOf(root)).toBe('');
     expect(texts(actionsOf(root)!, '.btn')).toEqual(['Mark completed', 'More']);
     await openMore(harness, root);
-    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Mark completed', 'Put on hold', 'Archive project']);
+    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Put on hold', 'Archive project']);
   });
 
   it('asks before marking a project completed, saying what stays possible, and does nothing until confirmed', async () => {
@@ -130,7 +133,7 @@ describe('ProjectDetailPage lifecycle actions', () => {
 
     expect(transition).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain('Mark Harbour Tower completed?');
-    expect(document.body.textContent).toContain('Costs and bills can still be voided, but nothing new can be recorded.');
+    expect(document.body.textContent).toContain('Late costs and bills can still be recorded.');
     const confirm = Array.from(document.querySelectorAll<HTMLElement>('app-confirm-dialog button')).find((button) => button.textContent?.trim() === 'Mark completed')!;
     confirm.click();
     await settle(harness.fixture);
@@ -185,10 +188,29 @@ describe('ProjectDetailPage lifecycle actions', () => {
     expect(text(root, 'app-api-error-alert')).not.toMatch(/409|rule_violation/);
   });
 
+  it('keeps saying the state on every other tab, where the actions are not', async () => {
+    const onHold = { ...planning, status: 'OnHold' as const };
+    const { harness, root } = await open({ project: onHold });
+    await harness.navigateByUrl('/projects/p1/budget');
+    await settle(harness.fixture);
+
+    expect(actionsOf(root)).toBeNull();
+    expect(text(root, 'app-page-header app-status-chip')).toBe('On hold');
+    TestBed.resetTestingModule();
+
+    // A running project is what one expects, so nothing is said about it.
+    const running = await open({ project: { ...planning, status: 'Active' as const } });
+    await running.harness.navigateByUrl('/projects/p1/budget');
+    await settle(running.harness.fixture);
+    expect(running.root.querySelector('app-page-header app-status-chip')).toBeNull();
+  });
+
   it('offers no actions to someone who cannot manage projects', async () => {
     const { root } = await open({ permissions: [Permission.projectsRead] });
 
-    expect(actionsOf(root)).toBeNull();
+    expect(texts(actionsOf(root)!, '.btn')).toEqual([]);
+    // The state is still theirs to see.
+    expect(chipOf(root)).toBe('Planning');
     expect(root.textContent).not.toContain('Start project');
   });
 });
@@ -198,16 +220,9 @@ describe('ProjectDetailPage tabs', () => {
     const full = await open();
     expect(texts(full.root, '.tab')).toEqual([
       'Overview',
-      'Budget',
+      'Money',
       'Progress',
-      'Changes',
-      'Costs',
-      'Purchases',
-      'Subcontracts',
-      'Billing',
-      'Team',
-      'Stock',
-      'Diary',
+      'Site',
       'Documents',
     ]);
     TestBed.resetTestingModule();
@@ -245,16 +260,27 @@ describe('ProjectDetailPage archived project', () => {
   };
 
   it('says it is read-only and offers to restore it', async () => {
-    const { harness, root } = await open({ project: archived });
+    const { root } = await open({ project: archived });
 
     expect(text(root, 'app-alert')).toContain('This project is archived');
     expect(text(root, 'app-alert')).toContain(
       'It is read-only (finished project). Restore it to make changes.',
     );
-    expect(texts(actionsOf(root)!, '.btn')).toEqual(['Restore project', 'More']);
-    await openMore(harness, root);
-    expect(texts(root, '.menu__panel .menu__item')).toEqual(['Restore project']);
-    expect(harness.fixture.componentInstance).toBeTruthy();
+    // One thing can be done with it, so there is no "More" to open.
+    expect(texts(actionsOf(root)!, '.btn')).toEqual(['Restore project']);
+  });
+
+  it('says on another tab where it is restored, and to others who can do it', async () => {
+    const { harness, root } = await open({ project: archived });
+    await harness.navigateByUrl('/projects/p1/budget');
+    await settle(harness.fixture);
+    expect(text(root, 'app-alert')).toContain('To make changes, restore it on its Overview.');
+    expect(root.querySelector('app-alert a')!.getAttribute('href')).toBe('/projects/p1');
+    TestBed.resetTestingModule();
+
+    const reader = await open({ project: archived, permissions: [Permission.projectsRead] });
+    expect(text(reader.root, 'app-alert')).toContain('A project manager can restore it.');
+    expect(text(reader.root, 'app-alert')).not.toContain('Restore it to make changes.');
   });
 
   it('gives the other reason in the banner', async () => {

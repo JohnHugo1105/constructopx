@@ -29,8 +29,9 @@ public sealed record ReceivingOrderFilter(Guid? ProjectId, string? Search, DateO
 // ---- DTOs -------------------------------------------------------------------------------------------------------------------
 
 /// <param name="DeliveryState">NotReceived or PartlyReceived: an order with nothing left to receive is not listed.</param>
+/// <param name="FirstLine">The description of the first line, so the list says what is coming and not only a number.</param>
 public sealed record ReceivingOrderListItemDto(Guid Id, string Number, string SupplierName, string ProjectName, string? SubProjectName, DateOnly? ExpectedDate,
-    string DeliveryState, int Version);
+    string DeliveryState, int Version, string? FirstLine = null, int LineCount = 0);
 
 /// <summary>A page of the orders awaiting delivery. <paramref name="OrderCount"/> is how many orders wait in all, across every page.</summary>
 public sealed record ReceivingOrderPageDto(IReadOnlyList<ReceivingOrderListItemDto> Items, int OrderCount, int Page, int PageSize);

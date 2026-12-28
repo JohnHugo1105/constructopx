@@ -82,7 +82,7 @@ function reasonRequiredForStatus(control: AbstractControl): ValidationErrors | n
             <div class="choice-list">
               @for (choice of choices(); track choice.status) {
                 <label class="choice">
-                  <input type="radio" formControlName="status" [value]="choice.status" />
+                  <input type="radio" name="status" formControlName="status" [value]="choice.status" />
                   <span class="choice__text">
                     <span class="choice__label">{{ labels[choice.status].label }}</span>
                     <span class="choice__hint">{{ choice.help }}</span>

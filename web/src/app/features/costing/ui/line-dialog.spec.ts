@@ -228,8 +228,8 @@ describe('LineDialog adding a budget line', () => {
     ).map((option) => option.textContent!.replace(/\s+/g, ' ').trim());
     expect(options).toEqual([
       'Choose a work item',
-      '3100 · Concrete Forms and Accessories',
-      '3300 · Cast-In-Place Concrete',
+      '3100 Concrete Forms and Accessories',
+      '3300 Cast-In-Place Concrete',
       'Use a custom code',
     ]);
     expect(root.querySelector('[formControlName="subScope"]')).toBeNull();

@@ -17,307 +17,297 @@
   }
   @case ('ready') {
     @if (summary(); as info) {
-      <div class="stack" [attr.aria-busy]="state.refreshing()">
-        <div class="head">
-          <div class="head__info">
-            <app-status-chip
-              [label]="info.status.label"
-              [tone]="info.status.tone"
-              [icon]="info.status.icon"
-            />
-            <p class="head__workers">{{ info.workers }}</p>
-          </div>
+      <div class="stack stack--flow" [attr.aria-busy]="state.refreshing()">
+        @if (steps(); as way) {
+          <app-steps label="Where this payroll is" [steps]="way" />
+        }
 
-          <div class="head__actions">
-            @if (actions().approve) {
-              <button appButton variant="primary" type="button" (click)="approving.set(true)">
-                Approve payroll
-              </button>
-            } @else if (actions().approverNote && canRun()) {
-              <button appButton variant="primary" type="button" (click)="copyLinkForAccountant()">
-                Copy link for an accountant
-              </button>
-            }
-            @if (actions().exportRegister) {
-              <a appButton [href]="info.exportUrl" download>Export register</a>
-            }
-            @if (info.status.label === 'Approved') {
-              <a appButton [routerLink]="['/payroll', state.run().id, 'payslips']">Payslips</a>
-            }
-            @if (actions().void) {
-              <app-menu label="More" ariaLabel="More payroll actions" align="end">
-                <button
-                  type="button"
-                  class="menu__item menu__item--danger"
-                  (click)="voiding.set(true)"
+        <div class="split">
+          <div class="stack split__lead">
+            <section class="panel" aria-label="What this payroll pays">
+              <div class="panel__body verdict">
+                <div class="cluster">
+                  <app-status-chip
+                    [label]="info.status.label"
+                    [tone]="info.status.tone"
+                    [icon]="info.status.icon"
+                  />
+                  <span class="text-muted">Net pay for {{ info.workers }}</span>
+                </div>
+                <p class="verdict__amount">{{ info.net }}</p>
+                <dl class="sum-list">
+                  <div>
+                    <dt>Gross pay</dt>
+                    <dd>{{ info.gross }}</dd>
+                  </div>
+                  <div>
+                    <dt>Deductions</dt>
+                    <dd>{{ info.deductions }}</dd>
+                  </div>
+                </dl>
+                @if (info.meaning) {
+                  <p class="text-muted meaning">{{ info.meaning }}</p>
+                }
+                @if (info.voidReason) {
+                  <p class="verdict__reason">Reason: {{ info.voidReason }}</p>
+                }
+                @if (hasSteps() && viewport.isDesktop()) {
+                  <div class="verdict__steps"><ng-container [ngTemplateOutlet]="actionList" /></div>
+                }
+              </div>
+            </section>
+
+            @if (differenceNote(); as owed) {
+              <app-alert tone="info" title="Some 13th-month pay is still owed">
+                {{ owed.text }}
+                <a
+                  appButton
+                  alertActions
+                  routerLink="/payroll/thirteenth-month"
+                  [queryParams]="{ year: owed.year }"
+                  >Prepare 13th-month pay</a
                 >
-                  Void payroll
-                </button>
-              </app-menu>
+              </app-alert>
             }
-          </div>
-        </div>
-
-        @if (info.history.length > 0) {
-          <p class="text-muted text-small head__history">
-            @for (entry of info.history; track entry) {
-              <span>{{ entry }}</span>
-            }
-          </p>
-        }
-
-        @if (info.voidReason) {
-          <app-alert tone="warning" title="This payroll was voided">
-            Reason: {{ info.voidReason }}.
-            {{
-              thirteenthMonth()
-                ? 'Its workers can be included in a new 13th-month payroll.'
-                : 'Its attendance is free to be paid in a new payroll.'
-            }}
-          </app-alert>
-        }
-
-        @if (actions().approverNote) {
-          <app-alert tone="info" title="An accountant approves payroll">
-            @if (canRun()) {
-              You can enter deductions and check the figures. Once they look right, ask an
-              accountant to approve this payroll.
-            } @else {
-              This payroll is waiting for an accountant to approve it.
-            }
-          </app-alert>
-        }
-
-        <dl class="totals">
-          <div class="totals__item totals__item--net">
-            <dt>Net pay</dt>
-            <dd class="money">{{ info.net }}</dd>
-          </div>
-          <div class="totals__item">
-            <dt>Gross pay</dt>
-            <dd class="money">{{ info.gross }}</dd>
-          </div>
-          <div class="totals__item">
-            <dt>Deductions</dt>
-            <dd class="money">{{ info.deductions }}</dd>
-          </div>
-        </dl>
-
-        @if (holidayNote(); as note) {
-          <p class="text-muted text-small setup-line">{{ note }}</p>
-        }
-        @if (archivedNote(); as note) {
-          <p class="text-muted text-small setup-line">{{ note }}</p>
-        }
-        @if (differenceNote(); as owed) {
-          <app-alert tone="info" title="Some 13th-month pay is still owed">
-            {{ owed.text }}
-            <a appButton routerLink="/payroll/thirteenth-month" [queryParams]="{ year: owed.year }"
-              >Prepare 13th-month pay</a
-            >
-          </app-alert>
-        }
-        @if (setupLines().length > 0) {
-          <app-alert tone="warning" title="Some contributions are not calculated">
-            @for (setup of setupLines(); track setup) {
-              <p class="setup-line">{{ setup }}</p>
-            }
-          </app-alert>
-        }
-
-        @if (remit(); as owed) {
-          <section class="card remit" aria-labelledby="remit-heading">
-            <div class="panel-head">
-              <h2 id="remit-heading" class="card__title">
-                {{
-                  setupLines().length > 0
-                    ? 'Calculated contributions and tax'
-                    : 'Contributions and tax to remit'
-                }}
-              </h2>
-              @if (canRecalculate()) {
-                <button appButton type="button" (click)="recalculating.set(true)">
-                  Recalculate
-                </button>
-              }
-            </div>
-            <ul class="remit__list">
-              @for (agency of owed.agencies; track agency.key) {
-                <li class="remit__row">
-                  <span class="remit__who">
-                    <strong>{{ agency.label }}</strong>
-                    <span class="text-muted text-small">
-                      From pay <span class="money">{{ agency.employee }}</span>
-                      @if (agency.employer) {
-                        · employer adds <span class="money">{{ agency.employer }}</span>
-                      }
-                      · {{ agency.workers }}
-                    </span>
-                  </span>
-                  <span class="money remit__amount">{{ agency.toRemit }}</span>
-                </li>
-              }
-            </ul>
-            <p class="remit__total">
-              <span>Total to remit</span><span class="money">{{ owed.total }}</span>
-            </p>
             @if (setupLines().length > 0) {
-              <p class="text-muted text-small">
-                Amounts you typed in by hand for an agency without a table are not in these totals.
-                Add them to what you remit.
-              </p>
+              <app-alert tone="warning" title="Some contributions are not calculated">
+                @for (setup of setupLines(); track setup) {
+                  <p>{{ setup }}</p>
+                }
+                @if (canSetUp()) {
+                  <a appButton alertActions routerLink="/payroll/statutory">Set up the tables</a>
+                }
+              </app-alert>
             }
-            @if (info.draft) {
-              <details class="help">
-                <summary>How are monthly amounts worked out?</summary>
-                <p class="text-muted text-small">
-                  Monthly tables use this run's pay times the pay runs a month, as an estimate of
-                  the month's pay. Open a worker's details to adjust an amount.
-                </p>
+
+            @if (remit(); as owed) {
+              <details class="fold">
+                <summary>
+                  {{
+                    info.voided || setupLines().length > 0
+                      ? 'Contributions and tax worked out'
+                      : 'Contributions and tax to remit'
+                  }}
+                  <span class="fold__answer">{{ owed.total }}</span>
+                </summary>
+                <div class="fold__body stack">
+                  <dl class="sum-list">
+                    @for (agency of owed.agencies; track agency.key) {
+                      <div>
+                        <dt>
+                          <b class="agency">{{ agency.label }}</b>
+                          <span class="text-small">{{ agency.from }}</span>
+                        </dt>
+                        <dd>{{ agency.toRemit }}</dd>
+                      </div>
+                    }
+                    <div class="sum-list__total">
+                      <dt>{{ info.voided ? 'Total' : 'Total to remit' }}</dt>
+                      <dd>{{ owed.total }}</dd>
+                    </div>
+                  </dl>
+                  @if (setupLines().length > 0) {
+                    <p class="text-muted text-small">
+                      Amounts you typed in by hand for an agency without a table are not in these
+                      totals. Add them to what you remit.
+                    </p>
+                  }
+                  @if (info.draft) {
+                    <details class="help">
+                      <summary>How are monthly amounts worked out?</summary>
+                      <p class="text-muted text-small">
+                        Monthly tables use this run's pay times the pay runs a month, as an estimate
+                        of the month's pay. Open a worker's details to adjust an amount.
+                      </p>
+                    </details>
+                  }
+                </div>
               </details>
             }
-          </section>
-        } @else if (canRecalculate()) {
-          <p>
-            <button appButton type="button" (click)="recalculating.set(true)">
-              Recalculate payroll
-            </button>
-          </p>
-        }
+          </div>
 
-        <section aria-labelledby="lines-heading" class="lines">
-          <h2 id="lines-heading" class="lines__title">Pay by worker</h2>
-
-          @if (viewport.isTablet()) {
-            <div class="table-wrap" role="region" aria-label="Pay by worker" tabindex="0">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Worker</th>
-                    <th scope="col">Hours</th>
-                    <th scope="col" class="num">Gross pay</th>
-                    <th scope="col" class="num">Deductions</th>
-                    <th scope="col" class="num">Net pay</th>
-                    <th scope="col"><span class="visually-hidden">Details</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  @for (item of lines(); track item.id) {
-                    <tr>
-                      <th scope="row">
-                        {{ item.name }}
-                        <span class="cell-sub">{{ item.sub }}</span>
-                      </th>
-                      <td>{{ item.hours }}</td>
-                      <td class="num">{{ item.gross }}</td>
-                      <td class="num">
-                        {{ item.deductions }}
-                        @if (actions().editDeductions) {
-                          <button
-                            appButton
-                            variant="ghost"
-                            type="button"
-                            class="cell-action"
-                            (click)="editing.set(item.line)"
-                          >
-                            Edit deductions
-                          </button>
+          <div class="stack">
+            <section class="panel" aria-labelledby="lines-heading">
+              <div class="panel__head">
+                <h2 id="lines-heading" class="panel__title">Pay by worker</h2>
+              </div>
+              @if (viewport.isTablet()) {
+                <div class="table-wrap" role="region" aria-label="Pay by worker" tabindex="0">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Worker</th>
+                        <th scope="col">{{ thirteenthMonth() ? 'Worked out from' : 'Hours' }}</th>
+                        <th scope="col" class="num">Gross pay</th>
+                        <th scope="col" class="num">Deductions</th>
+                        <th scope="col" class="num">Net pay</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (item of lines(); track item.id) {
+                        <tr>
+                          <th scope="row">
+                            <button
+                              type="button"
+                              class="open-line"
+                              [attr.aria-expanded]="isOpen(item.id)"
+                              [attr.aria-controls]="'detail-' + item.id"
+                              (click)="toggle(item.id)"
+                            >
+                              {{ item.name }}
+                              <app-icon name="chevron-down" [size]="18" />
+                            </button>
+                            <span class="cell-sub">{{ item.sub }}</span>
+                          </th>
+                          <td>{{ item.hours }}</td>
+                          <td class="num">{{ item.gross }}</td>
+                          <td class="num">
+                            {{ item.deductions }}
+                            @if (actions().editDeductions) {
+                              <button
+                                type="button"
+                                class="text-link edit-line"
+                                [attr.aria-label]="'Edit deductions of ' + item.name"
+                                (click)="editing.set(item.line)"
+                              >
+                                Edit
+                              </button>
+                            }
+                          </td>
+                          <td class="num">
+                            <b>{{ item.net }}</b>
+                          </td>
+                        </tr>
+                        @if (isOpen(item.id)) {
+                          <tr class="detail-row">
+                            <td colspan="5" [id]="'detail-' + item.id">
+                              <app-payroll-line-detail
+                                [item]="item"
+                                [canAdjust]="actions().editDeductions"
+                                (adjust)="adjusting.set({ line: item.line, deduction: $event })"
+                              />
+                            </td>
+                          </tr>
                         }
-                      </td>
-                      <td class="num">{{ item.net }}</td>
-                      <td class="actions">
-                        <button
-                          appButton
-                          variant="ghost"
-                          type="button"
-                          [attr.aria-expanded]="isOpen(item.id)"
-                          [attr.aria-controls]="'detail-' + item.id"
-                          (click)="toggle(item.id)"
-                        >
-                          <app-icon
-                            [name]="isOpen(item.id) ? 'chevron-down' : 'chevron-right'"
-                            [size]="18"
-                          />
-                          {{ isOpen(item.id) ? 'Hide details' : 'Show details' }}
-                        </button>
-                      </td>
-                    </tr>
-                    @if (isOpen(item.id)) {
-                      <tr class="detail-row">
-                        <td colspan="6" [id]="'detail-' + item.id">
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              } @else {
+                <ul class="rows">
+                  @for (item of lines(); track item.id) {
+                    <li>
+                      <button
+                        type="button"
+                        class="list-row list-row--plain"
+                        [attr.aria-expanded]="isOpen(item.id)"
+                        [attr.aria-controls]="'detail-' + item.id"
+                        (click)="toggle(item.id)"
+                      >
+                        <span class="list-row__text">
+                          <span class="list-row__title">{{ item.name }}</span>
+                          <span class="list-row__sub">{{ item.hours }}</span>
+                        </span>
+                        <span class="list-row__end">
+                          <b>{{ item.net }}</b>
+                          @if (item.line.deductionsMinor > 0) {
+                            <span class="list-row__note">after {{ item.deductions }} off</span>
+                          }
+                        </span>
+                      </button>
+                      @if (isOpen(item.id)) {
+                        <div class="list-fold__body" [id]="'detail-' + item.id">
+                          <p class="text-muted text-small">{{ item.sub }}</p>
+                          <dl class="sum-list">
+                            <div>
+                              <dt>Gross pay</dt>
+                              <dd>{{ item.gross }}</dd>
+                            </div>
+                            <div>
+                              <dt>Deductions</dt>
+                              <dd>{{ item.taken }}</dd>
+                            </div>
+                            <div class="sum-list__total">
+                              <dt>Net pay</dt>
+                              <dd>{{ item.net }}</dd>
+                            </div>
+                          </dl>
+                          @if (actions().editDeductions) {
+                            <p>
+                              <button
+                                appButton
+                                type="button"
+                                [attr.aria-label]="'Edit deductions of ' + item.name"
+                                (click)="editing.set(item.line)"
+                              >
+                                Edit deductions
+                              </button>
+                            </p>
+                          }
                           <app-payroll-line-detail
                             [item]="item"
                             [canAdjust]="actions().editDeductions"
                             (adjust)="adjusting.set({ line: item.line, deduction: $event })"
                           />
-                        </td>
-                      </tr>
-                    }
+                        </div>
+                      }
+                    </li>
                   }
-                </tbody>
-              </table>
-            </div>
-          } @else {
-            <ul class="card-list">
-              @for (item of lines(); track item.id) {
-                <li class="row-card">
-                  <div class="row-card__head">
-                    <div class="line__who">
-                      <p class="row-card__title">{{ item.name }}</p>
-                      <p class="text-muted text-small">{{ item.sub }}</p>
-                    </div>
-                  </div>
-                  <p class="text-small">{{ item.hours }}</p>
-                  <dl class="line__figures">
-                    <div>
-                      <dt>Gross pay</dt>
-                      <dd class="money">{{ item.gross }}</dd>
-                    </div>
-                    <div>
-                      <dt>Deductions</dt>
-                      <dd class="money">{{ item.deductions }}</dd>
-                    </div>
-                    <div class="line__net">
-                      <dt>Net pay</dt>
-                      <dd class="money">{{ item.net }}</dd>
-                    </div>
-                  </dl>
-                  <div class="line__actions">
-                    @if (actions().editDeductions) {
-                      <button appButton type="button" (click)="editing.set(item.line)">
-                        Edit deductions
-                      </button>
-                    }
-                    <button
-                      appButton
-                      variant="ghost"
-                      type="button"
-                      [attr.aria-expanded]="isOpen(item.id)"
-                      [attr.aria-controls]="'detail-' + item.id"
-                      (click)="toggle(item.id)"
-                    >
-                      <app-icon
-                        [name]="isOpen(item.id) ? 'chevron-down' : 'chevron-right'"
-                        [size]="18"
-                      />
-                      {{ isOpen(item.id) ? 'Hide details' : 'Show details' }}
-                    </button>
-                  </div>
-                  @if (isOpen(item.id)) {
-                    <div [id]="'detail-' + item.id">
-                      <app-payroll-line-detail
-                        [item]="item"
-                        [canAdjust]="actions().editDeductions"
-                        (adjust)="adjusting.set({ line: item.line, deduction: $event })"
-                      />
-                    </div>
-                  }
-                </li>
+                </ul>
               }
-            </ul>
-          }
-        </section>
+              @for (note of notes(); track note) {
+                <p class="rows__note">{{ note }}</p>
+              }
+            </section>
+
+            @if (info.history.length > 0) {
+              <ul class="history text-muted text-small">
+                @for (entry of info.history; track entry) {
+                  <li>{{ entry }}</li>
+                }
+              </ul>
+            }
+          </div>
+        </div>
+
+        @if (hasSteps() && !viewport.isDesktop()) {
+          <div class="action-bar"><ng-container [ngTemplateOutlet]="actionList" /></div>
+        }
       </div>
+
+      <ng-template #actionList>
+        @if (actions().approve) {
+          <button appButton variant="primary" type="button" (click)="approving.set(true)">
+            Approve payroll
+          </button>
+        } @else if (actions().approverNote && canRun()) {
+          <button appButton variant="primary" type="button" (click)="copyLinkForAccountant()">
+            Copy link for an accountant
+          </button>
+        }
+        @if (actions().exportRegister) {
+          <a appButton [href]="info.exportUrl" download>Export register</a>
+          <a appButton [routerLink]="['/payroll', state.run().id, 'payslips']">Payslips</a>
+        }
+        @if (actions().void || canRecalculate()) {
+          <app-more-menu label="More payroll actions">
+            @if (canRecalculate()) {
+              <button type="button" class="menu__item" (click)="recalculating.set(true)">
+                Recalculate payroll
+              </button>
+            }
+            @if (actions().void) {
+              <button
+                type="button"
+                class="menu__item menu__item--danger"
+                (click)="voiding.set(true)"
+              >
+                Void payroll
+              </button>
+            }
+          </app-more-menu>
+        }
+      </ng-template>
     }
   }
 }

@@ -75,6 +75,8 @@ public sealed class ProgressReportBuilderTests
         Assert.Equal(100_000_000, concrete.BudgetMinor);
         Assert.Equal(40_000_000, concrete.EarnedMinor);
         Assert.Equal(4_000, concrete.PercentBps);
+        // Nobody has recorded anything on the columns yet: the page can say so instead of reading them as "not started".
+        Assert.Equal((2, 1), (concrete.LineCount, concrete.NotUpdatedCount));
         Assert.Equal(["Footings", "Columns"], concrete.Lines.Select(line => line.Description));
         Assert.Equal(40_000_000, concrete.Lines[0].EarnedMinor);
         Assert.Equal(5_000, concrete.Lines[0].PercentBps);
@@ -86,6 +88,7 @@ public sealed class ProgressReportBuilderTests
         Assert.Null(unclassified.Division);
         Assert.Equal("Not yet assigned to a division", unclassified.Name);
         Assert.Equal(10_000, unclassified.PercentBps);
+        Assert.Equal((1, 0), (unclassified.LineCount, unclassified.NotUpdatedCount));
     }
 
     [Fact]

@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
-import { Shell } from './core/layout/shell';
 import { leaveGuard } from './core/navigation/leave-guard';
-import { Permission } from './core/session/permissions';
+import { NEEDS_ACTION_PERMISSIONS, Permission } from './core/session/permissions';
 import {
   adminGuard,
   authGuard,
@@ -36,8 +35,9 @@ export const routes: Routes = [
     loadComponent: () => import('./features/timeclock/kiosk-page').then((m) => m.KioskPage),
   },
   {
+    // Loaded side by side with the page it frames, so sign-in and the kiosk do not download the menu.
     path: '',
-    component: Shell,
+    loadComponent: () => import('./core/layout/shell').then((m) => m.Shell),
     canActivate: [authGuard],
     canActivateChild: [authGuard],
     children: [
@@ -57,7 +57,7 @@ export const routes: Routes = [
       },
       {
         path: 'cash',
-        title: 'Cash and funding',
+        title: 'Cash',
         canActivate: [permissionGuard(Permission.cashManage)],
         canDeactivate: [leaveGuard],
         loadComponent: () => import('./features/operations/cash-page').then((m) => m.CashPage),
@@ -71,18 +71,14 @@ export const routes: Routes = [
           import('./features/operations/supplies-page').then((m) => m.SuppliesPage),
       },
       {
-        path: 'dashboard',
-        title: 'Dashboard',
-        canActivate: [permissionGuard(Permission.costsRead)],
-        loadChildren: () =>
-          import('./features/dashboard/dashboard.routes').then((m) => m.DASHBOARD_ROUTES),
+        path: 'today',
+        title: 'Today',
+        canActivate: [permissionGuard(Permission.costsRead, ...NEEDS_ACTION_PERMISSIONS)],
+        loadChildren: () => import('./features/today/today.routes').then((m) => m.TODAY_ROUTES),
       },
-      {
-        path: 'needs-action',
-        canActivate: [permissionGuard(Permission.actionsRead)],
-        loadChildren: () =>
-          import('./features/needs-action/needs-action.routes').then((m) => m.NEEDS_ACTION_ROUTES),
-      },
+      // Bookmarks from before Today and Projects took over these two pages.
+      { path: 'dashboard', redirectTo: 'projects' },
+      { path: 'needs-action', redirectTo: 'today' },
       {
         path: 'projects',
         title: 'Projects',
@@ -120,7 +116,7 @@ export const routes: Routes = [
       },
       {
         path: 'receiving',
-        title: 'Receiving',
+        title: 'Deliveries',
         canActivate: [permissionGuard(Permission.receivingRecord)],
         loadChildren: () =>
           import('./features/receiving/receiving.routes').then((m) => m.RECEIVING_ROUTES),
@@ -134,7 +130,7 @@ export const routes: Routes = [
       },
       {
         path: 'purchasing',
-        title: 'Purchasing',
+        title: 'Orders',
         canActivate: [permissionGuard(Permission.purchasingRead)],
         loadChildren: () =>
           import('./features/purchasing/purchasing.routes').then((m) => m.PURCHASING_ROUTES),
@@ -148,7 +144,7 @@ export const routes: Routes = [
       },
       {
         path: 'billing',
-        title: 'Billing',
+        title: 'Client bills',
         canActivate: [permissionGuard(Permission.billingRead)],
         loadChildren: () =>
           import('./features/billing/billing.routes').then((m) => m.BILLING_ROUTES),
@@ -177,7 +173,7 @@ export const routes: Routes = [
       },
       {
         path: 'admin',
-        title: 'Administration',
+        title: 'Company',
         canActivate: [adminGuard],
         loadChildren: () => import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
       },

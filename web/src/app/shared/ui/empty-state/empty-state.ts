@@ -11,7 +11,7 @@ import { Icon, IconName } from '../icon/icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="empty">
-      <app-icon [name]="icon()" [size]="32" />
+      <span class="empty__icon"><app-icon [name]="icon()" [size]="22" /></span>
       <h2 class="empty__title">{{ title() }}</h2>
       @if (message()) {
         <p class="empty__message">{{ message() }}</p>
@@ -23,34 +23,45 @@ import { Icon, IconName } from '../icon/icon';
     :host {
       display: block;
     }
-
     .empty {
       display: grid;
-      justify-items: center;
-      gap: var(--space-2);
-      padding: var(--space-8) var(--space-4);
-      border: 1px dashed var(--color-border-strong);
+      justify-items: start;
+      gap: 6px;
+      padding: 22px 16px;
+      border: var(--empty-border, 1px solid var(--color-border));
       border-radius: var(--radius-lg);
       background: var(--color-surface);
-      color: var(--color-text-muted);
-      text-align: center;
     }
-
+    .empty__icon {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      margin-bottom: 6px;
+      border-radius: 10px;
+      background: var(--color-surface-2);
+      color: var(--color-text-muted);
+    }
     .empty__title {
       font-size: var(--text-lg);
-      color: var(--color-text);
     }
-
     .empty__message {
-      max-width: 32rem;
+      max-width: 60ch;
+      color: var(--color-text-muted);
     }
-
     .empty__actions {
-      margin-top: var(--space-2);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
     }
-
     .empty__actions:empty {
       display: none;
+    }
+    @media (min-width: 48rem) {
+      .empty {
+        padding: 28px;
+      }
     }
   `,
 })

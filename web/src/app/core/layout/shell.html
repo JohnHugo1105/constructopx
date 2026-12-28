@@ -1,52 +1,87 @@
 <a class="skip-link" href="#main" (click)="skipToContent($event)">Skip to main content</a>
 
 <div class="shell" [class.shell--minimal]="minimal()">
-  @if (viewport.isDesktop() && !minimal()) {
+  @if (viewport.isTablet() && !minimal()) {
     <aside class="rail">
-      <p class="rail__brand">
-        <app-icon name="construction" [size]="26" />
-        <span class="rail__company">{{ session.organizationName() || 'ConstructOPX' }}</span>
+      <p class="brand">
+        <span class="mark"><app-icon name="logo" [size]="20" /></span>
+        <span class="brand__text">
+          <span class="brand__name">ConstructOPX</span>
+          <span class="brand__company">{{ session.organizationName() }}</span>
+        </span>
       </p>
       <nav aria-label="Main">
-        @for (section of sections(); track $index) {
-          @if (section.heading) {
-            <h2 class="nav-heading" [id]="'rail-' + section.heading">{{ section.heading }}</h2>
+        <ul class="rail__list">
+          @for (item of entries(); track item.key) {
+            <li>
+              <a
+                class="rail__link"
+                [routerLink]="item.link"
+                [attr.aria-current]="item === current() ? 'page' : null"
+                [attr.aria-label]="accessibleName(item)"
+              >
+                <app-icon [name]="item.icon" />
+                <span class="rail__label">{{ item.label }}</span>
+                @if (item.showsWaitingCount && waiting.badge()) {
+                  <span class="nav-badge" aria-hidden="true">{{ waiting.badge() }}</span>
+                }
+              </a>
+            </li>
           }
-          <ul class="rail__list" [attr.aria-labelledby]="section.heading ? 'rail-' + section.heading : null">
-            @for (item of section.items; track item.link) {
-              <li>
-                <a
-                  class="rail__link"
-                  [routerLink]="item.link"
-                  routerLinkActive="rail__link--active"
-                  ariaCurrentWhenActive="page"
-                  [attr.aria-label]="accessibleName(item)"
-                >
-                  <app-icon [name]="item.icon" />
-                  {{ item.label }}
-                  @if (item.showsWaitingCount && waiting.badge()) {
-                    <span class="nav-badge nav-badge--end" aria-hidden="true">{{
-                      waiting.badge()
-                    }}</span>
-                  }
-                </a>
-              </li>
-            }
-          </ul>
-        }
+        </ul>
       </nav>
+      <app-user-menu class="rail__account" [card]="viewport.isDesktop()" />
     </aside>
   }
 
   <div class="shell__column">
-    <header class="header">
-      <h1 class="header__title">{{ pageTitle.title() || session.organizationName() }}</h1>
-      @if (!minimal()) {
-        <app-notification-bell />
-      }
-      <app-user-menu [minimal]="minimal()" />
-    </header>
-
+    @if (viewport.isTablet()) {
+      <header class="header">
+        @if (minimal()) {
+          <span class="mark"><app-icon name="logo" [size]="20" /></span>
+          <span class="brand__name">{{ session.organizationName() || 'ConstructOPX' }}</span>
+          <app-user-menu class="header__end" [minimal]="true" [card]="true" />
+        } @else {
+          <button type="button" class="find" aria-haspopup="dialog" (click)="openSearch()">
+            <app-icon name="search" />
+            <span>{{ hint() }}</span>
+          </button>
+          <p class="header__date header__end">{{ today() }}</p>
+          <app-notification-bell />
+          @if (canRecord()) {
+            <button appButton variant="primary" type="button" aria-haspopup="dialog" (click)="openRecord()">
+              <app-icon name="plus" />
+              Record
+            </button>
+          }
+        }
+      </header>
+    } @else {
+      <header class="header">
+        @if (pageTitle.back(); as back) {
+          <a class="header__button" [routerLink]="back.link" [attr.aria-label]="back.label">
+            <app-icon name="arrow-left" [size]="22" />
+          </a>
+        } @else {
+          <span class="mark mark--small"><app-icon name="logo" [size]="18" /></span>
+        }
+        @let title = section.heading() || session.organizationName();
+        <h1 class="header__title" [class.header__title--long]="title.length > 26">{{ title }}</h1>
+        @if (!minimal()) {
+          <button
+            type="button"
+            class="header__button"
+            aria-label="Search"
+            aria-haspopup="dialog"
+            (click)="openSearch()"
+          >
+            <app-icon name="search" [size]="22" />
+          </button>
+          <app-notification-bell />
+        }
+        <app-user-menu [minimal]="minimal()" [places]="phone().rest" />
+      </header>
+    }
     <main id="main" class="main" tabindex="-1" #main>
       @if (session.isSignedIn()) {
         <router-outlet />
@@ -54,44 +89,43 @@
     </main>
   </div>
 
-  @if (!viewport.isDesktop() && !minimal()) {
+  @if (!viewport.isTablet() && !minimal()) {
     <nav class="bottom-nav" aria-label="Main">
       <ul class="bottom-nav__list">
-        @for (item of bottomBar().primary; track item.link) {
+        @for (item of phone().bar; track item.key; let index = $index) {
+          @if (canRecord() && index === middle()) {
+            <li><ng-container [ngTemplateOutlet]="record" /></li>
+          }
           <li>
             <a
               class="bottom-nav__item"
               [routerLink]="item.link"
-              routerLinkActive="bottom-nav__item--active"
-              ariaCurrentWhenActive="page"
+              [attr.aria-current]="item === phoneCurrent() ? 'page' : null"
               [attr.aria-label]="accessibleName(item)"
             >
-              <app-icon [name]="item.icon" />
-              <span>{{ item.label }}</span>
+              <app-icon [name]="item.icon" [size]="22" />
+              <span class="bottom-nav__label">{{ item.label }}</span>
               @if (item.showsWaitingCount && waiting.badge()) {
-                <span class="nav-badge nav-badge--icon" aria-hidden="true">{{
-                  waiting.badge()
-                }}</span>
+                <span class="nav-badge" aria-hidden="true">{{ waiting.badge() }}</span>
               }
             </a>
-          </li>
-        }
-        @if (bottomBar().overflow.length > 0) {
-          <li>
-            <button
-              type="button"
-              class="bottom-nav__item"
-              aria-haspopup="dialog"
-              (click)="openMore()"
-            >
-              <app-icon name="more" />
-              <span>More</span>
-            </button>
           </li>
         }
       </ul>
     </nav>
   }
 </div>
+
+<ng-template #record>
+  <button
+    type="button"
+    class="bottom-nav__item bottom-nav__item--record"
+    aria-haspopup="dialog"
+    (click)="openRecord()"
+  >
+    <span class="bottom-nav__tile"><app-icon name="plus" /></span>
+    <span class="bottom-nav__label">Record</span>
+  </button>
+</ng-template>
 
 <app-toast-host />

@@ -1,112 +1,92 @@
+// Shared by the Shop, Cash, Employee supplies and Subscription pages. Their forms are plain labels around plain fields.
 :host {
   display: block;
-  max-width: 62rem;
   overflow-wrap: anywhere;
 }
-label {
+
+label:not(.checks, .list-row) {
   display: grid;
-  gap: var(--space-1);
+  gap: 6px;
+  align-content: start;
   min-width: 0;
   font-weight: 600;
 }
-input,
-select {
-  min-width: 0;
-  max-width: 100%;
+
+.input {
+  font-weight: 400;
 }
-.bar,
-.row,
+
+// Fields side by side while each keeps a readable width.
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-4);
+}
+
 .checks {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-.bar {
-  justify-content: space-between;
-}
-.row {
-  align-items: end;
-}
-.row > label {
-  flex: 1 1 11rem;
-}
-.checks {
-  min-height: max(44px, var(--touch-target));
-}
-.row > label.checks {
-  flex: 0 1 auto;
-}
-@media (max-width: 30rem) {
-  .row > label:not(.checks) {
-    flex-basis: 100%;
+  gap: var(--space-3);
+  min-height: var(--touch-target);
+  font-weight: 600;
+
+  > span {
+    flex: 1 1 9rem;
   }
 }
-.checks input {
-  width: 1.25rem;
-  height: 1.25rem;
-}
-.checks span {
-  flex: 1 1 9rem;
-}
-.checks small,
+
 small {
   display: block;
+  color: var(--color-text-muted);
   font-size: var(--text-sm);
   font-weight: 400;
-  color: var(--color-text-muted);
 }
-.grid {
+
+// One date above the page's figures.
+.when {
+  max-width: 16rem;
+}
+
+.panel--busy {
+  opacity: 0.6;
+  transition: opacity var(--duration-fast);
+}
+
+.list-row--pick {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+
+.list-row--picked {
+  background: var(--color-brand-soft);
+}
+
+.panel__foot > :is(.fold, .stack, .sum-list) {
+  flex: 1 1 100%;
+}
+
+// What a row is asked for opens under it, across its whole width.
+.row-form {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  gap: var(--space-3);
+  gap: var(--space-4);
+  padding: 4px 0 6px;
 }
-.record {
-  padding: var(--space-3) 0;
-  border-top: 1px solid var(--color-border);
+
+.row-do {
+  grid-column: 1 / -1;
+  margin-bottom: -8px;
 }
-.num {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-[role='alert'] {
-  color: var(--color-danger);
-  font-weight: 600;
-}
-summary {
-  cursor: pointer;
-  min-height: var(--touch-target);
-  padding-block: var(--space-2);
-  font-weight: 600;
-}
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-h1 {
-  font-size: var(--text-xl);
-}
-h2 {
-  font-size: var(--text-lg);
-}
-.compact {
-  gap: var(--space-2);
-}
-button[aria-pressed='true'] {
-  color: var(--color-text);
-  background: var(--color-surface-2);
-  box-shadow: inset 0 0 0 2px currentColor;
-}
-button:disabled {
-  cursor: default;
-}
+
 @media print {
   :host .no-print {
     display: none;
   }
-  .record {
+
+  .panel {
+    border: 0;
+  }
+
+  .list-row {
     break-inside: avoid;
   }
 }

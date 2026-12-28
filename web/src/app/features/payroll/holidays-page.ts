@@ -6,7 +6,11 @@ import { ToastService } from '../../core/notifications/toast-service';
 import { Permission } from '../../core/session/permissions';
 import { SessionState } from '../../core/session/session-state';
 import { injectListQuery, listField } from '../../shared/list-query/list-query';
-import { formatDate, todayIn } from '../../shared/presentation/business-time';
+import {
+  formatDate,
+  formatDateWithWeekday,
+  todayIn,
+} from '../../shared/presentation/business-time';
 import { ApiErrorAlert } from '../../shared/ui/api-error-alert/api-error-alert';
 import { Button } from '../../shared/ui/button/button';
 import { Dialog } from '../../shared/ui/dialog/dialog';
@@ -45,65 +49,85 @@ export function holidayYear(raw: string, today: string): number {
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-page-header title="Holidays" backLabel="Payroll" [backLink]="['/payroll']" />
+    <app-page-header title="Holidays" backLabel="Payroll" [backLink]="['/payroll']">
+      @if (canManage() && rows().length > 0) {
+        <button appButton variant="primary" type="button" (click)="adding.set(true)">
+          <app-icon name="plus" [size]="18" /> Add holiday
+        </button>
+      }
+    </app-page-header>
 
-    <div class="stack">
-      <div class="year">
-        <button appButton variant="ghost" type="button" (click)="setYear(year() - 1)">
-          <app-icon name="chevron-left" [size]="18" /> {{ year() - 1 }}
-        </button>
-        <h2 class="year__title">{{ year() }}</h2>
-        <button appButton variant="ghost" type="button" (click)="setYear(year() + 1)">
-          {{ year() + 1 }} <app-icon name="chevron-right" [size]="18" />
-        </button>
+    <section class="panel" aria-labelledby="holidays-heading">
+      <div class="panel__head">
+        <h2 id="holidays-heading" class="panel__title">{{ year() }}</h2>
+        <span class="cluster">
+          <button
+            type="button"
+            class="text-link"
+            [attr.aria-label]="'Holidays of ' + (year() - 1)"
+            (click)="setYear(year() - 1)"
+          >
+            <app-icon name="chevron-left" [size]="18" /> {{ year() - 1 }}
+          </button>
+          <button
+            type="button"
+            class="text-link"
+            [attr.aria-label]="'Holidays of ' + (year() + 1)"
+            (click)="setYear(year() + 1)"
+          >
+            {{ year() + 1 }} <app-icon name="chevron-right" [size]="18" />
+          </button>
+        </span>
       </div>
-
       @if (loadError(); as problem) {
-        <app-api-error-alert
-          [error]="problem"
-          [allowRetry]="true"
-          reloadLabel="Try again"
-          (reload)="resource.reload()"
-        />
+        <div class="panel__body">
+          <app-api-error-alert
+            [error]="problem"
+            [allowRetry]="true"
+            reloadLabel="Try again"
+            (reload)="resource.reload()"
+          />
+        </div>
       } @else if (resource.isLoading() && !resource.hasValue()) {
-        <app-skeleton [lines]="4" label="Loading holidays" />
+        <div class="panel__body"><app-skeleton [lines]="4" label="Loading holidays" /></div>
       } @else if (rows().length > 0) {
-        @if (canManage()) {
-          <div class="toolbar">
-            <button appButton variant="primary" type="button" (click)="adding.set(true)">
-              <app-icon name="plus" [size]="18" /> Add holiday
-            </button>
-          </div>
-        }
-        <ul class="card-list">
+        <ul class="rows">
           @for (row of rows(); track row.holiday.id) {
-            <li class="row-card">
-              <div class="row-card__head">
-                <div>
-                  <p class="row-card__title">{{ row.holiday.name }}</p>
-                  <p class="text-muted text-small">{{ row.date }}</p>
-                </div>
+            <li class="list-row list-row--plain list-row--still holiday">
+              <div class="list-row__text">
+                <p class="list-row__title">{{ row.holiday.name }}</p>
+                <p class="list-row__sub">{{ row.date }}</p>
+                @if (row.holiday.coveredByApprovedPayroll) {
+                  <p class="list-row__sub holiday__note">
+                    An approved payroll covers this day. Void it before changing the holiday.
+                  </p>
+                }
+              </div>
+              <span class="list-row__tag">
                 <app-status-chip
                   [label]="row.type"
                   [tone]="row.holiday.type === 'Regular' ? 'warning' : 'info'"
                   icon="calendar"
                 />
-              </div>
-              @if (row.holiday.coveredByApprovedPayroll) {
-                <p class="text-muted text-small row-card__note">
-                  An approved payroll covers this day. Void it before changing the holiday.
-                </p>
-              }
+              </span>
               @if (canManage()) {
-                <div class="row-card__actions">
-                  <button appButton type="button" (click)="editing.set(row.holiday)">
+                <div class="list-row__do holiday__do">
+                  <button
+                    type="button"
+                    class="text-link"
+                    [attr.aria-label]="
+                      (row.holiday.coveredByApprovedPayroll ? 'Rename ' : 'Change ') +
+                      row.holiday.name
+                    "
+                    (click)="editing.set(row.holiday)"
+                  >
                     {{ row.holiday.coveredByApprovedPayroll ? 'Rename' : 'Change' }}
                   </button>
                   @if (!row.holiday.coveredByApprovedPayroll) {
                     <button
-                      appButton
-                      variant="ghost"
                       type="button"
+                      class="text-link"
+                      [attr.aria-label]="'Remove ' + row.holiday.name"
                       (click)="removing.set(row.holiday)"
                     >
                       Remove
@@ -131,7 +155,7 @@ export function holidayYear(raw: string, today: string): number {
           }
         </app-empty-state>
       }
-    </div>
+    </section>
 
     @if (adding()) {
       <app-holiday-dialog
@@ -187,26 +211,15 @@ export function holidayYear(raw: string, today: string): number {
     }
   `,
   styles: `
-    .year {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-2);
+    .holiday {
+      align-items: start;
+      overflow-wrap: anywhere;
     }
 
-    .year__title {
-      font-size: var(--text-lg);
-    }
-
-    .toolbar {
-      display: flex;
-      justify-content: flex-end;
-    }
-
-    .row-card__actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-2);
+    .holiday__do {
+      grid-column: 1 / -1;
+      gap: 0 var(--space-4);
+      margin-bottom: -8px;
     }
   `,
 })
@@ -232,7 +245,7 @@ export class HolidaysPage {
   protected readonly rows = computed(() =>
     (this.resource.hasValue() ? this.resource.value().holidays : []).map((holiday) => ({
       holiday,
-      date: formatDate(holiday.date),
+      date: formatDateWithWeekday(holiday.date),
       type: HOLIDAY_TYPE_LABEL[holiday.type],
     })),
   );

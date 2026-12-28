@@ -1,6 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ChangeDetectionStrategy, Component, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -8,7 +8,6 @@ import { Observable, of, throwError } from 'rxjs';
 import { ApiError } from '../../core/api/api-error';
 import { PagedResult } from '../../core/api/paged-result';
 import { SessionState } from '../../core/session/session-state';
-import { Viewport } from '../../shared/ui/viewport/viewport';
 import { buttonNamed, settle, text, texts, type } from '../../testing/dom';
 import { VIEWER_PERMISSIONS, pageOf, signInForTest } from '../../testing/session-fixture';
 import { InventoryApi } from './inventory-api';
@@ -41,7 +40,6 @@ interface Options {
   readonly url?: string;
   readonly result?: PagedResult<InventoryListItem>;
   readonly list?: (params: InventoryListParams) => Observable<PagedResult<InventoryListItem>>;
-  readonly tablet?: boolean;
   readonly viewer?: boolean;
 }
 
@@ -61,10 +59,6 @@ async function open(options: Options = {}) {
       provideHttpClient(),
       provideHttpClientTesting(),
       { provide: InventoryApi, useValue: { list, projectLookup } },
-      {
-        provide: Viewport,
-        useValue: { isTablet: signal(options.tablet ?? true), isDesktop: signal(true) },
-      },
     ],
   });
   await signInForTest(
@@ -89,50 +83,48 @@ const requests = (list: ReturnType<typeof vi.fn>) =>
 const paramsOf = (url: string) =>
   Object.fromEntries(new URL(url, 'http://app.test').searchParams.entries());
 
-async function choose(
-  harness: RouterTestingHarness,
-  root: HTMLElement,
-  selector: string,
-  value: string,
-) {
-  const select = root.querySelector<HTMLSelectElement>(selector)!;
+/** Where the stock is: the one select among the filters. */
+const PLACE = '.filter-chips select';
+const placeOf = (root: HTMLElement) => root.querySelector<HTMLSelectElement>(PLACE)!;
+
+async function choosePlace(harness: RouterTestingHarness, root: HTMLElement, value: string) {
+  const select = placeOf(root);
   select.value = value;
   select.dispatchEvent(new Event('change', { bubbles: true }));
   await settle(harness.fixture);
 }
 
-describe('StockPage on a wide screen', () => {
-  it('shows a row per item: description, brand and serial, category, quantity with unit, and where it is', async () => {
+describe('StockPage', () => {
+  it('shows a row per item: its name, kind, brand and serial, where it is, and how many there are', async () => {
     const { root } = await open();
 
-    const rows = root.querySelectorAll('tbody tr');
-    expect(rows).toHaveLength(2);
-    expect(text(rows[0]!, 'th a')).toBe('Claw hammer 16 oz');
-    expect(text(rows[0]!, 'th .cell-sub')).toBe('Stanley');
-    expect(texts(rows[0]!, 'td')[0]).toBe('Tool');
-    expect(texts(rows[0]!, 'td')[1]).toBe('24 pc');
-    expect(texts(rows[0]!, '.places .place')).toEqual(['Warehouse 14', 'Riverside Residences 10']);
-
+    expect(text(root, '#stock-heading')).toBe('2 items');
+    expect(texts(root, '.list-row__title')).toEqual(['Claw hammer 16 oz', 'Excavator PC200']);
     // A single piece shows its serial number.
-    expect(text(rows[1]!, 'th .cell-sub')).toBe('Komatsu · Serial PC200-8-A41127');
-    expect(texts(rows[1]!, 'td')[0]).toBe('Machinery');
-    expect(texts(rows[1]!, 'td')[1]).toBe('1 unit');
-    expect(texts(rows[1]!, '.places .place')).toEqual(['Riverside Residences 1']);
+    expect(texts(root, '.list-row__sub')).toEqual([
+      'Tool, Stanley',
+      'Machinery, Komatsu, serial PC200-8-A41127',
+    ]);
+    expect(texts(root, '.item__places')).toEqual([
+      'Warehouse 14, Riverside Residences 10',
+      'Riverside Residences 1',
+    ]);
+    expect(texts(root, '.list-row__end')).toEqual(['24 pc', '1 unit']);
+  });
+
+  it('leads an empty company to its first item, with nothing to search or filter yet', async () => {
+    const { root } = await open({ result: pageOf([]) });
+
+    expect(root.querySelector('app-search-box')).toBeNull();
+    expect(root.querySelector('.filter-chips')).toBeNull();
+    // The next step is offered once, not twice.
+    expect(texts(root, 'a').filter((label) => label === 'Add an item')).toHaveLength(1);
   });
 
   it('links each item to its page', async () => {
     const { root } = await open();
 
-    expect(root.querySelector('tbody a')!.getAttribute('href')).toBe('/stock/item-hammer');
-  });
-
-  it('labels the sideways-scrolling table as a region the keyboard can reach', async () => {
-    const { root } = await open();
-
-    const region = root.querySelector('.table-wrap')!;
-    expect(region.getAttribute('role')).toBe('region');
-    expect(region.getAttribute('aria-label')).toBe('Stock items');
-    expect(region.getAttribute('tabindex')).toBe('0');
+    expect(root.querySelector('.list-row')!.getAttribute('href')).toBe('/stock/item-hammer');
   });
 
   it('asks for the first page of active items anywhere', async () => {
@@ -157,25 +149,10 @@ describe('StockPage on a wide screen', () => {
       result: pageOf([retired]),
     });
 
-    const row = root.querySelector('tbody tr')!;
-    expect(texts(row, 'td')[0]).toBe('Tool Retired');
-    expect(texts(row, 'td')[1]).toBe('');
-    expect(text(row, '.places__none')).toBe('No stock anywhere');
-    expect(row.querySelector('.place')).toBeNull();
-  });
-});
-
-describe('StockPage on a phone', () => {
-  it('shows cards with the balances as compact chips instead of a table', async () => {
-    const { root } = await open({ tablet: false });
-
-    expect(root.querySelector('table')).toBeNull();
-    const cards = root.querySelectorAll('.row-card');
-    expect(cards).toHaveLength(2);
-    expect(cards[0]!.textContent).toContain('Claw hammer 16 oz');
-    expect(text(cards[0]!, '.row-card__quantity')).toBe('24 pc');
-    expect(texts(cards[0]!, '.place')).toEqual(['Warehouse 14', 'Riverside Residences 10']);
-    expect(cards[1]!.textContent).toContain('Serial PC200-8-A41127');
+    expect(text(root, '#stock-heading')).toBe('1 retired item');
+    expect(text(root, '.list-row__sub')).toBe('Tool, retired');
+    expect(text(root, '.item__places')).toBe('No stock anywhere');
+    expect(text(root, '.list-row__end')).toBe('');
   });
 });
 
@@ -183,16 +160,15 @@ describe('StockPage permissions and empty states', () => {
   it('gives people who manage stock the one next step: Add an item', async () => {
     const { root } = await open();
 
-    expect(buttonNamed(root.querySelector('.toolbar')!, 'Add an item').getAttribute('href')).toBe(
-      '/stock/new',
-    );
+    expect(buttonNamed(root, 'Add an item').getAttribute('href')).toBe('/stock/new');
+    expect(root.querySelectorAll('.btn--primary')).toHaveLength(1);
   });
 
   it('shows no "Add an item" to someone who can only read stock', async () => {
     const { root } = await open({ viewer: true });
 
     expect(root.textContent).not.toContain('Add an item');
-    expect(root.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(root.querySelectorAll('.list-row')).toHaveLength(2);
   });
 
   it('invites a manager to add the first item', async () => {
@@ -259,7 +235,7 @@ describe('StockPage place filter', () => {
     const { root, projectLookup } = await open();
 
     expect(projectLookup).toHaveBeenCalledWith(true);
-    expect(texts(root, '#place-filter option')).toEqual([
+    expect(texts(root, `${PLACE} option`)).toEqual([
       'Anywhere',
       'In the warehouse',
       'Harbor Warehouse',
@@ -271,17 +247,19 @@ describe('StockPage place filter', () => {
   it('keeps stock in the warehouse as ?place=warehouse and asks the API for it', async () => {
     const { harness, root, list, router } = await open();
 
-    await choose(harness, root, '#place-filter', 'warehouse');
+    expect(placeOf(root).classList).not.toContain('filter-pick--on');
+    await choosePlace(harness, root, 'warehouse');
 
     expect(paramsOf(router.url)).toEqual({ place: 'warehouse' });
     expect(requests(list).at(-1)).toMatchObject({ inWarehouse: true, projectId: '' });
-    expect(root.querySelector<HTMLSelectElement>('#place-filter')!.value).toBe('warehouse');
+    expect(placeOf(root).value).toBe('warehouse');
+    expect(placeOf(root).classList).toContain('filter-pick--on');
   });
 
   it('keeps a project as ?place=<id> and asks the API for items on it', async () => {
     const { harness, root, list, router } = await open();
 
-    await choose(harness, root, '#place-filter', RIVERSIDE_ID);
+    await choosePlace(harness, root, RIVERSIDE_ID);
 
     expect(paramsOf(router.url)).toEqual({ place: RIVERSIDE_ID });
     expect(requests(list).at(-1)).toMatchObject({ projectId: RIVERSIDE_ID, inWarehouse: false });
@@ -290,7 +268,7 @@ describe('StockPage place filter', () => {
   it('goes back to anywhere by dropping the place from the address', async () => {
     const { harness, root, list, router } = await open({ url: `/stock?place=${RIVERSIDE_ID}` });
 
-    await choose(harness, root, '#place-filter', '');
+    await choosePlace(harness, root, '');
 
     expect(router.url).toBe('/stock');
     expect(requests(list).at(-1)).toMatchObject({ projectId: '', inWarehouse: false });
@@ -300,7 +278,7 @@ describe('StockPage place filter', () => {
     const { root, list } = await open({ url: `/stock?place=${ANNEX_ID}&category=Tool` });
 
     expect(requests(list)[0]).toMatchObject({ projectId: ANNEX_ID, category: 'Tool' });
-    expect(root.querySelector<HTMLSelectElement>('#place-filter')!.value).toBe(ANNEX_ID);
+    expect(placeOf(root).value).toBe(ANNEX_ID);
   });
 
   it('ignores a place that is neither the warehouse nor a project id', async () => {
@@ -313,39 +291,47 @@ describe('StockPage place filter', () => {
     const unknown = '99999999-9999-4999-8999-999999999999';
     const { root } = await open({ url: `/stock?place=${unknown}` });
 
-    expect(texts(root, '#place-filter option')).toContain('A project that is no longer listed');
-    expect(root.querySelector<HTMLSelectElement>('#place-filter')!.value).toBe(unknown);
+    expect(texts(root, `${PLACE} option`)).toContain('A project that is no longer listed');
+    expect(placeOf(root).value).toBe(unknown);
   });
 });
 
 describe('StockPage retired items', () => {
-  it('lists active items and keeps retired ones behind "Show retired"', async () => {
+  const pressed = (root: HTMLElement) =>
+    buttonNamed(root, 'Retired items').getAttribute('aria-pressed');
+
+  it('lists active items and keeps retired ones behind "Retired items"', async () => {
     const { root } = await open();
 
-    const toggle = root.querySelector<HTMLInputElement>('.toggle input')!;
-    expect(toggle.checked).toBe(false);
-    expect(text(root, '.toggle')).toBe('Show retired');
-    expect(root.textContent).not.toContain('Only retired items are listed.');
+    expect(pressed(root)).toBe('false');
   });
 
-  it('shows retired items when asked, says only they are listed, and writes it to the address', async () => {
-    const { harness, root, list, router } = await open();
+  it('shows retired items when asked, says that is what is listed, and writes it to the address', async () => {
+    const { harness, root, list, router } = await open({
+      result: pageOf([retired, { ...retired, id: 'item-2' }]),
+    });
 
-    root.querySelector<HTMLInputElement>('.toggle input')!.click();
+    buttonNamed(root, 'Retired items').click();
     await settle(harness.fixture);
 
     expect(paramsOf(router.url)).toEqual({ retired: '1' });
     expect(requests(list).at(-1)).toMatchObject({ status: 'Retired', page: 1 });
-    expect(root.textContent).toContain('Only retired items are listed.');
-    expect(root.querySelector<HTMLInputElement>('.toggle input')!.checked).toBe(true);
+    expect(text(root, '#stock-heading')).toBe('2 retired items');
+    expect(pressed(root)).toBe('true');
+
+    // Pressed again, the active ones are back.
+    buttonNamed(root, 'Retired items').click();
+    await settle(harness.fixture);
+    expect(router.url).toBe('/stock');
+    expect(requests(list).at(-1)).toMatchObject({ status: 'Active' });
   });
 
-  it('reads the retired switch from a shared link', async () => {
+  it('reads the choice from a shared link', async () => {
     const { root, list } = await open({ url: '/stock?retired=1', result: pageOf([retired]) });
 
     expect(requests(list)[0]).toMatchObject({ status: 'Retired' });
-    expect(root.querySelector<HTMLInputElement>('.toggle input')!.checked).toBe(true);
-    expect(text(root, 'tbody th a')).toBe('Hand saw');
+    expect(pressed(root)).toBe('true');
+    expect(text(root, '.list-row__title')).toBe('Hand saw');
   });
 });
 
@@ -400,13 +386,13 @@ describe('StockPage paging, search and failures', () => {
     });
 
     expect(text(root, 'app-api-error-alert')).toContain('Reference: ref-31');
-    expect(root.querySelector('table')).toBeNull();
+    expect(root.querySelector('.list-row')).toBeNull();
 
     fail = false;
     buttonNamed(root, 'Try again').click();
     await settle(harness.fixture);
 
     expect(list.mock.calls.length).toBeGreaterThan(1);
-    expect(root.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(root.querySelectorAll('.list-row')).toHaveLength(1);
   });
 });

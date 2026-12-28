@@ -132,22 +132,15 @@ describe('WorkerDetailPage and pay', () => {
     const { root } = await open(raised, HR_PERMISSIONS);
 
     expect(text(root, '.pay__history summary')).toBe('Pay history (2)');
-    const rows = root.querySelectorAll('.pay__history tbody tr');
-    expect(texts(rows[0]!, 'th, td')).toEqual([
-      '1 Oct 2026',
-      'Foreman',
-      '₱950.00 per day',
-      'Promotion',
+    expect(texts(root, '.pay__history li')).toHaveLength(2);
+    const [raise, hired] = Array.from(root.querySelectorAll('.pay__history li'));
+    expect(texts(raise!, ':scope > span')).toEqual([
+      'Foreman: ₱950.00 per day',
+      'Promotion, 1 Oct 2026',
       'Led the structure crew',
     ]);
     // "Hired" says the same as the change beside it, so no reason is repeated for the first line.
-    expect(texts(rows[1]!, 'th, td')).toEqual([
-      '1 Mar 2026',
-      'Mason',
-      '₱800.00 per day',
-      'Hired',
-      '',
-    ]);
+    expect(texts(hired!, ':scope > span')).toEqual(['Mason: ₱800.00 per day', 'Hired, 1 Mar 2026']);
   });
 
   it('says when a recorded change has not started yet', async () => {

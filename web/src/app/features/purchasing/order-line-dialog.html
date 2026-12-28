@@ -24,7 +24,7 @@
           <div class="choice-list choice-list--compact">
             @for (type of ref.itemTypes; track type.value) {
               <label class="choice">
-                <input type="radio" formControlName="itemType" [value]="type.value" />
+                <input type="radio" name="itemType" formControlName="itemType" [value]="type.value" />
                 <span class="choice__text"
                   ><span class="choice__label">{{ type.label }}</span></span
                 >
@@ -44,7 +44,7 @@
               <option value="">Not classified</option>
               @for (division of ref.divisions; track division.number) {
                 <option [value]="division.number">
-                  {{ division.number }} · {{ division.mainScope }}
+                  {{ division.number }} {{ division.mainScope }}
                 </option>
               }
             </select>
@@ -55,7 +55,7 @@
               <select appControl formControlName="wbsCode">
                 <option value="">Choose a work item</option>
                 @for (scope of scopes(); track scope.code) {
-                  <option [value]="scope.code">{{ scope.code }} · {{ scope.name }}</option>
+                  <option [value]="scope.code">{{ scope.code }} {{ scope.name }}</option>
                 }
               </select>
             </app-form-field>
@@ -107,7 +107,7 @@
           <div class="choice-list">
             @for (treatment of ref.vatTreatments; track treatment.value) {
               <label class="choice">
-                <input type="radio" formControlName="vatTreatment" [value]="treatment.value" />
+                <input type="radio" name="vatTreatment" formControlName="vatTreatment" [value]="treatment.value" />
                 <span class="choice__text">
                   <span class="choice__label">{{ treatment.label }}</span>
                   <span class="choice__hint">{{ treatment.hint }}</span>

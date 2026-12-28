@@ -151,6 +151,56 @@ describe('Menu', () => {
     expect(document.activeElement).toBe(third);
   });
 
+  describe('beside a button low on the screen', () => {
+    /** A 100px list whose button ends 150px above the bottom edge, where a bar covers `covered` pixels of the screen. */
+    async function openedAbove(covered: number) {
+      const { fixture, root, trigger } = await open();
+      const top = window.innerHeight - 194;
+      vi.spyOn(trigger, 'getBoundingClientRect').mockReturnValue(new DOMRect(200, top, 44, 44));
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+      const styles = window.getComputedStyle.bind(window);
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((element, pseudo) =>
+        element.classList.contains('menu__panel')
+          ? ({ scrollMarginBottom: `${covered}px` } as CSSStyleDeclaration)
+          : styles(element, pseudo),
+      );
+      trigger.click();
+      await settle(fixture);
+      return parseFloat(root.querySelector<HTMLElement>('.menu__panel')!.style.top) - top;
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('opens downward while the list fits below', async () => {
+      expect(await openedAbove(0)).toBe(48);
+    });
+
+    it("opens upward when the phone's bottom bar would cover the list", async () => {
+      expect(await openedAbove(70)).toBe(-104);
+    });
+  });
+
+  it("opens in the browser's top layer, so nothing on the page covers it", async () => {
+    const shown = vi.fn();
+    // jsdom has no top layer to show it in.
+    Object.defineProperty(HTMLElement.prototype, 'showPopover', {
+      configurable: true,
+      value: shown,
+    });
+    try {
+      const { fixture, root, trigger } = await open();
+
+      trigger.click();
+      await settle(fixture);
+
+      const panel = root.querySelector('.menu__panel')!;
+      expect(panel.getAttribute('popover')).toBe('manual');
+      expect(shown.mock.contexts).toEqual([panel]);
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'showPopover');
+    }
+  });
+
   it('keeps the list hidden until it has been placed, so it never flashes in the wrong spot', async () => {
     const { fixture, root, trigger } = await open();
 

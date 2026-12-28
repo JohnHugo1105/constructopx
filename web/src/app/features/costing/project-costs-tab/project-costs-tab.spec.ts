@@ -104,39 +104,47 @@ async function open(options: Options = {}) {
 }
 
 const WRITER = [Permission.projectsRead, Permission.costsRead, Permission.costsWrite];
+const costRows = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll<HTMLButtonElement>('app-cost-entries-list button.list-row'));
 const rowFor = (root: HTMLElement, description: string) =>
-  Array.from(root.querySelectorAll('app-cost-entries-list tbody tr')).find((row) =>
-    row.textContent?.includes(description),
-  )!;
+  costRows(root).find((row) => row.textContent?.includes(description))!;
+/** Opens a cost, and returns the panel that shows everything on record about it. */
+async function openCost(harness: RouterTestingHarness, root: HTMLElement, description: string) {
+  rowFor(root, description).click();
+  await settle(harness.fixture);
+  return root.querySelector<HTMLElement>('app-line-panel')!;
+}
 
 describe('ProjectCostsTab: the list', () => {
-  it('shows each entry with its supplier, invoice, source chip and the money the server worked out', async () => {
-    const { root } = await open();
+  it('shows each cost as when, from whom and how much, and opens everything on record about it', async () => {
+    const { harness, root } = await open();
 
     const first = rowFor(root, 'Pipe rental and fittings');
-    expect(text(first, 'th')).toContain('Cebu Plumbing Supply · Invoice CPS-7781');
-    expect(text(first, 'th')).toContain('Equipment · 15200 Process Piping');
-    expect(text(first, 'td .entry__total')).toBe('₱215,000.00');
-    expect(texts(first, 'td:first-of-type .cell-sub')).toEqual([
-      'Before VAT ₱191,964.29',
-      'VAT ₱23,035.71',
+    expect(text(first, '.list-row__sub')).toBe(
+      '23 Oct 2026, Cebu Plumbing Supply, invoice CPS-7781, 15200 Process Piping',
+    );
+    expect(text(first, '.entry__total')).toBe('₱215,000.00');
+
+    const panel = await openCost(harness, root, 'Pipe rental and fittings');
+    expect(texts(panel, '.sum-list > div').slice(0, 6)).toEqual([
+      'Quantity1 lot',
+      'Unit cost₱215,000.00, includes VAT',
+      'Before VAT₱191,964.29',
+      'VAT₱23,035.71',
+      'Total₱215,000.00',
+      'Date23 Oct 2026',
     ]);
-    expect(texts(first, 'td')[1]).toBe('23 Oct 2026');
-    expect(text(first, 'app-status-chip')).toBe('Manual');
   });
 
-  it('shows where each entry came from as a chip with words and an icon', async () => {
+  it('says where a cost came from only when the system made it, in words and with an icon', async () => {
     const { root } = await open();
 
-    expect(
-      texts(root, 'app-cost-entries-list tbody tr app-status-chip').filter((chip) => chip !== ''),
-    ).toEqual(['Manual', 'Payroll', 'Inventory']);
-    expect(
-      root.querySelectorAll('app-cost-entries-list tbody app-status-chip app-icon'),
-    ).toHaveLength(3);
+    expect(rowFor(root, 'Pipe rental and fittings').querySelector('app-status-chip')).toBeNull();
+    expect(texts(root, 'app-cost-entries-list app-status-chip')).toEqual(['Payroll', 'Inventory']);
+    expect(root.querySelectorAll('app-cost-entries-list app-status-chip app-icon')).toHaveLength(2);
   });
 
-  it('shows the totals of the whole filtered set in a sticky summary', async () => {
+  it('says how many costs there are and their total, for the whole filtered set', async () => {
     const { root } = await open({
       entries: pageWithTotals(
         [manual],
@@ -145,25 +153,24 @@ describe('ProjectCostsTab: the list', () => {
       ),
     });
 
-    const totals = root.querySelector('.totals')!;
-    expect(text(totals, '.totals__main')).toBe('Total spent with VAT₱7,210,000.00');
-    expect(text(totals, '.totals__detail')).toBe('Before VAT ₱6,437,500.02 · VAT ₱772,499.98');
+    expect(text(root, '#costs-heading + p')).toBe('7 costs, ₱7,210,000.00 with VAT');
+    expect(text(root, '.panel__foot p')).toBe('₱6,437,500.02 before VAT and ₱772,499.98 VAT.');
   });
 
-  it('shows a voided entry with its reason, struck out and with no buttons, when asked for', async () => {
-    const { root } = await open({
+  it('shows a voided cost with its reason, struck out and with nothing to press, when asked for', async () => {
+    const { harness, root } = await open({
       url: `/projects/${PROJECT_ID}/costs?voided=1`,
       permissions: WRITER,
-      entries: pageWithTotals([voided]),
+      entries: pageWithTotals([voided], undefined, 1, 1),
     });
 
     const row = rowFor(root, 'Wrong invoice');
-    expect(text(row, 'app-status-chip')).toContain('Voided');
-    expect(row.textContent).toContain('Entered twice');
-    expect(row.querySelector('button')).toBeNull();
-    expect(text(root, 'section[aria-labelledby="costs-heading"]')).toContain(
-      'Voided costs are shown but are not counted in the totals.',
-    );
+    expect(text(row, 'app-status-chip')).toBe('Voided');
+    expect(row.classList).toContain('entry--voided');
+    expect(text(root, '.panel__foot')).toContain('Voided ones are not counted.');
+    const panel = await openCost(harness, root, 'Wrong invoice');
+    expect(text(panel, '.note')).toBe('Voided: Entered twice');
+    expect(panel.querySelector('.dialog-actions')).toBeNull();
   });
 
   it('asks the API for the filters in the address, including dates and source', async () => {
@@ -185,14 +192,41 @@ describe('ProjectCostsTab: the list', () => {
       },
       { page: 1, pageSize: 25 },
     );
-    expect(text(root, 'app-filter-toggle')).toBe('Filters (5)');
+    // Division, source and the two dates. Listing the voided costs too hides nothing, so it is not a filter.
+    expect(text(root, 'app-filter-toggle')).toBe('Filters (4)');
   });
 
-  it('lays the entries out as cards on a phone', async () => {
-    const { root } = await open({ tablet: false, permissions: WRITER });
+  it('offers the voided costs under a list of any length', async () => {
+    const { harness, root, api, router } = await open({
+      entries: pageWithTotals([manual], undefined, 1, 1),
+    });
+    expect(root.querySelector('app-filter-toggle')).toBeNull();
+    buttonNamed(root, 'Show 1 voided cost').click();
+    await settle(harness.fixture);
 
-    expect(root.querySelector('app-cost-entries-list table')).toBeNull();
-    expect(root.querySelectorAll('app-cost-entries-list .row-card')).toHaveLength(3);
+    expect(new URL(router.url, 'http://app.test').searchParams.get('voided')).toBe('1');
+    expect(api['listCostEntries']!.mock.calls.at(-1)![1]).toMatchObject({ includeVoided: true });
+    expect(texts(root, 'button')).toContain('Hide voided cost');
+  });
+
+  it('has no such link while nothing is voided', async () => {
+    const { root } = await open();
+    expect(texts(root, 'button').filter((label) => label.includes('voided'))).toEqual([]);
+  });
+
+  it('says when every cost was voided, with the way to them, and offers them where a search finds nothing else', async () => {
+    const zero = { netMinor: 0, vatMinor: 0, grossMinor: 0 };
+    const all = await open({ entries: pageWithTotals<CostEntry>([], zero, 0, 2) });
+    expect(text(all.root, 'app-empty-state')).toContain('Every cost was voided');
+    expect(texts(all.root, 'button')).toContain('Show 2 voided costs');
+    TestBed.resetTestingModule();
+
+    const searched = await open({
+      url: `/projects/${PROJECT_ID}/costs?search=CPS`,
+      entries: pageWithTotals<CostEntry>([], zero, 0, 1),
+    });
+    expect(text(searched.root, 'app-empty-state')).toContain('No costs match');
+    expect(texts(searched.root, 'button')).toContain('Show 1 voided cost');
   });
 
   it('shows the one next step when nothing has been spent yet', async () => {
@@ -213,60 +247,63 @@ describe('ProjectCostsTab: the list', () => {
 });
 
 describe('ProjectCostsTab: entries made by the system', () => {
-  it('has no Edit or Void on an entry made by payroll or stock, and says where to correct it', async () => {
-    const { root } = await open({ permissions: WRITER });
+  it('has no Edit or Void on a cost made by payroll or stock, and says where to correct it', async () => {
+    const { harness, root } = await open({ permissions: WRITER });
+    const close = async () => {
+      root.querySelector<HTMLButtonElement>('app-line-panel button[aria-label="Close"]')!.click();
+      await settle(harness.fixture);
+      expect(root.querySelector('app-line-panel')).toBeNull();
+    };
 
-    const payrollRow = rowFor(root, 'Labor, week 42');
-    expect(payrollRow.querySelector('button')).toBeNull();
-    expect(text(payrollRow, '.entry__system')).toBe('Made by payroll: correct it in Payroll');
-    const stockRow = rowFor(root, 'Steel transfer');
-    expect(stockRow.querySelector('button')).toBeNull();
-    expect(text(stockRow, '.entry__system')).toBe('Made by inventory: correct it in Stock');
-    // A manual entry has both.
-    expect(texts(rowFor(root, 'Pipe rental and fittings'), 'button')).toEqual(['Edit', 'Void']);
-  });
+    const labor = await openCost(harness, root, 'Labor, week 42');
+    expect(text(labor, '.note')).toBe('Made by payroll: correct it in Payroll.');
+    expect(labor.querySelector('.dialog-actions')).toBeNull();
+    await close();
 
-  it('says the same on a phone', async () => {
-    const { root } = await open({ tablet: false, permissions: WRITER });
+    const steel = await openCost(harness, root, 'Steel transfer');
+    expect(text(steel, '.note')).toBe('Made by inventory: correct it in Stock.');
+    expect(steel.querySelector('.dialog-actions')).toBeNull();
+    await close();
 
-    const cards = Array.from(root.querySelectorAll('app-cost-entries-list .row-card'));
-    const payrollCard = cards.find((card) => card.textContent?.includes('Labor, week 42'))!;
-    expect(payrollCard.querySelector('button')).toBeNull();
-    expect(payrollCard.textContent).toContain('Made by payroll: correct it in Payroll');
+    // One somebody recorded has both.
+    const pipe = await openCost(harness, root, 'Pipe rental and fittings');
+    expect(texts(pipe, '.dialog-actions button')).toEqual(['Edit cost', 'Void cost']);
+    expect(pipe.querySelector('.note')).toBeNull();
   });
 });
 
 describe('ProjectCostsTab: who can change what', () => {
-  it('gives people who may write the record, edit and void buttons', async () => {
+  it('gives people who may write the record button', async () => {
     const { root } = await open({ permissions: WRITER });
 
-    expect(texts(root, 'button')).toContain('Record a cost');
-    expect(texts(rowFor(root, 'Pipe rental and fittings'), 'button')).toEqual(['Edit', 'Void']);
+    expect(texts(root, '.panel__head button')).toEqual(['Record a cost']);
+    expect(root.querySelector('.rows__note')).toBeNull();
   });
 
-  it('shows people who may only read every entry and the totals but no buttons', async () => {
-    const { root } = await open({ permissions: VIEWER_PERMISSIONS });
+  it('shows people who may only read every cost and the total but no buttons, and says who records them', async () => {
+    const { harness, root } = await open({ permissions: VIEWER_PERMISSIONS });
 
-    expect(root.querySelectorAll('app-cost-entries-list tbody tr')).toHaveLength(3);
-    expect(root.querySelector('.totals')).not.toBeNull();
+    expect(costRows(root)).toHaveLength(3);
+    expect(text(root, '#costs-heading + p')).toContain('3 costs');
     expect(texts(root, 'button')).not.toContain('Record a cost');
-    expect(root.querySelector('app-cost-entries-list button')).toBeNull();
+    expect(text(root, '.rows__note')).toBe('A cost engineer or an accountant can record costs.');
     expect(root.querySelector('button[disabled], button[aria-disabled="true"]')).toBeNull();
     expect(root.textContent).not.toContain('Archived');
+    const panel = await openCost(harness, root, 'Pipe rental and fittings');
+    expect(panel.querySelector('.dialog-actions')).toBeNull();
   });
 
   it('turns every write off for an archived project and says why to the people who could have written', async () => {
-    const { root } = await open({
+    const { harness, root } = await open({
       permissions: WRITER,
       project: projectFixture({ status: 'Archived' }),
     });
 
     expect(texts(root, 'button')).not.toContain('Record a cost');
-    expect(root.querySelector('app-cost-entries-list button')).toBeNull();
-    expect(text(root, '.panel-head')).toContain(
-      "Archived: costs can't be recorded, changed or voided.",
-    );
-    expect(root.querySelectorAll('app-cost-entries-list tbody tr')).toHaveLength(3);
+    expect(text(root, '.rows__note')).toBe("Archived: costs can't be recorded, changed or voided.");
+    expect(costRows(root)).toHaveLength(3);
+    const panel = await openCost(harness, root, 'Pipe rental and fittings');
+    expect(panel.querySelector('.dialog-actions')).toBeNull();
   });
 });
 
@@ -276,7 +313,7 @@ describe('ProjectCostsTab: download', () => {
       url: `/projects/${PROJECT_ID}/costs?origin=Manual&from=2026-10-01&search=CPS`,
     });
 
-    const link = buttonNamed(root, 'Download costs (CSV)') as HTMLAnchorElement;
+    const link = buttonNamed(root, 'Download these costs (CSV)') as HTMLAnchorElement;
     expect(link.tagName).toBe('A');
     expect(link.hasAttribute('download')).toBe(true);
     const url = new URL(link.getAttribute('href')!, 'http://app.test');
@@ -304,9 +341,8 @@ describe('ProjectCostsTab: recording, editing and voiding', () => {
   it('opens the form filled in to edit a manual cost', async () => {
     const { harness, root } = await open({ permissions: WRITER });
 
-    root
-      .querySelector<HTMLButtonElement>('button[aria-label="Edit Pipe rental and fittings"]')!
-      .click();
+    const panel = await openCost(harness, root, 'Pipe rental and fittings');
+    buttonNamed(panel, 'Edit cost').click();
     await settle(harness.fixture);
 
     expect(text(root, 'app-line-dialog .dialog__title')).toBe('Edit cost');
@@ -424,9 +460,8 @@ describe('ProjectCostsTab: recording, editing and voiding', () => {
     const { harness, root, api } = await open({ permissions: WRITER, api: { voidCostEntry } });
     const before = api['listCostEntries']!.mock.calls.length;
 
-    root
-      .querySelector<HTMLButtonElement>('button[aria-label="Void Pipe rental and fittings"]')!
-      .click();
+    const panel = await openCost(harness, root, 'Pipe rental and fittings');
+    buttonNamed(panel, 'Void cost').click();
     await settle(harness.fixture);
     expect(text(root, 'app-reason-dialog .dialog__title')).toBe('Void this cost?');
     expect(text(root, 'app-reason-dialog p')).toBe(

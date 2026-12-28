@@ -11,6 +11,7 @@ Money is `long` minor units in properties ending `Minor` (`125050` is 1,250.50).
 | --- | --- |
 | `GET /api/projects/{projectId}/progress?asOf=&inlineLineLimit=` | `progress.read` |
 | `POST /api/projects/{projectId}/progress` | `progress.write` |
+| `POST /api/projects/{projectId}/progress/preview` | `progress.read` |
 | `GET /api/projects/{projectId}/progress/lines?division=&asOf=&page=&pageSize=` | `progress.read` |
 | `GET /api/budget-lines/{id}/progress?page=&pageSize=` | `progress.read` |
 
@@ -34,7 +35,7 @@ This example uses `inlineLineLimit=0`:
   },
   "divisions": [
     { "division": 3, "name": "Concrete", "budgetMinor": 150000000, "earnedMinor": 60000000, "percentBps": 4000,
-      "lineCount": 12, "lines": [] }
+      "lineCount": 12, "notUpdatedCount": 3, "lines": [] }
   ]
 }
 ```
@@ -45,7 +46,9 @@ This example uses `inlineLineLimit=0`:
 * **Comparison basis.** `basis` is the company setting (`IncludingVat` or `ExcludingVat`). Every figure in the report uses it, except
   `forecastMarginMinor`, which always uses amounts with VAT because the contract price includes VAT.
 * `divisions` list the active budget lines by division in work-breakdown order, with "Not yet assigned to a division" last. Each carries
-  its roll-up and `lineCount`. A line that was never updated is at `percentBps: 0` with `lastUpdatedOn: null`.
+  its roll-up, `lineCount` and `notUpdatedCount`. A line that was never updated is at `percentBps: 0` with `lastUpdatedOn: null`;
+  `notUpdatedCount` is how many of those the division has. They count as not started, so money already spent on them makes the forecast
+  read too high, and the page can say so.
 * Leave `inlineLineLimit` out to return every line. An explicit limit (clamped from 0 to 100) includes all lines only when the project
   has at most that many active budget lines. Above the limit, the report carries the same totals and empty `lines` arrays. The web
   app sets the limit to 25, then fetches just the lines needed as divisions are opened on larger reports.
@@ -95,6 +98,16 @@ The formulas are in [business rules](../business-rules.md) (progress and earned 
 * An archived project takes no progress: `409 rule_violation`, "Restore it first". Reading it still works. A project that is on hold or
   completed accepts progress.
 * The audit trail records one line per batch (the project, the number of lines and the date), never the percentages or notes.
+
+## Trying percentages before saving
+
+`POST /api/projects/{projectId}/progress/preview` takes `{ asOfDate, lines: [{ budgetLineId, percentBps }] }` and answers `200` with the
+`earnedValue` object the report would carry with those percentages, from the same calculation. **Nothing is recorded.** The Progress tab
+uses it to show what an update does to the forecast while a person is still choosing the figures.
+
+* Up to 200 lines. `percentBps` missing or outside 0 to 10,000 is `422` on `lines`; a future `asOfDate` is `422` on `asOfDate`.
+* A line that is not an active line of the project changes nothing. `note` and `expectedPercentBps` are ignored.
+* It costs the same five statements as the report.
 
 ## A division's lines
 

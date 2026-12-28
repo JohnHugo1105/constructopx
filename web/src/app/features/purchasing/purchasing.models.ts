@@ -1,4 +1,4 @@
-import { ItemType, VatTreatment } from '../costing/costing.models';
+import { Health, ItemType, VarianceBasis, VatTreatment } from '../costing/costing.models';
 
 // The shapes of the purchasing and supplier APIs (docs/api/purchasing.md). Money is whole minor units (centavos); quantities are
 // decimals; dates are business dates ("2026-11-02"). The client displays what arrives and never works a total out itself.
@@ -24,6 +24,8 @@ export interface PurchaseOrderListItem {
   readonly grossMinor: number;
   /** Only for an approved order: the server's answer to "has it arrived?". Null for every other status. */
   readonly deliveryState: DeliveryState | null;
+  /** The first thing on the order, so a list can say what was ordered. */
+  readonly firstLine?: string | null;
 }
 
 export interface PurchaseOrderLine {
@@ -269,4 +271,47 @@ export interface ProjectChoice {
   readonly name: string;
   readonly status: string;
   readonly subProjects: readonly { readonly id: string; readonly name: string; readonly status: string }[];
+}
+
+/** What a draft order would do to one budget, on the company's comparison basis. */
+export interface OrderBudgetFit {
+  /** Null for lines in no division, and for the project as a whole. */
+  readonly division: number | null;
+  readonly name: string;
+  readonly budgetMinor: number;
+  readonly actualMinor: number;
+  /** Promised in approved orders and subcontracts already, this order not included. */
+  readonly committedMinor: number;
+  readonly orderMinor: number;
+  /** What the budget would keep; negative when the order does not fit. */
+  readonly leftMinor: number;
+  /** How the budget would stand with this order, by the server's one rule. */
+  readonly health: Health;
+}
+
+/** One line of a draft order beside what the budget planned for the same item. */
+export interface OrderItemFit {
+  readonly lineNumber: number;
+  readonly description: string;
+  readonly unit: string;
+  readonly unitCostMinor: number;
+  /** Null when the two prices can't be compared. */
+  readonly plannedUnitCostMinor: number | null;
+  /** Positive is dearer than planned. */
+  readonly unitDifferenceMinor: number | null;
+  readonly differenceBps: number | null;
+  readonly lineDifferenceMinor: number | null;
+  readonly plannedQuantity: number;
+  readonly boughtQuantity: number;
+  readonly quantityAfterOrder: number;
+}
+
+/** Whether a draft order fits the budget it would be spent from (`GET /api/purchase-orders/{id}/budget-fit`). */
+export interface OrderFit {
+  readonly basis: VarianceBasis;
+  readonly project: OrderBudgetFit;
+  /** The one with the least left first. */
+  readonly divisions: readonly OrderBudgetFit[];
+  /** Only the lines whose item the budget planned. */
+  readonly items: readonly OrderItemFit[];
 }

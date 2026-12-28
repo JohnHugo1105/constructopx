@@ -61,6 +61,13 @@ export interface ProjectDetails {
   readonly targetEndDate: string | null;
 }
 
+/** A project as a picker offers it. */
+export interface ProjectChoice {
+  readonly id: string;
+  readonly name: string;
+  readonly status: ProjectStatus;
+}
+
 export interface ProjectListParams {
   readonly search: string;
   /** Empty for every project except archived ones. */

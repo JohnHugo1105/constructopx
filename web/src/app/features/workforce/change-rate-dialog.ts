@@ -93,7 +93,7 @@ const SERVER_FIELD_NAMES = { rateMinor: 'rate' } as const;
             <div class="choice-list">
               @for (choice of categories; track choice.value) {
                 <label class="choice">
-                  <input type="radio" formControlName="category" [value]="choice.value" />
+                  <input type="radio" name="category" formControlName="category" [value]="choice.value" />
                   <span class="choice__text">
                     <span class="choice__label">{{ choice.label }}</span>
                     <span class="choice__hint">{{ choice.help }}</span>
@@ -127,11 +127,11 @@ const SERVER_FIELD_NAMES = { rateMinor: 'rate' } as const;
           >
             <div class="choice-list">
               <label class="choice">
-                <input type="radio" formControlName="rateUnit" value="Daily" />
+                <input type="radio" name="rateUnit" formControlName="rateUnit" value="Daily" />
                 <span class="choice__text"><span class="choice__label">Per day</span></span>
               </label>
               <label class="choice">
-                <input type="radio" formControlName="rateUnit" value="Hourly" />
+                <input type="radio" name="rateUnit" formControlName="rateUnit" value="Hourly" />
                 <span class="choice__text"><span class="choice__label">Per hour</span></span>
               </label>
             </div>

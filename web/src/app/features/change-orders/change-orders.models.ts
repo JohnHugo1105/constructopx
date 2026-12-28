@@ -106,6 +106,8 @@ export interface ChangeOrder {
   readonly budgetEffectNetMinor: number;
   readonly budgetEffectVatMinor: number;
   readonly budgetEffectGrossMinor: number;
+  /** What the change does to the margin, with VAT: the price change less the budget change. Negative comes out of the margin. */
+  readonly marginEffectMinor?: number;
   readonly createdBy: string | null;
   readonly createdAtUtc: string;
   readonly submittedBy: string | null;
