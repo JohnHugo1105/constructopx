@@ -1,7 +1,7 @@
 # Build context is the repository root:  docker build -f deploy/web/Dockerfile -t constructopx-web:<commit-sha> .
 # Base images are pinned by digest (the multi-architecture index); the tag is kept for readers. Dependabot proposes updates.
 # Tag: 22-alpine
-FROM node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS build
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS build
 WORKDIR /repo/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
@@ -13,7 +13,7 @@ ARG CONSTRUCTOPX_RELEASE_SHA=local
 RUN printf '{"service":"constructopx-web","commit":"%s"}\n' "${CONSTRUCTOPX_RELEASE_SHA}" > dist/web/browser/version.json
 
 # Tag: 1.29-alpine
-FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6 AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS runtime
 ARG CONSTRUCTOPX_RELEASE_SHA=local
 LABEL org.opencontainers.image.revision=${CONSTRUCTOPX_RELEASE_SHA} org.opencontainers.image.title="constructopx-web"
 # A template: the image fills in CONSTRUCTOPX_UPSTREAM_PROXY (and nothing else) when the container starts.
